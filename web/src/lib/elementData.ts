@@ -173,8 +173,8 @@ export function kineticLawMathXml(reaction: OutlineElement): string | null {
 
 /** The MathML fields of an element (spec section 8 F-INSPECT): a `<math>` direct child is the
  *  field `math` (the rules, the initial assignments, the constraints); a `<math>` below a named
- *  child is `<child>.math` (`kineticLaw.math` of a reaction, ...). C3 renders these typeset;
- *  C1B shows the raw XML. */
+ *  child is `<child>.math` (`kineticLaw.math` of a reaction, ...). The inspector renders a field
+ *  with `read.math`, addressed by the OBJECT's path plus the field name (task C3). */
 export function mathFieldsOf(element: OutlineElement): Array<{ field: string; xml: string }> {
   const fields: Array<{ field: string; xml: string }> = [];
   for (const child of element.childElements()) {

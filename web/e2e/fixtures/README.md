@@ -20,3 +20,9 @@ another source, so no third-party licence chain applies:
   `bqbiol:`/`bqmodel:` RDF annotations and an SBO term. It drives the DOMPurify acceptance
   (the injected script must never run; the rendered DOM carries no payload — spec section 10.3)
   and the inspector's annotation/SBO rendering (spec section 8 F-INSPECT).
+- `math_fallbacks_selfauthored.xml` (task C3) — a well-formed document whose rules exercise the
+  formula renderer's verdicts in one file: a representable formula (control), a `<semantics>`
+  wrapper, a `<gcd/>` operator outside the library's closed MathML subset, and a `rational`
+  number literal whose `<sep/>` the formula tree cannot carry faithfully. It drives the
+  raw-XML-with-explanation fallback and the failure-isolation check (spec section 8 F-MATH);
+  its named species (`glucose` → "D-Glucose") also drives the ci label resolution.

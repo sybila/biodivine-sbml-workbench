@@ -13,8 +13,9 @@
  * `read.math`/`read.references` reads) are accepted by the schema and answered by the worker with
  * a typed `notImplemented` error, so the protocol surface is complete from C0 on.
  * `read.summary`/`read.manifest`/`read.rules` landed at C0, `read.list`/`read.outline`/
- * `read.search` at C1 (task GC1A), and `read.object`/`read.children`/`read.rawXml` — plus the
- * `read.list` filter/sort/columns options and the typed row values — at C1 (task GC1B).
+ * `read.search` at C1 (task GC1A), `read.object`/`read.children`/`read.rawXml` — plus the
+ * `read.list` filter/sort/columns options and the typed row values — at C1 (task GC1B), and
+ * `read.math` at C3 (task GC3: the formula tree as JSON, rendered by `web/src/math/`).
  */
 
 import { z } from 'zod';
@@ -270,8 +271,9 @@ export const listRowSchema = z.object({
   /** The equation data of a reaction row (spec section 8 F-TABLES: the equation column). Only
    *  present for rows of a reaction list; the UI renders it with `lib/reactionEquation.ts`. */
   equation: reactionEquationSchema.optional(),
-  /** The `<math>` subtree of the reaction's kinetic law, as XML text (the read-only rate-law
-   *  column until task C3 renders it typeset; `null` when the reaction has no kinetic law). Only
+  /** The `<math>` subtree of the reaction's kinetic law, as XML text. The table's rate-law column
+   *  shows this source text (task C3 typesets formulas in the inspector, spec section 8 F-MATH;
+   *  an infix/rate-law column is task C5's); `null` when the reaction has no kinetic law. Only
    *  present for rows of a reaction list. */
   rateLawXml: z.string().nullable().optional(),
 });
@@ -323,13 +325,69 @@ export const objectAttributeSchema = z.object({
 export type ObjectAttribute = z.infer<typeof objectAttributeSchema>;
 
 /** One MathML field of an object: a `<math>` element below a named child (`kineticLaw.math`,
- *  `rateRule.math`, ...). Rendered typeset by task C3; for now the inspector shows the raw XML
- *  with a typeset placeholder (the brief of task C1B). */
+ *  `rateRule.math`, ...). Task C3 renders the field typeset: the inspector addresses it with the
+ *  object's own path plus the field name (`read.math`), which walks to the field's `<math>`;
+ *  `xml` is the stored subtree, the fallback view's source. */
 export const mathFieldSchema = z.object({
   field: z.string(),
   xml: z.string(),
 });
 export type MathField = z.infer<typeof mathFieldSchema>;
+
+/** One node of a formula tree, as JSON (the result of `read.math`, task C3).
+ *
+ *  The shape mirrors the A1 `MathNode` wrapper: `kind` is the element name the node describes —
+ *  for an operator or a constant node it IS the operator/constant name as the document spells it
+ *  (`plus`, `pi`, ...), which is why the node carries no separate operator field. The leaf payload
+ *  fields (`ci`, `cn`, `cnType`, `cnUnits`, `csymbol`, `csymbolUrl`) are `null` on every node but
+ *  the matching kind. `label` is the workbench's own addition: the `name` of the model object the
+ *  `ci` refers to, when there is one (the renderer shows it in the "labels by name" mode).
+ *  `cnUnits` is the unparsed `sbml:units` attribute text (the wrapper has no units accessor —
+ *  API-FINDINGS C3-1), read off the raw element by the worker. */
+export interface MathJsonNode {
+  kind: string;
+  ci: string | null;
+  /** The name of the model object this `ci` denotes, or `null` (unknown or not a `ci`). */
+  label: string | null;
+  cn: string | null;
+  cnType: string | null;
+  cnUnits: string | null;
+  csymbol: string | null;
+  csymbolUrl: string | null;
+  children: MathJsonNode[];
+}
+
+export const mathNodeJsonSchema: z.ZodType<MathJsonNode> = z.lazy(() =>
+  z.object({
+    kind: z.string(),
+    ci: z.string().nullable(),
+    label: z.string().nullable(),
+    cn: z.string().nullable(),
+    cnType: z.string().nullable(),
+    cnUnits: z.string().nullable(),
+    csymbol: z.string().nullable(),
+    csymbolUrl: z.string().nullable(),
+    children: z.array(mathNodeJsonSchema),
+  }),
+);
+
+/** The result of `read.math` (task C3, spec section 8 F-MATH).
+ *
+ *  `representable` is the worker's verdict on whether the formula tree stays inside the constructs
+ *  the renderer can typeset: a `<math>` outside the MathML subset the library models, or a subtree
+ *  containing `semantics`/`annotation`/`annotation-xml` (no typeset form) or an element outside the
+ *  subset (e.g. `gcd`), answers `false` with the honest `reason` and a `null` tree — the UI then
+ *  shows the raw XML with the explanation instead of rendering wrong math. `xml` always carries
+ *  the stored subtree, so the fallback view needs no second request. */
+export const mathResultSchema = z.object({
+  revision: z.number().int().nonnegative(),
+  field: z.string(),
+  representable: z.boolean(),
+  reason: z.string().nullable(),
+  xml: z.string(),
+  tree: mathNodeJsonSchema.nullable(),
+});
+export type MathResult = z.infer<typeof mathResultSchema>;
 
 /** One `listOf*` child of an object, with its item count (the inspector's structural summary). */
 export const objectChildListSchema = z.object({
@@ -500,7 +558,10 @@ export const readRawXmlSchema = z.object({
 export const readMathSchema = z.object({
   requestId,
   type: z.literal('read.math'),
-  handle: handleSchema,
+  // Addressed like `read.rawXml` (task C3): a handle or a structural path of the OBJECT that
+  // carries the formula; `field` names the `<math>` below it (`math`, `kineticLaw.math`, ...).
+  handle: handleSchema.optional(),
+  path: z.string().optional(),
   field: z.string(),
 });
 export const readReferencesSchema = z.object({
@@ -678,6 +739,7 @@ export const resultSchemaByType: Partial<Record<WorkerRequest['type'], z.ZodType
   'read.object': objectResultSchema,
   'read.children': childrenResultSchema,
   'read.rawXml': rawXmlResultSchema,
+  'read.math': mathResultSchema,
   validate: validateResultSchema,
   'history.state': historyStateResultSchema,
 };
@@ -697,6 +759,7 @@ export interface ResultTypeMap {
   'read.object': ObjectResult;
   'read.children': ChildrenResult;
   'read.rawXml': RawXmlResult;
+  'read.math': MathResult;
   validate: z.infer<typeof validateResultSchema>;
   'history.state': z.infer<typeof historyStateResultSchema>;
 }

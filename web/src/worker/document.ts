@@ -24,6 +24,8 @@ import type {
   Issue,
   ListResult,
   ListRow,
+  MathJsonNode,
+  MathResult,
   ObjectAttribute,
   ObjectResult,
   OutlineResult,
@@ -74,7 +76,7 @@ import {
   type TypedContext,
 } from '../lib/elementData';
 import { queryEntries } from '../lib/listQuery';
-import { HandleNotFound, NoDocument } from './errors';
+import { HandleNotFound, InvalidRequest, NoDocument } from './errors';
 
 /** The address of a `read.object` request: handle, structural path or identifier (spec section
  *  4.3; the path form addresses the id-less rules, API-FINDINGS C1-4). */
@@ -86,6 +88,12 @@ export interface ObjectTarget {
 
 type SbmlDocument = sbml.SbmlDocument;
 type XmlElement = sbml.XmlElement;
+
+/** The MathML kinds that have no typeset form: a formula containing one of them is not
+ *  representable, and the inspector shows the stored XML with the explanation instead (task C3,
+ *  spec section 8 F-MATH: "Formulas the printer cannot render losslessly ... open in raw XML mode
+ *  with an explanation"). */
+const UNREPRESENTABLE_MATH_KINDS = new Set(['semantics', 'annotation', 'annotation-xml']);
 
 let loaded: typeof sbml | null = null;
 
@@ -622,6 +630,137 @@ export class DocumentSession {
   rawXml(target: ObjectTarget): RawXmlResult {
     const element = this.resolveObjectTarget(target);
     return { revision: this.revision, xml: element.toXmlString() };
+  }
+
+  /** One MathML field as a formula tree (task C3, spec section 8 F-MATH): the worker walks the
+   *  A1 `MathNode` wrapper of the field's `<math>` element and answers a plain JSON tree
+   *  (read-convert-drop: every wrapper the walk creates is freed before the method returns).
+   *
+   *  A formula the renderer cannot typeset honestly — a `<math>` outside the library's MathML
+   *  subset, a subtree containing `semantics`/`annotation`/`annotation-xml` (no typeset form), or
+   *  any child element outside the subset (`MathNode::children` skips those; the walk checks the
+   *  raw children, so nothing is silently dropped) — answers `representable: false` with the
+   *  reason and a `null` tree, and always carries the stored XML for the fallback view. */
+  math(target: ObjectTarget & { field: string }): MathResult {
+    const element = this.resolveObjectTarget(target);
+    // The field addresses the `<math>` element below the object: `math` (a direct child), or
+    // `<child>.math` (`kineticLaw.math`, `trigger.math`, ...).
+    let current: OutlineElement | null = element;
+    for (const segment of target.field.split('.')) {
+      if (current === null) {
+        break;
+      }
+      current = current.childElements().find((child) => child.localName() === segment) ?? null;
+    }
+    if (current === null || current.localName() !== 'math') {
+      throw new InvalidRequest(`read.math: the object has no field "${target.field}"`);
+    }
+    const xml = current.toXmlString();
+    const base = { revision: this.revision, field: target.field, xml };
+    // `OutlineElement` is the structural subset the wasm `XmlElement` satisfies (lib/outline.ts);
+    // the binding's `fromElement` takes the concrete type.
+    const node = sbml.MathNode.fromElement(current as sbml.XmlElement);
+    if (node === undefined || node === null) {
+      return {
+        ...base,
+        representable: false,
+        reason:
+          'the <math> element is outside the MathML subset the library models, so no typeset form exists; the stored XML is shown instead.',
+        tree: null,
+      };
+    }
+    const problems = new Set<string>();
+    const labels = this.ciLabelIndex();
+    const toFree: Array<{ free(): void }> = [];
+    const walk = (formula: sbml.MathNode): MathJsonNode => {
+      const kind = formula.kind();
+      if (UNREPRESENTABLE_MATH_KINDS.has(kind)) {
+        problems.add(`<${kind}>`);
+      }
+      const ci = formula.ciName() ?? null;
+      const entry: MathJsonNode = {
+        kind,
+        ci,
+        label: ci !== null ? (labels.get(ci) ?? null) : null,
+        cn: formula.cnValue() ?? null,
+        cnType: formula.cnType() ?? null,
+        cnUnits: null,
+        csymbol: formula.csymbolName() ?? null,
+        csymbolUrl: formula.csymbolUrl() ?? null,
+        children: [],
+      };
+      const owner = formula.element();
+      toFree.push(owner);
+      // `sbml:units` on a `cn` (the L3 style renders it after the number). The wrapper has no
+      // units accessor (API-FINDINGS C3-1), so the raw element answers it; the local-name-first
+      // scan mirrors the library's own `Cn::units`.
+      if (kind === 'cn') {
+        for (const attribute of owner.attributes()) {
+          if (attribute.name === 'units') {
+            entry.cnUnits = attribute.value;
+            break;
+          }
+        }
+      }
+      for (const raw of owner.childElements()) {
+        toFree.push(raw);
+        const child = sbml.MathNode.fromElement(raw);
+        if (child === undefined || child === null) {
+          // Outside the subset: the typed tree would skip it silently; the formula is not
+          // representable, and the fallback view shows the stored XML.
+          problems.add(`<${raw.localName()}>`);
+          continue;
+        }
+        toFree.push(child);
+        const walked = walk(child);
+        entry.children.push(walked);
+        if (
+          kind === 'cn' &&
+          walked.kind === 'sep' &&
+          // A `rational` or `e-notation` number is two tokens around a `<sep/>`; the tree API's
+          // `cnValue` concatenates the tokens and loses the separator's position, so printing the
+          // payload would render wrong math (API-FINDINGS C3-2). Fall back to the stored XML.
+          !problems.has('<cn> with a <sep> separator')
+        ) {
+          problems.add('<cn> with a <sep> separator');
+        }
+      }
+      return entry;
+    };
+    try {
+      const tree = walk(node);
+      if (problems.size > 0) {
+        const listed = [...problems].join(', ');
+        return {
+          ...base,
+          representable: false,
+          reason: `the formula contains ${listed}. The workbench typesets only what the formula tree can represent faithfully, so the stored XML is shown instead of a rendering that would be wrong.`,
+          tree: null,
+        };
+      }
+      return { ...base, representable: true, reason: null, tree };
+    } finally {
+      // Read-convert-drop (spec section 5.1 rule 6): nothing the walk created outlives the call.
+      for (const wrapper of toFree) {
+        try {
+          wrapper.free();
+        } catch {
+          // A wrapper the garbage collector already finalised; nothing to drop.
+        }
+      }
+    }
+  }
+
+  /** The `ci` → object-name map of the open document (the renderer's "labels by name" mode):
+   *  every indexed object's `id` to its `name`, first declaration winning. */
+  private ciLabelIndex(): Map<string, string> {
+    const map = new Map<string, string>();
+    for (const entry of this.objectIndex()) {
+      if (entry.id !== null && entry.name !== null && !map.has(entry.id)) {
+        map.set(entry.id, entry.name);
+      }
+    }
+    return map;
   }
 
   /** Resolves a `read.object` address: handle first, then structural path, then the identifier
