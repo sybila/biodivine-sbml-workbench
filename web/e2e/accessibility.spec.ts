@@ -217,3 +217,40 @@ test('no serious or critical axe violations in the save/export states (task C4 p
     JSON.stringify(noticeSerious),
   ).toEqual([]);
 });
+
+test('no serious or critical axe violations with the formula editor open (task C5)', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page
+    .getByTestId('file-input')
+    .setInputFiles(
+      new URL('../public/examples/cholesterol_metabolism_and_atherosclerosis.xml', import.meta.url)
+        .pathname,
+    );
+  await expect(page.getByTestId('summary-level')).toBeVisible({ timeout: 20_000 });
+
+  // The reaction's kinetic law in the infix editor: the CodeMirror field (a labelled group with
+  // the Apply/Cancel controls and the status line), the preview and the error list.
+  await page.evaluate(() => {
+    window.location.hash = '#/object/reaction/reaction_1';
+  });
+  const details = page.getByTestId('inspector-math-kineticLaw.math');
+  await expect(details).toBeVisible({ timeout: 15_000 });
+  await details.locator('summary').click();
+  await details.getByTestId('math-infix-button').click();
+  const editor = details.getByTestId('formula-editor');
+  await expect(editor).toBeVisible({ timeout: 15_000 });
+  await expect(editor.locator('.cm-content')).toContainText('k1 * species_1', {
+    timeout: 15_000,
+  });
+
+  const editorState = await new AxeBuilder({ page }).analyze();
+  const editorSerious = editorState.violations.filter(
+    (violation) => violation.impact === 'serious' || violation.impact === 'critical',
+  );
+  expect(
+    editorSerious.map((violation) => violation.id),
+    JSON.stringify(editorSerious),
+  ).toEqual([]);
+});

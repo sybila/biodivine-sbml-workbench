@@ -101,18 +101,19 @@ workspace `[patch.crates-io]` does not apply here; `scratch-wasm-verify` from G0
 Because a path dependency reads the **library working tree**, the library checkout must stay on
 `integration/workbench` (tip `282f557`, carrying A1+A2) for any workbench build to be meaningful.
 `README.md` documents how to switch to a git-pinned dependency once the bindings merge upstream.
+
 ## D8 — URL-hash scheme: `#/overview`, `#/group/<js>`, `#/object/<kind>/<id>`
 
 **Date:** 2026-12-14 (task C1A). **Status:** taken.
 
 Spec section 7.2 requires selection in the URL hash and gives `#/species/glucose` as an example.
-The literal scheme cannot distinguish a *group* selection from an *object* selection whose kind
+The literal scheme cannot distinguish a _group_ selection from an _object_ selection whose kind
 equals a group name, and it gives the overview no route at all. The workbench namespaces the
 routes: `#/overview` (the default route of an open document), `#/group/<js>` (a component group),
 `#/object/<kind>/<id>` (one object, ids URI-encoded). `lib/hashRoute.ts` parses and formats them;
-unknown hashes fall back to the welcome route. Opening a document *replaces* the current history
+unknown hashes fall back to the welcome route. Opening a document _replaces_ the current history
 entry with `#/overview` (so "back" never lands on a stale object route); selecting navigates by
-*assigning* the hash, so back and forward walk the session (the e2e pins both). The §7.1 example
+_assigning_ the hash, so back and forward walk the session (the e2e pins both). The §7.1 example
 is honoured in spirit — `#/object/species/glucose` selects glucose — and the deviation from the
 literal example is pinned by a unit test (`tests/navigatorHelpers.test.ts`) so it stays visible.
 
@@ -170,7 +171,7 @@ repository, labelled as such in `web/public/examples/README.md` and `web/e2e/fix
 **Date:** 2026-12-14 (task C1A). **Status:** taken.
 
 The first implementation used `role="tree"`/`treeitem`; the axe-core gate flagged it (a tree with
-malformed parent/child relationships is *worse* for screen-reader users than no tree at all). The
+malformed parent/child relationships is _worse_ for screen-reader users than no tree at all). The
 outline is now a plain list of buttons with `aria-current` carrying the selection — keyboard
 reachable, axe-clean. A true collapsible tree can join with C2's issue badges if the design wants
 one; the decision is recorded so the downgrade is not read as an oversight.
@@ -204,7 +205,7 @@ running while the test drives the table's scroll window one step (150 px) per fr
 - **median gap ≤ 17.5 ms** — the typical frame must be a 60 Hz frame (16.67 ms);
 - **95th-percentile gap ≤ 20 ms** — the odd GC pause or raster hitch is tolerated (headless
   Chromium's compositor is not a display), but a real regression — thousands of rows laid out
-  synchronously, or a per-frame main-thread round trip — would push the *majority* of frames past
+  synchronously, or a per-frame main-thread round trip — would push the _majority_ of frames past
   33 ms and fail the median threshold together with this one;
 - **worst gap < 250 ms** — no single stall may swallow a quarter second of interaction;
 - at least 150 frames sampled and the scroll must actually have moved (> 1000 px).
@@ -357,7 +358,7 @@ precedent — and a clean `cargo build` + the full `wasm-pack` build confirm the
 (`wasm/Cargo.lock` pins it).
 
 The friction this records for the maintainer (API-FINDINGS C4-1): the binding layer's deferral of
-the constructors means any consumer that wants to *edit* must either bind them or bring its own
+the constructors means any consumer that wants to _edit_ must either bind them or bring its own
 Rust; the workbench chose the latter for now.
 
 ## D23 — the edit-commit trigger policy: blur / Enter / toggle, never per keystroke
@@ -368,7 +369,7 @@ An attribute edit commits when the field loses focus, on Enter, or — for check
 the boolean true/false picker — on the toggle itself. Never on each keystroke: the snapshot
 history (§4.6) would fill with intermediate states of one editing session, the 400 ms
 re-validation debounce would fire per keystroke, and the bounded-history test would measure the
-wrong thing. Syntax validation (SId pattern, number format) runs on input as *feedback* (inline,
+wrong thing. Syntax validation (SId pattern, number format) runs on input as _feedback_ (inline,
 aria-describedby); an invalid value simply does not commit, and the field keeps its draft.
 
 ## D24 — history accounting: one stack of serialisations, caps in one place, byte size in UTF-8 bytes
@@ -451,7 +452,7 @@ the same file, and fall back to download elsewhere") leaves the mechanics open. 
   (`tests/storeSave.test.ts`: only `session.serialize` is requested) and end-to-end
   (`e2e/save.spec.ts`: history depth and revision unchanged, marker cleared).
 - **True handle-based save-back is not possible with the current open path.** `<input
-  type="file">` yields a `File`, not a `FileSystemFileHandle`; only `showOpenFilePicker` (not used
+type="file">` yields a `File`, not a `FileSystemFileHandle`; only `showOpenFilePicker` (not used
   by the open paths, which are C1's) yields a handle. "Save back to the same file" is therefore
   implemented as `showSaveFilePicker({ suggestedName })` — the browser pre-fills the remembered
   name and the user can pick the same file. Switching the open path to `showOpenFilePicker` to
@@ -493,3 +494,66 @@ filter". Decisions:
   C2's existing export through the shared `lib/issueExport.ts`, so the panel's buttons and the menu
   cannot drift), current table CSV, and the graph SVG/PNG entries DISABLED with a tooltip naming
   C7 (F-NET) — the menu must not promise what the app cannot do.
+
+## D29 — the CSP `style-src` carries `'unsafe-inline'` for CodeMirror's runtime style modules
+
+**Date:** 2026-12-15 (task C5, GC5). **Status:** taken.
+
+Spec section 10.3 pins a strict CSP (`script-src 'self' 'wasm-unsafe-eval'`). CodeMirror 6 mounts
+its theme through `StyleModule`s — `<style>` elements injected into the document at runtime —
+which `style-src 'self'` blocks: the editor would render unstyled AND the console would report the
+violation (the e2e suites assert a clean console, strict). The policy's `style-src` therefore
+carries `'unsafe-inline'` as well (`web/index.html`, with the reason in its comment). The widening
+is **style-only**: `script-src` stays strict, so an injected `<style>` cannot run scripts; the
+residual surface is CSS that cannot execute (the same class of risk the app already accepts for
+its own bundled CSS). The alternative — pre-extracting CodeMirror's CSS at build time — has no
+supported mechanism in CM6 (the style modules are compiled at mount), so the deliberate widening
+beats a fragile workaround. `script-src`, `connect-src`, `worker-src` and the rest are unchanged.
+
+## D30 — the formula-editing protocol: a stateless `edit.checkMath`, a `read.mathScope` source, and the A3 verdict riding `read.math`
+
+**Date:** 2026-12-15 (task C5, GC5). **Status:** taken.
+
+F-MATH's editing half needs three things the protocol did not have. The design (the C5 brief asked
+for the diagnostics-message choice to be designed and recorded):
+
+- **`edit.setMath` (existing stub, now implemented) is the ONLY transactional message.** It keeps
+  the C4A discipline: handle-or-path + field + infix text; the worker applies it through ONE
+  `editApply` call (the Rust op parses the text with the library's `math::infix` parser and
+  attaches the tree inside the library's own `Math` type — the `<math>` root with its MathML
+  namespace declaration, rule 10201), re-parses the answer, pushes the snapshot, and answers the
+  new revision. "Apply" in the editor is therefore exactly one history entry, and the op is
+  **field-aware**: `math` addresses a formula site (the full set the library models — the spec's
+  five plus `parameterRule`, `eventAssignment`, `initialAssignment`, qual `functionDefinition`/
+  `functionTerm` and the arrays `index`; the census sweep needs the whole set), `kineticLaw.math`
+  addresses a reaction (creating the `<kineticLaw>` when it does not exist yet — the F-EDIT AC's
+  kinetic-law-from-infix clause), `trigger.math` addresses an event. An address that is not a
+  formula site is refused with an honest message, never grafted.
+- **`edit.checkMath` is NEW and stateless — parse-on-keystroke is NOT a transaction.** It parses
+  the text in a throwaway probe document and answers the parser's findings (`errors`, spans in
+  UTF-16 code-unit offsets — the A3 bridge's conversion, slice-able in CodeMirror) plus the parsed
+  tree for the live preview (`tree`, or `null` when the renderer cannot typeset it faithfully).
+  Syntax errors are DATA, never protocol errors; the document does not move and no history entry
+  is made. Reusing `edit.setMath` for the check would move the document on every keystroke — the
+  reason it is a separate message.
+- **`read.mathScope` is NEW — the autocomplete source is data, never hardcoded.** The worker
+  derives the in-scope identifiers from the object index (species, parameters, compartments,
+  reactions, function definitions) and adds the kinetic law's OWN `listOfLocalParameters` when the
+  target addresses a reaction or a kinetic law. The unit test pins the negative case: a local
+  parameter of one law is not offered for another.
+- **`read.math` now carries the A3 verdict (`infix`)** — the bridge's `toInfix` object
+  (`text`, `losslesslyEditable`, `marker`, `offenders`) — because the worker already holds the
+  `MathNode`; the editor's open/refuse decision then needs no second request. The two verdicts
+  stay independent and both are honest: `representable` (C3) says whether the renderer can typeset,
+  `losslesslyEditable` (A3) says whether the text syntax can carry the formula. A non-lossless
+  formula's Infix control routes to the raw-XML view with the explanation (spec section 8 F-MATH).
+- **The editor is bundled statically, not lazy-loaded.** CodeMirror 6 (project-local deps, no CDN,
+  per section 4.2) adds ~41 KB gz to the initial chunk; the measured total stays inside the budget
+  (initial JS 270.5 KB gz, all-JS 342.9 KB gz of the 400 KB budget — `scripts/check-budgets.mjs`).
+  The advisor's fallback (a lazy-loaded editor chunk) is therefore not needed; if a future task
+  pushes the budget, `FormulaEditor` is a clean `React.lazy` boundary.
+- **The live preview renders client-side from the check's tree**, not from a post-apply
+  `read.math`: the preview must track the keystrokes BEFORE the document moves, and the check
+  already answers the tree (labels resolve against the open document's object index). After
+  Apply, the typeset view re-fetches `read.math` (the revision moved) — the stored formula is the
+  one shown.

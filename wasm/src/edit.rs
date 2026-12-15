@@ -18,6 +18,8 @@
 
 use std::collections::HashSet;
 
+use biodivine_lib_sbml::math::infix;
+use biodivine_lib_sbml::math::Math;
 use biodivine_lib_sbml::xml::{XmlElement, XmlWrapper};
 use biodivine_lib_sbml::Sbml;
 use biodivine_lib_xml_dom::{Namespace, QualifiedName};
@@ -414,6 +416,11 @@ enum EditRequest {
         path: String,
         new_index: usize,
     },
+    SetMath {
+        path: String,
+        field: String,
+        infix_text: String,
+    },
 }
 
 fn parse_request(value: &Value) -> Result<EditRequest, EditError> {
@@ -464,9 +471,14 @@ fn parse_request(value: &Value) -> Result<EditRequest, EditError> {
                 new_index,
             })
         }
+        "setMath" => Ok(EditRequest::SetMath {
+            path: string_field(value, "path")?,
+            field: string_field(value, "field")?,
+            infix_text: string_field(value, "infixText")?,
+        }),
         other => Err(EditError::invalid(format!(
             "unknown edit operation \"{other}\" (the operations are setAttribute, \
-             clearAttribute, create, remove, duplicate and move)"
+             clearAttribute, create, remove, duplicate, move and setMath)"
         ))),
     }
 }
@@ -824,6 +836,146 @@ fn op_move(root: &XmlElement, path: &str, new_index: usize) -> Result<(), EditEr
 }
 
 /* -------------------------------------------------------------------------------------------- */
+/* The formula editing (task C5; workbench spec section 8 F-MATH)                                 */
+/* -------------------------------------------------------------------------------------------- */
+
+/** The elements whose `<math>` child the `setMath` op replaces or creates, keyed by the field
+ *  form the protocol addresses it with:
+ *
+ *  - `math` — the addressed element IS a formula site: any element of the library's object model
+ *    that holds a `<math>` child (the spec's F-MATH list — kinetic law, rule, initial
+ *    assignment, constraint, event trigger — plus the other sites the library models: a plain
+ *    L2 `<rule>`, a `parameterRule`, an `eventAssignment`, a qual `functionDefinition`/
+ *    `functionTerm`, and an arrays `index`. The tag check is the LOCAL name, so `arrays:index`
+ *    matches too);
+ *  - `kineticLaw.math` — the addressed element is the REACTION; its `<kineticLaw>` is found, or
+ *    created when the reaction does not have one yet (the create dialog makes reactions without
+ *    a law, and the formula editor's Apply is what lands the law);
+ *  - `trigger.math` — the addressed element is the EVENT; its `<trigger>` must exist.
+ *
+ * The field check is deliberate (the C5 advisor's condition): a `setMath` addressed at the wrong
+ * element is a refused request with an honest message, never a `<math>` grafted onto an object
+ * that has no formula site. */
+fn set_math_holder(target: &XmlElement, field: &str) -> Result<XmlElement, EditError> {
+    match field {
+        "math" => {
+            const HOSTS: &[&str] = &[
+                "rule",
+                "rateRule",
+                "assignmentRule",
+                "parameterRule",
+                "constraint",
+                "trigger",
+                "eventAssignment",
+                "kineticLaw",
+                "initialAssignment",
+                "functionDefinition",
+                "functionTerm",
+                "index",
+            ];
+            let name = target.tag_name();
+            if HOSTS.contains(&name.as_str()) {
+                Ok(target.clone())
+            } else {
+                Err(EditError::invalid(format!(
+                    "the element \"{name}\" is not a formula site; the field \"math\" addresses \
+                     an element that holds a <math> child (a rule, an assignment, a constraint, \
+                     a trigger, a kinetic law, a function definition/term, an arrays index)"
+                )))
+            }
+        }
+        "kineticLaw.math" => {
+            if target.tag_name() != "reaction" {
+                return Err(EditError::invalid(format!(
+                    "the field \"kineticLaw.math\" addresses a reaction, not a \"{}\"",
+                    target.tag_name()
+                )));
+            }
+            if let Some(existing) = target
+                .child_elements()
+                .into_iter()
+                .find(|child| child.tag_name() == "kineticLaw")
+            {
+                return Ok(existing);
+            }
+            // A reaction without a kinetic law yet: the container is created (unqualified, so it
+            // inherits the document's default namespace like every core element) and the new
+            // `<math>` lands inside it — one transaction, as the whole edit is.
+            let element = create_element(target.element(), "kineticLaw", None)?;
+            target.element().node().append_child(element.node());
+            Ok(XmlElement::new(element))
+        }
+        "trigger.math" => {
+            if target.tag_name() != "event" {
+                return Err(EditError::invalid(format!(
+                    "the field \"trigger.math\" addresses an event, not a \"{}\"",
+                    target.tag_name()
+                )));
+            }
+            // SBML gives the event a single optional `<trigger>` as a DIRECT child (the
+            // library's `Event::trigger` is the same shape, and the validator reports a
+            // `listOfTriggers` container as an unknown child — task C5's fixture work confirmed
+            // it against the library's own fixtures).
+            target
+                .child_elements()
+                .into_iter()
+                .find(|child| child.tag_name() == "trigger")
+                .ok_or_else(|| {
+                    EditError::not_found(
+                        "the event has no <trigger> element; add one before editing its \
+                         formula",
+                    )
+                })
+        }
+        other => Err(EditError::invalid(format!(
+            "unknown formula field \"{other}\" (the fields are \"math\", \"kineticLaw.math\" \
+             and \"trigger.math\")"
+        ))),
+    }
+}
+
+/** Replaces (or creates) the `<math>` child of a formula site with the tree the infix text
+ *  denotes. The parse runs the library's `math::infix` parser — the same one the binding layer's
+ *  `MathNode.parseInfix` bridge calls — in the document being edited, so the new expression is an
+ *  arena node of it; the expression lands inside a fresh `<math>` built by the library's own
+ *  `Math` type (which carries the MathML namespace declaration, the one node of a formula that
+ *  has it), and any existing `<math>` children of the site are detached — a site holds one. */
+fn op_set_math(
+    root: &XmlElement,
+    path: &str,
+    field: &str,
+    infix_text: &str,
+) -> Result<(), EditError> {
+    let target = resolve_path(root, path)?;
+    let holder = set_math_holder(&target, field)?;
+    let xml_document = root.element().document();
+    let expression = infix::parse(&xml_document, infix_text).map_err(|errors| {
+        let message = match errors.len() {
+            0 => "the formula text was refused".to_string(),
+            1 => format!("the formula does not parse: {}", errors[0].message()),
+            count => format!(
+                "the formula does not parse: {} (+{} more)",
+                errors[0].message(),
+                count - 1
+            ),
+        };
+        EditError::value(message)
+    })?;
+    // The library's own formula type builds the `<math>` root with its MathML namespace
+    // declaration and attaches the expression (spec rule 10201: the declaration lives on `math`
+    // and nowhere else in a formula built through the construction helpers).
+    let formula = Math::new(xml_document, expression);
+    for child in holder.element().node().child_elements() {
+        if child.local_name().as_str() == "math" {
+            child.node().detach();
+        }
+    }
+    let element = formula.xml_element().element().clone();
+    holder.element().node().append_child(element.node());
+    Ok(())
+}
+
+/* -------------------------------------------------------------------------------------------- */
 /* The entry points                                                                              */
 /* -------------------------------------------------------------------------------------------- */
 
@@ -863,6 +1015,14 @@ pub fn apply_edit(text: &str, request_json: &str) -> Result<String, EditError> {
         EditRequest::Duplicate { path } => op_duplicate(&root, &path)?,
         EditRequest::Move { path, new_index } => {
             op_move(&root, &path, new_index)?;
+            json!({ "kind": "done" })
+        }
+        EditRequest::SetMath {
+            path,
+            field,
+            infix_text,
+        } => {
+            op_set_math(&root, &path, &field, &infix_text)?;
             json!({ "kind": "done" })
         }
     };
@@ -934,6 +1094,79 @@ fn unwrap_edit_xml(envelope: String) -> Result<String, EditError> {
 #[wasm_bindgen(js_name = editApply)]
 pub fn edit_apply(text: &str, request_json: &str) -> Result<String, JsValue> {
     Ok(apply_edit(text, request_json)?)
+}
+
+/** The formula-syntax check of the infix editor (task C5): parses `text` with the library's
+ *  `math::infix` parser — the same parser `setMath` uses — and answers the JSON envelope
+ *  `{"errors": [{"start", "end", "message"}]}`, empty when the text parses. This is a DIAGNOSTIC,
+ *  never a transaction: it needs no open document (it parses into a throwaway probe document),
+ *  and syntax errors are DATA, not failures — the editor underlines them.
+ *
+ *  The spans are **UTF-16 code-unit offsets into `text`**, converted from the parser's UTF-8 byte
+ *  spans exactly like the binding layer's `MathNode.parseInfix` does (task A3): start inclusive,
+ *  end exclusive, widened to character boundaries. They slice the JavaScript string the editor
+ *  holds, which is what CodeMirror underlines with. */
+#[wasm_bindgen(js_name = checkMathSyntax)]
+pub fn check_math_syntax(text: &str) -> Result<String, JsValue> {
+    Ok(check_infix(text)?)
+}
+
+/** The core of {@link check_math_syntax} without any wasm type in its signature, so the worker's
+ *  Node tests share the code path. */
+pub fn check_infix(text: &str) -> Result<String, EditError> {
+    // The probe document: the parser builds its tree in the document it is given, and a
+    // diagnostic throwaway needs only a well-formed one.
+    let document = biodivine_lib_sbml::xml::Document::parse_string("<infixProbe/>")
+        .map_err(|error| EditError::internal(format!("the probe document failed: {error}")))?;
+    let errors = match infix::parse(&document, text) {
+        Ok(_) => Vec::new(),
+        Err(found) => found
+            .iter()
+            .map(|error| {
+                let (start, end) = byte_span_to_js_offsets(text, error.start(), error.end());
+                json!({ "start": start, "end": end, "message": error.message() })
+            })
+            .collect(),
+    };
+    Ok(json!({ "errors": errors }).to_string())
+}
+
+/// The largest character-boundary offset at or before `byte` (clamped to the text length).
+fn boundary_at_or_before(text: &str, byte: usize) -> usize {
+    let mut byte = byte.min(text.len());
+    while byte > 0 && !text.is_char_boundary(byte) {
+        byte -= 1;
+    }
+    byte
+}
+
+/// The smallest character-boundary offset at or after `byte` (clamped to the text length).
+fn boundary_at_or_after(text: &str, byte: usize) -> usize {
+    let mut byte = byte.min(text.len());
+    while byte < text.len() && !text.is_char_boundary(byte) {
+        byte += 1;
+    }
+    byte
+}
+
+/// The number of UTF-16 code units before character-boundary offset `byte`.
+fn js_offset_of(text: &str, byte: usize) -> usize {
+    let mut units = 0;
+    for (index, character) in text.char_indices() {
+        if index >= byte {
+            break;
+        }
+        units += character.len_utf16();
+    }
+    units
+}
+
+/// Converts the parser's UTF-8 byte span into the UTF-16 code-unit offsets a JavaScript editor
+/// underlines with (the task A3 rule: widen to whole characters, then count units).
+fn byte_span_to_js_offsets(text: &str, start: usize, end: usize) -> (usize, usize) {
+    let start = boundary_at_or_before(text, start);
+    let end = boundary_at_or_after(text, end);
+    (js_offset_of(text, start), js_offset_of(text, end))
 }
 
 /** Builds the thrown error object: `{ name: "SbmlEditError", kind, message }`. */

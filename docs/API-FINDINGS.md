@@ -18,7 +18,7 @@ is their primary consumer. New entries from C0 onward are appended at the bottom
    marker fields; consumers match on `err.name`, **not** `instanceof`. Workaround in the workbench:
    a `parseSbmlError()` helper in `web/src/lib/sbmlError.ts`. Proposed: ship a JS-defined error
    class alongside the bindings (candidate for a later A-task). Priority: low.
-2. **`SId::try_get` reads a malformed identifier as *absent*** (`Ok(None)`), not an error; the
+2. **`SId::try_get` reads a malformed identifier as _absent_** (`Ok(None)`), not an error; the
    binding distinguishes absent from broken with `get_raw()`. Proposed: a first-class "malformed"
    signal in the library's property API. Priority: medium (every consumer guesses today).
 3. **`XmlList::get/remove/push/pop` panic on bad input**; the binding layer guards every call.
@@ -66,7 +66,7 @@ is their primary consumer. New entries from C0 onward are appended at the bottom
 
 ## Findings from task C0 (the web scaffold)
 
-*(appended as they arise during C0; see below)*
+_(appended as they arise during C0; see below)_
 
 ### C0-1. `XmlElement.path()` starts at the root tag, the spec example does not
 
@@ -87,11 +87,12 @@ reports `level: null` / `version: null` instead of failing the whole request). A
 ### C0-3. Manifest `packages()`-style gating needs the document, not the manifest
 
 The manifest lists every class with its member `package` of origin, and `element.namespaces` lists
-every published namespace; deciding "is this package declared in *this* document" needs
+every published namespace; deciding "is this package declared in _this_ document" needs
 `SbmlDocument.packages()` at runtime. That works today, but note the quirk recorded in A2: the
 manifest package name `mathml` is **not** an SBML package (gate only SBML names on declarations),
 and the library module `constraint` is the `fbc` package. The workbench encodes both facts in
 `web/src/lib/packages.ts`. Priority: informational (a manifest note would help future consumers).
+
 ## Findings from task C1 (part 1: shell, opening, navigator, overview — GC1A)
 
 ### C1-1. Parser errors carry no line/column — only element names and character offsets
@@ -109,7 +110,7 @@ parse failure's byte offset and let consumers map it to line/column over the sou
 workbench could do that mapping itself if the offset were public. Priority: medium (it is the one
 place where "location as reported" undersells what the parser knows).
 
-### C1-2. `packages()` lists only typed packages at *known* URLs — declared packages can vanish
+### C1-2. `packages()` lists only typed packages at _known_ URLs — declared packages can vanish
 
 `SbmlDocument.packages()` answered `[]` for `Mukandavire2020.xml`, which declares the layout
 package at `http://www.sbml.org/sbml/level3/version2/layout/version1` and the render package: the
@@ -296,3 +297,43 @@ the Rust helper resolve it), but the selection routes and the handle fallback wi
 when package objects become selectable by path. Proposed: extend `SEGMENT_PATTERN` to
 `([A-Za-z_][\w.-]*:)?[A-Za-z_][\w.-]*` and teach `resolveSegments` to compare qualified names.
 Priority: medium (a real gap, currently unreachable in the shipped routes).
+
+---
+
+## Findings from task C5 (the formula editing — F-MATH editing half, GC5)
+
+### C5-1. `cnValue` returns the UNTRIMMED payload; the A3 normalisation says "normalised"
+
+The A3 structural-equality criterion (and the library's documented round-trip normalisation)
+ignores "whitespace around the ci/cn/units texts": a `<cn type="integer"> 4 </cn>` and a
+`<cn>4</cn>` denote the same formula. The wrapper's `cnValue()` returns the raw payload
+(`" 4 "` — untrimmed), while `ciName()`/`csymbolName()` return the trimmed symbol. A consumer
+implementing the documented structural-equality comparison over the accessors (the C5 sweep does,
+`tests/formulaSweep.test.ts`) must trim the `cn` payload itself or every padded fixture formula
+fails the comparison — the first sweep run did exactly that (`comp-21001-...`: `4 * p80 + 3`).
+Proposed: trim the `cn` payload in `cnValue()` (matching `ciName`), or expose a documented
+`cnPayloadNormalised()`. Priority: low (the workaround is one `.trim()`; the inconsistency is the
+surprise). The C3-2 finding (the `sep` position) is unaffected — the sweep compares the same
+lossy reading on both sides, and the library's own property test pins the true equality.
+
+### C5-2. The library models MORE formula sites than the spec's F-MATH list; the edit op serves all of them
+
+Spec section 8 F-MATH names "kinetic laws, rules, assignments, constraints and event triggers".
+The library's object model has five more `<math>` sites: `parameterRule`, `eventAssignment`,
+`initialAssignment`, the qual `functionDefinition`/`functionTerm`, and the arrays `index` (the C5
+census over `test-inputs/` exercises all of them — 51 functionDefinition and 78 functionTerm
+formulas alone). The `setMath` op's field check therefore accepts the FULL site set (tag-name
+whitelist in `wasm/src/edit.rs`), and the inspector exposes every field `mathFieldsOf` finds.
+Recorded here so the mismatch is not read as an invention: the wider set is what makes the
+exhaustive census sweep (235 formulas) possible through the one editing path. No library change
+proposed; a spec-wording follow-up at most.
+
+### C5-3. (workbench-side fix, recorded for the log's completeness) list-hosted formula fields
+
+An `<event>`'s `eventAssignment` sits inside `listOfEventAssignments`, so its `<math>` was one
+level deeper than the C3-era `mathFieldsOf`/field-walk scanned: the field was invisible in the
+inspector and unaddressable by `read.math`. Fixed workbench-side (the field walk resolves segments
+through `listOf*` containers; `mathFieldsOf` names fields after the list ITEM). Also confirmed
+while fixing it: SBML gives an event a single DIRECT `<trigger>` child — there is no
+`listOfTriggers` (the library's validator reports one as an unknown child, rule 10102); a
+fixture the C5 work first authored with one was the discovery. No library change.

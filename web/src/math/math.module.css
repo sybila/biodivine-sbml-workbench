@@ -41,6 +41,68 @@
   cursor: not-allowed;
 }
 
+/* ── The infix editor (task C5) ───────────────────────────────────────────────────────────── */
+
+/* The CodeMirror host: a bordered, focusable field sized for one-line formulas that wrap.
+   CodeMirror's own theme tokens come from its style modules (CSP: style-src carries
+   'unsafe-inline' for them — decision D29); the frame here is the app's. */
+.editorHost {
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-sunken);
+  font-family: var(--mono);
+  font-size: 0.85rem;
+  margin: 0.3rem 0;
+}
+
+.editorHost :global(.cm-editor) {
+  background: transparent;
+}
+
+.editorHost :global(.cm-editor.cm-focused) {
+  outline: 1px solid var(--accent);
+}
+
+.editorHost :global(.cm-editor .cm-content) {
+  padding: 0.35rem 0.25rem;
+}
+
+/* The status line next to Apply/Cancel. */
+.editorStatus {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+/* The parser's findings, listed under the editor (the underline carries the position; this list
+   carries the messages, so colour is never the only carrier — spec section 10.3). */
+.editorErrors {
+  margin: 0.25rem 0;
+  padding-left: 1.2rem;
+  font-size: 0.8rem;
+  color: var(--error, #b00020);
+}
+
+.previewLabel {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  margin-top: 0.35rem;
+}
+
+/* A refused Apply: the worker's message, inline (the C3 failure-isolation pattern). */
+.editorError {
+  margin: 0.3rem 0;
+  font-size: 0.85rem;
+  border-left: 3px solid var(--error, #b00020);
+  padding-left: 0.6rem;
+  color: var(--error, #b00020);
+}
+
+.mono {
+  font-family: var(--mono);
+}
+
 .rendered {
   /* The browser's native MathML rendering, sized for the inspector's density. */
   font-size: 1.05rem;

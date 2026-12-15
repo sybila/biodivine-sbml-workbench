@@ -218,7 +218,7 @@ test.describe('F-MATH fallbacks and controls (spec section 8): the self-authored
     expect(errors, `console errors: ${errors.join(' | ')}`).toHaveLength(0);
   });
 
-  test('the raw-XML view shows the stored source, and the infix control is the documented C5 placeholder', async ({
+  test('the raw-XML view shows the stored source, and the infix control opens the C5 editor for a lossless formula', async ({
     page,
   }) => {
     const errors = collectErrors(page);
@@ -234,9 +234,17 @@ test.describe('F-MATH fallbacks and controls (spec section 8): the self-authored
     await details.getByRole('button', { name: 'Typeset' }).click();
     await expect(details.getByTestId('math-rendered')).toBeVisible();
 
-    const infix = details.getByRole('button', { name: /Infix/ });
-    await expect(infix).toBeDisabled();
-    await expect(infix).toHaveAttribute('title', /task C5/);
+    // Task C5: the infix control is live — this formula (`p1 + 1`) is losslessly editable, so
+    // the button opens the CodeMirror editor seeded with the A3 verdict's text.
+    const infix = details.getByTestId('math-infix-button');
+    await expect(infix).toBeEnabled();
+    await infix.click();
+    await expect(details.getByTestId('formula-editor')).toBeVisible();
+    await expect(details.locator('.cm-content')).toContainText('p1 + 1', { timeout: 10_000 });
+    // The editor's first parse runs immediately: the clean text enables nothing to apply (the
+    // text is unchanged) and the status says so.
+    await expect(details.getByTestId('formula-apply')).toBeDisabled();
+    await expect(details.getByTestId('formula-status')).toContainText(/parses/);
 
     expect(errors, `console errors: ${errors.join(' | ')}`).toHaveLength(0);
   });

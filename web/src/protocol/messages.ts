@@ -9,8 +9,8 @@
  *
  * Both sides validate at the boundary with these zod schemas (spec section 10.3: no unchecked
  * casts of worker responses). The full message set of spec section 4.3 is defined here; the
- * messages whose implementing task has not landed yet (the formula/notes/rename/package edits of
- * C5–C8 and the `read.references` read) are accepted by the schema and answered by the worker
+ * messages whose implementing task has not landed yet (the notes/rename/package edits of C6–C8
+ * and the `read.references` read) are accepted by the schema and answered by the worker
  * with a typed `notImplemented` error, so the protocol surface is complete from C0 on.
  * `read.summary`/`read.manifest`/`read.rules` landed at C0, `read.list`/`read.outline`/
  * `read.search` at C1 (task GC1A), `read.object`/`read.children`/`read.rawXml` — plus the
@@ -18,6 +18,9 @@
  * `read.math` at C3 (task GC3: the formula tree as JSON, rendered by `web/src/math/`), and the
  * attribute-edit family (`edit.setAttribute`/`clearAttribute`/`create`/`remove`/`duplicate`/
  * `move`) plus the snapshot history (`history.undo`/`redo`/`state`) at C4 part 1 (task GC4A).
+ * Task C5 (GC5) added the formula editing: `edit.setMath` (one transaction, like the other
+ * edits), the stateless `edit.checkMath` diagnostics (parse-on-keystroke; never a transaction),
+ * the `read.mathScope` autocomplete source, and the A3 verdict (`infix`) on `read.math`.
  */
 
 import { z } from 'zod';
@@ -373,6 +376,73 @@ export const mathNodeJsonSchema: z.ZodType<MathJsonNode> = z.lazy(() =>
   }),
 );
 
+/** The A3 bridge's verdict on a formula's lossless editability as text (task A3,
+ *  `MathNode.toInfix`): `text` is the libSBML Level 3 formula syntax rendering;
+ *  `losslesslyEditable` says whether parsing `text` back rebuilds a tree structurally equal to
+ *  the stored one; `marker` is the opaque marker the printer substitutes for a construct with no
+ *  text form; `offenders` are the minimal subtrees the loss lives in, each the subtree's raw XML
+ *  (`xml` — ready for the raw-XML view) and whether the printer replaced it with the marker
+ *  (`opaque`). The workbench's infix editor opens exactly when `losslesslyEditable` is true;
+ *  otherwise it offers the raw-XML view with the explanation (spec section 8 F-MATH). */
+export const infixVerdictSchema = z.object({
+  text: z.string(),
+  losslesslyEditable: z.boolean(),
+  marker: z.string(),
+  offenders: z.array(
+    z.object({
+      xml: z.string(),
+      opaque: z.boolean(),
+    }),
+  ),
+});
+export type InfixVerdict = z.infer<typeof infixVerdictSchema>;
+
+/** The result of `edit.checkMath` (task C5): the formula-syntax check behind the infix editor's
+ *  parse-on-keystroke. `errors` are the parser's findings — `{start, end, message}` with the
+ *  spans in UTF-16 code-unit offsets into the checked text (the A3 bridge's conversion, so they
+ *  slice the editor's string directly) — empty when the text parses. `tree` is the parsed
+ *  formula as the same JSON tree `read.math` answers (the editor's live preview), or `null` when
+ *  the text does not parse OR parses to something the typeset renderer cannot show faithfully
+ *  (the editor then says so instead of rendering wrong math; the Apply decision rests on
+ *  `errors`, never on the preview). */
+export const mathCheckResultSchema = z.object({
+  errors: z.array(
+    z.object({
+      start: z.number().int().nonnegative(),
+      end: z.number().int().nonnegative(),
+      message: z.string(),
+    }),
+  ),
+  tree: mathNodeJsonSchema.nullable(),
+});
+export type MathCheckResult = z.infer<typeof mathCheckResultSchema>;
+
+/** The result of `read.mathScope` (task C5): the identifiers the infix editor's autocomplete
+ *  offers — derived worker-side from the object index (never hardcoded), plus the kinetic law's
+ *  own local parameters when the target addresses one (spec section 8 F-MATH: "autocomplete of
+ *  identifiers in scope"). */
+export const mathScopeResultSchema = z.object({
+  revision: z.number().int().nonnegative(),
+  identifiers: z.array(
+    z.object({
+      /** The identifier as it is written in a formula (an `SId`). */
+      name: z.string(),
+      /** What the identifier denotes, for the completion's detail column. */
+      kind: z.enum([
+        'species',
+        'parameter',
+        'compartment',
+        'reaction',
+        'functionDefinition',
+        'localParameter',
+      ]),
+      /** The object's `name`, when it has one (the editor shows it as secondary text). */
+      label: z.string().nullable(),
+    }),
+  ),
+});
+export type MathScopeResult = z.infer<typeof mathScopeResultSchema>;
+
 /** The result of `read.math` (task C3, spec section 8 F-MATH).
  *
  *  `representable` is the worker's verdict on whether the formula tree stays inside the constructs
@@ -388,6 +458,10 @@ export const mathResultSchema = z.object({
   reason: z.string().nullable(),
   xml: z.string(),
   tree: mathNodeJsonSchema.nullable(),
+  // Task C5: the A3 bridge's verdict on the same formula (or null when the `<math>` element is
+  // outside the subset the library models). Independent of `representable`: a `rational` number
+  // literal is losslessly editable as text while the C3 renderer cannot typeset it.
+  infix: infixVerdictSchema.nullable(),
 });
 export type MathResult = z.infer<typeof mathResultSchema>;
 
@@ -575,6 +649,16 @@ export const readReferencesSchema = z.object({
 });
 export const readManifestSchema = z.object({ requestId, type: z.literal('read.manifest') });
 export const readRulesSchema = z.object({ requestId, type: z.literal('read.rules') });
+/** The autocomplete scope of the infix editor (task C5): the identifiers in scope for a formula
+ *  at `handle`/`path` — the model's species, parameters, compartments, reactions and function
+ *  definitions (from the object index, never hardcoded), plus the kinetic law's own local
+ *  parameters when the target is a reaction (or a kinetic law) with them. */
+export const readMathScopeSchema = z.object({
+  requestId,
+  type: z.literal('read.mathScope'),
+  handle: handleSchema.optional(),
+  path: z.string().optional(),
+});
 
 /** The navigator reads (task C1): the document outline, and the identifier search. */
 export const readOutlineSchema = z.object({ requestId, type: z.literal('read.outline') });
@@ -677,11 +761,28 @@ export const editMoveSchema = z.object({
   path: z.string().optional(),
   newIndex: z.number().int().nonnegative(),
 });
+/** Replaces (or creates) a formula site's `<math>` with the tree the infix text denotes (task
+ *  C5, spec section 8 F-MATH: the editor's "Apply" commits EXACTLY ONE transaction). Addressed
+ *  like the other edits — handle OR structural path of the OBJECT — plus the field name the
+ *  object's `mathFields` carry: `math` (a rule, an initial assignment, a constraint, a trigger or
+ *  a kinetic law addressed directly), `kineticLaw.math` (a reaction; the `<kineticLaw>` is
+ *  created when the reaction does not have one yet) or `trigger.math` (an event). One request =
+ *  one transaction = one history entry. */
 export const editSetMathSchema = z.object({
   requestId,
   type: z.literal('edit.setMath'),
-  handle: handleSchema,
+  handle: handleSchema.optional(),
+  path: z.string().optional(),
   field: z.string(),
+  infixText: z.string(),
+});
+/** Parses formula text for the infix editor's diagnostics (task C5). NOT a transaction: the
+ *  worker answers the parser's findings (spans in UTF-16 offsets) and the parsed tree for the
+ *  live preview; the document does not move and no history entry is made. The editor calls it
+ *  debounced on each keystroke; "Apply" is the separate {@link editSetMathSchema} transaction. */
+export const editCheckMathSchema = z.object({
+  requestId,
+  type: z.literal('edit.checkMath'),
   infixText: z.string(),
 });
 export const editSetNotesSchema = z.object({
@@ -738,6 +839,7 @@ export const workerRequestSchema = z.discriminatedUnion('type', [
   readReferencesSchema,
   readManifestSchema,
   readRulesSchema,
+  readMathScopeSchema,
   readOutlineSchema,
   readSearchSchema,
   validateSchema,
@@ -748,6 +850,7 @@ export const workerRequestSchema = z.discriminatedUnion('type', [
   editDuplicateSchema,
   editMoveSchema,
   editSetMathSchema,
+  editCheckMathSchema,
   editSetNotesSchema,
   editRenameSidSchema,
   editEnablePackageSchema,
@@ -814,6 +917,7 @@ export const resultSchemaByType: Partial<Record<WorkerRequest['type'], z.ZodType
   'read.summary': summaryResultSchema,
   'read.manifest': manifestResultSchema,
   'read.rules': rulesResultSchema,
+  'read.mathScope': mathScopeResultSchema,
   'read.outline': outlineResultSchema,
   'read.list': listResultSchema,
   'read.search': searchResultSchema,
@@ -829,6 +933,8 @@ export const resultSchemaByType: Partial<Record<WorkerRequest['type'], z.ZodType
   'edit.remove': editResultSchema,
   'edit.duplicate': editResultSchema,
   'edit.move': editResultSchema,
+  'edit.setMath': editResultSchema,
+  'edit.checkMath': mathCheckResultSchema,
   'history.undo': editResultSchema,
   'history.redo': editResultSchema,
 };
@@ -842,6 +948,7 @@ export interface ResultTypeMap {
   'read.summary': z.infer<typeof summaryResultSchema>;
   'read.manifest': z.infer<typeof manifestResultSchema>;
   'read.rules': z.infer<typeof rulesResultSchema>;
+  'read.mathScope': MathScopeResult;
   'read.outline': OutlineResult;
   'read.list': ListResult;
   'read.search': SearchResult;
@@ -857,6 +964,8 @@ export interface ResultTypeMap {
   'edit.remove': EditResult;
   'edit.duplicate': EditResult;
   'edit.move': EditResult;
+  'edit.setMath': EditResult;
+  'edit.checkMath': MathCheckResult;
   'history.undo': EditResult;
   'history.redo': EditResult;
 }

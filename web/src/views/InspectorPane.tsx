@@ -5,8 +5,9 @@
  * For the selected object: a manifest-driven typed form (attributes of the declared packages
  * only, "Show all attributes" revealing the rest plus the unknown raw attributes), malformed
  * values shown raw with a red marker and the parse error, the MathML fields rendered typeset
- * from the `read.math` formula tree with the raw-XML view and the not-representable fallback
- * (task C3, spec section 8 F-MATH; the infix editing control is the documented C5 placeholder),
+ * from the `read.math` formula tree with the raw-XML view, the not-representable fallback and
+ * the infix formula editor (tasks C3 and C5, spec section 8 F-MATH; a reaction without a
+ * kinetic law gets the editor directly — Apply creates the `<kineticLaw>` in one transaction),
  * the notes sanitised with DOMPurify (section 10.3),
  * the RDF annotations (`bqbiol:*`, `bqmodel:*`) as qualifier → URI lists with readable namespace
  * names and identifiers.org links (`rel="noopener noreferrer"`), the SBO term with its bundled
@@ -29,6 +30,7 @@ import { renderStatement } from '../lib/annotations';
 import { markIssueLines, type IssueLineMark } from '../lib/issueLines';
 import { severityIcon } from '../lib/issues';
 import { MathFieldView } from '../math/MathFieldView';
+import { FormulaEditor } from '../math/FormulaEditor';
 import { EditableAttribute } from '../components/EditableAttribute';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import type { HashRoute } from '../lib/hashRoute';
@@ -480,13 +482,48 @@ function ObjectDetails({
               <summary>
                 <span className={styles.mono}>{field.field}</span>
               </summary>
-              {/* Task C3 (spec section 8 F-MATH, display half): the field renders typeset from
-                  the `read.math` formula tree, with the raw-XML view and the not-representable
-                  fallback; the infix control is the documented C5 placeholder. A failure here
-                  breaks only this field — the form above comes from `read.object`. */}
+              {/* Tasks C3 + C5 (spec section 8 F-MATH): the field renders typeset from the
+                  `read.math` formula tree, with the raw-XML view, the not-representable fallback
+                  and the infix editor (which the A3 verdict gates). A failure here breaks only
+                  this field — the form above comes from `read.object`. */}
               <MathFieldView field={field.field} path={data.path} fallbackXml={field.xml} />
             </details>
           ))}
+        </section>
+      ) : null}
+
+      {/* A reaction WITHOUT a kinetic law (task C5, spec section 8 F-EDIT/F-MATH): the formula
+          editor still applies — `edit.setMath` with the field `kineticLaw.math` creates the
+          `<kineticLaw>` container in the same transaction as the formula. Once applied, the
+          revision moves, this section disappears and the regular math field above takes over. */}
+      {data.kind === 'reaction' &&
+      !data.mathFields.some((field) => field.field.startsWith('kineticLaw')) ? (
+        <section aria-label="Kinetic law">
+          <div className={styles.sectionHeader}>
+            <h3 className={styles.sectionTitle}>Kinetic law</h3>
+          </div>
+          <details className={styles.mathField} data-testid="inspector-math-kineticLaw.math" open>
+            <summary>
+              <span className={styles.mono}>kineticLaw.math</span> — this reaction has no kinetic
+              law yet
+            </summary>
+            <p className={styles.inspectorHint}>
+              Write the rate law in the libSBML Level 3 formula syntax; Apply creates the{' '}
+              <span className={styles.mono}>{'<kineticLaw>'}</span> element in one edit transaction.
+              Unknown identifiers are not a syntax error — validation reports them.
+            </p>
+            <FormulaEditor
+              path={data.path}
+              field="kineticLaw.math"
+              initialInfix=""
+              onApplied={() => {
+                /* the revision move re-fetches this object; the regular field takes over */
+              }}
+              onCancel={() => {
+                /* closing keeps the reaction law-less; nothing to do */
+              }}
+            />
+          </details>
         </section>
       ) : null}
 
