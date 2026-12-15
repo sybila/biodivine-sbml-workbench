@@ -116,3 +116,312 @@
 .statusDotFailed {
   background: var(--error);
 }
+
+/* ---- task C1: the file menu, dialogs, the navigator (spec sections 7.1, 7.2, 8 F-OPEN) ---- */
+
+.menuWrap {
+  position: relative;
+}
+
+.fileMenu {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 30;
+  min-width: 15rem;
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 25%);
+  padding: 0.35rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.fileMenu button[role='menuitem'] {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: transparent;
+  border-radius: 6px;
+  padding: 0.4rem 0.6rem;
+}
+
+.fileMenu button[role='menuitem']:hover:not(:disabled) {
+  background: var(--accent-soft);
+}
+
+.menuHint {
+  color: var(--text-muted);
+  font-size: 0.8em;
+}
+
+.menuSeparator {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 0.25rem 0;
+}
+
+/* Modal dialogs (the parser-error dialog, the shortcut sheet). */
+.dialogBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgb(0 0 0 / 45%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+
+.dialog {
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  max-width: 40rem;
+  width: 100%;
+  max-height: 80vh;
+  overflow-y: auto;
+  padding: 1.2rem 1.4rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+.dialogTitle {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.dialogMessage {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.6rem 0.8rem;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  margin: 0;
+}
+
+.dialogHint {
+  color: var(--text-muted);
+  font-size: 0.9em;
+  margin: 0;
+}
+
+.errorKind {
+  display: inline-block;
+  border: 1px solid var(--error);
+  color: var(--error);
+  border-radius: 999px;
+  padding: 0 0.55rem;
+  font-size: 0.8em;
+  font-weight: 700;
+  font-family: var(--mono);
+}
+
+.shortcutTable {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.shortcutTable td {
+  border-bottom: 1px solid var(--border);
+  padding: 0.35rem 0.5rem;
+}
+
+.shortcutTable kbd {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0.1rem 0.4rem;
+}
+
+/* The navigator pane (spec section 7.1). */
+.navigator {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.8rem;
+}
+
+.navigatorEmpty {
+  color: var(--text-muted);
+  font-size: 0.9em;
+  padding: 0.4rem 0.8rem;
+}
+
+.searchBox {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.searchLabel {
+  font-size: 0.8em;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.searchBox input {
+  font: inherit;
+  color: inherit;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.35rem 0.6rem;
+  width: 100%;
+}
+
+.searchBox input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.searchSummary {
+  color: var(--text-muted);
+  font-size: 0.85em;
+  margin: 0.2rem 0;
+}
+
+.searchList,
+.outlineList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.searchResult,
+.outlineItem {
+  display: flex;
+  align-items: baseline;
+  gap: 0.45rem;
+  width: 100%;
+  text-align: left;
+  border: 1px solid transparent;
+  background: transparent;
+  border-radius: 6px;
+  padding: 0.3rem 0.5rem;
+}
+
+.searchResult:hover:not(:disabled),
+.outlineItem:hover:not(:disabled) {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.outlineItem[aria-current='true'] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.resultKind,
+.outlineCount {
+  font-size: 0.78em;
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0 0.45rem;
+  background: var(--bg);
+  flex-shrink: 0;
+}
+
+.outlineCount {
+  margin-left: auto;
+  font-weight: 700;
+}
+
+.resultName {
+  color: var(--text-muted);
+  font-size: 0.85em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.outline {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.outlineFile {
+  font-size: 0.8em;
+  color: var(--text-muted);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.outlineSection {
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  margin: 0.6rem 0 0.2rem;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.outlineItemStatic {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.3rem 0.5rem;
+  font-size: 0.85em;
+}
+
+.outlineLabel {
+  display: flex;
+  flex-direction: column;
+}
+
+.outlineSub {
+  color: var(--text-muted);
+  font-size: 0.8em;
+  font-weight: 400;
+}
+
+/* The package badges (spec section 7.1: typed, untyped/raw, or not modelled). */
+.badgeTyped,
+.badgeUntyped,
+.badgeUnknown {
+  display: inline-block;
+  border-radius: 999px;
+  padding: 0 0.5rem;
+  font-size: 0.75em;
+  font-weight: 700;
+  border: 1px solid;
+}
+
+.badgeTyped {
+  color: var(--ok);
+  border-color: var(--ok);
+  background: var(--ok-soft);
+}
+
+.badgeUntyped {
+  color: var(--text-muted);
+  border-color: var(--border);
+  background: var(--bg);
+}
+
+.badgeUnknown {
+  color: var(--warning);
+  border-color: var(--warning);
+  background: var(--warning-soft);
+}
+
+.mono {
+  font-family: var(--mono);
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+}

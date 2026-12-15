@@ -81,3 +81,79 @@
   max-width: 46rem;
   margin: 0 auto 1rem;
 }
+
+/* ---- task C1: counts grid, notes, the unmodelled-level notice, the inspector pane ---- */
+
+.countGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  gap: 0.5rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.countCell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.1rem;
+  width: 100%;
+  text-align: left;
+  background: var(--bg);
+}
+
+.countCell[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.countValue {
+  font-size: 1.25rem;
+  font-weight: 700;
+  font-family: var(--mono);
+}
+
+.countLabel {
+  color: var(--text-muted);
+  font-size: 0.85em;
+}
+
+.notes {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  padding: 0.6rem 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+.unmodelledNotice {
+  background: var(--warning-soft);
+  border: 2px solid var(--warning);
+  border-radius: 8px;
+  padding: 1rem 1.2rem;
+}
+
+.ruleCoverageList {
+  columns: 2;
+  font-size: 0.9em;
+  margin: 0.4rem 0;
+  padding-left: 1.2rem;
+}
+
+.inspectorEmpty {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.inspectorTitle {
+  font-size: 1rem;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.inspectorHint {
+  color: var(--text-muted);
+  font-size: 0.9em;
+}

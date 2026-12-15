@@ -29,6 +29,12 @@ export const EXAMPLES: readonly ExampleFile[] = [
     description:
       'A 42 kB Level 3 Version 2 core model declaring the typed layout package and the untyped render package — one document, both honest coverage cases.',
   },
+  {
+    file: 'level1_minimal_selfauthored.xml',
+    title: 'Self-authored minimal Level 1 document',
+    description:
+      'A Level 1 Version 2 document — a level this library does not model. It opens with the library\u2019s unmodelled-level notice shown prominently and read-only views. Self-authored for this repository (no third-party source).',
+  },
 ] as const;
 
 /** The URL of a bundled example, honouring the configurable base path (spec section 13, Q2). */
