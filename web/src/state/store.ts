@@ -33,6 +33,13 @@ import {
   saveFileNameFor,
 } from '../lib/saveFile';
 import { groupMemberships } from '../lib/groupsWalk';
+import {
+  SHARE_FILE_NAME,
+  createShareLink,
+  isShareFragment,
+  readShareFragment,
+  type ShareOutcome,
+} from '../lib/shareLink';
 import { WALKTHROUGH_EXAMPLE_FILE } from '../lib/walkthrough';
 import {
   createIndexedDbBackend,
@@ -327,6 +334,20 @@ interface WorkbenchState {
    *  The open document never moves (no revision, no history entry, no autosave); a malformed
    *  comparison text answers a typed `parseError` carrying the parse message. */
   compareWith(text: string): Promise<ParseResult<'diff.compare'>>;
+  /** Builds the share link of the OPEN document (task C10.1.2, spec section 8 F-SHARE, P2):
+   *  serialises it, gzips the serialisation, applies the 200 KB-compressed threshold (decision
+   *  D58 — the gzip byte count, not the base64url fragment) and returns the link, the refusal
+   *  with the size shown, or the honest failure. No network request: the payload rides the URL
+   *  fragment (decision D59, spec section 10.3). */
+  computeShareLink(): Promise<ShareOutcome>;
+  /** The INITIAL-LOAD bootstrap of a share link (task C10.1.2, decision D59 — the GM2
+   *  reopen-race lesson: a share-link open is NOT a navigation). Called once on mount: when
+   *  `location.hash` carries a `#share-` fragment it decodes it and opens the reconstructed
+   *  document through the ordinary open path (which replaces the fragment with `#/overview` via
+   *  `replaceState` — no history entry, the payload never lingers). A corrupt payload is refused
+   *  with an honest error and the fragment is cleared; the app stays usable. A no-op when the
+   *  fragment is not a share link. */
+  bootstrapShareLink(): Promise<void>;
   /** Declares one of the ten typed packages on the document (task C8 part 2; spec section 8
    *  F-EDIT "Enable package"): ONE transaction; the declaration scan re-runs afterwards (the
    *  navigator's package sections and the tables' column gating follow the document's
@@ -1370,6 +1391,50 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
 
     async compareWith(text) {
       return supervisor.request({ requestId: '', type: 'diff.compare', text });
+    },
+
+    async computeShareLink() {
+      // The serialisation is the SAME artifact the snapshot history and the save path store
+      // (spec section 8 F-SAVE's round trip) — the share link round-trips it byte for byte.
+      const result = await supervisor.request({ requestId: '', type: 'session.serialize' });
+      if (!result.ok) {
+        return { status: 'error', message: result.error.message };
+      }
+      return createShareLink(window.location.href, result.result.xml);
+    },
+
+    async bootstrapShareLink() {
+      const hash = window.location.hash;
+      if (!isShareFragment(hash)) {
+        return; // not a share link: the ordinary start (the restore offer, the welcome route)
+      }
+      const read = await readShareFragment(hash);
+      if (!read.ok) {
+        // The corrupt payload is refused honestly and the fragment is cleared (decision D59):
+        // a refresh must not re-offer a link that cannot work, and the app stays on the welcome
+        // screen, fully usable.
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+        set({
+          actionError: {
+            kind: 'internal',
+            message: `The share link could not be opened: ${read.error}.`,
+          },
+        });
+        return;
+      }
+      // The shared document takes the place of the restore offer: the prompt must not cover it
+      // (the autosave record itself stays — clearing local data or the next start still sees it).
+      set({ restoreCandidate: null });
+      // The ordinary open path: validation, the outline, the recent-files record and the
+      // fragment's replacement with `#/overview` (a replaceState, decision D59) all come with it.
+      await openDocument(SHARE_FILE_NAME, read.text, null);
+      if (get().document === null) {
+        // The payload decoded but the document did not open (malformed SBML): the open path's
+        // own parse error is on screen with the parser's wording. The fragment is cleared too —
+        // decision D59's rule: a FAILED bootstrap never leaves the payload in the URL (a
+        // refresh shows the welcome screen, not a re-offered broken link).
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      }
     },
 
     async enablePackage(pkg, required) {

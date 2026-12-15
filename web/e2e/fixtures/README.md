@@ -163,3 +163,12 @@ another source, so no third-party licence chain applies:
   drive the F-DIFF e2e: the diff table through the File menu's "Compare with…" entry, the
   paste path, the malformed-comparison parse error, and the single-document invariant through
   the `window.sbmlWorkbench` oracle (spec section 8 F-DIFF; decision D56).
+- **Share-link documents (task C10.1.2)** — the F-SHARE e2e does NOT commit fixtures: its
+  near-threshold and oversized documents are generated in-process by the deterministic generator
+  `web/scripts/generate-share-model.mjs` (a seeded mulberry32 PRNG over the 62-character
+  alphanumeric alphabet — high-entropy species names, so a ~450 KB document reaches the
+  204 800-byte gzip band while staying parseable). The generator's header records the calibration
+  (1410 species → 203 858 gzip bytes, just under the limit; 1420 → 205 298, just over); decision
+  D60. The documents ride the file input as buffers; a generated file, if written at all, lands
+  under the gitignored `web/test-results/`. Nothing is downloaded at test time; no third-party
+  source, so no licence chain applies.
