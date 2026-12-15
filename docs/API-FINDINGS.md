@@ -180,3 +180,36 @@ Spec section 5.5 allows `type` to be a primitive name or the enumeration object
 (`lib/manifest.ts`'s `manifestTypeSchema`). Recorded because a consumer that types `type` as a
 plain string — the natural first guess — crashes on the first enumeration attribute. Priority:
 informational (the spec is right; the surprise is only for readers who skipped §5.5).
+
+## Findings from task C2 (the validation panel)
+
+### C2-1. An issue's element handle carries no element kind — the UI derives it from the path
+
+`SbmlIssue.element()` answers an `XmlElement` whose binding shape (`nodeId`, `path`, attributes)
+has no local-name accessor in the handle the workbench crosses the boundary with, and the issue
+itself reports no kind. The panel needs the element's kind for two things: the hash route
+(`#/object/<kind>/<id>`, decisions D8/D15) and the badge/focus resolution of decision D16. The
+workbench derives it by parsing the LAST segment of the structural path (`lib/issues.ts`'s
+`elementKindOfPath`) — correct for the binding's path convention (API-FINDINGS C0-1), but it is
+string surgery on an address that should be data. Proposed: let the issue conversion carry the
+element's local name (one field on the protocol's issue, or a `localName()` the handle keeps).
+Priority: low (the derivation is pinned by unit tests against the real path shapes).
+
+### C2-2. The library's own `not-validated` lint derives the rule package `not`
+
+The sys layer derives a rule's package from the rule-id prefix (seeded finding 6 — `RuleDescriptor`
+carries no package). The lint id `not-validated` therefore reports `rulePackage: "not"`, and the
+issues panel's package filter/grouping shows a package literally named "not" next to `core` and
+`unmodelled`. It is honest (that IS the prefix) but reads like a bug to a user. Proposed: an
+explicit package (or a display label) for the library's own diagnostics — e.g. `library` — carried
+by the rule table rather than derived. Priority: low (cosmetic; the fix belongs with B3's
+"issue grouping" item).
+
+### C2-3. (cross-reference) No source positions — the gutter markers are a documented workaround
+
+Finding 15 (spec section 6.4): elements carry no source line/column. C2's raw-XML gutter markers
+therefore mark the lines of the LIBRARY'S RE-SERIALISATION of an element's subtree
+(`XmlElement.toXmlString()`), not positions in the user's original file; the UI says so next to
+the markers and `docs/ARCHITECTURE.md` §4b records the limitation. No new library change is
+proposed here — this entry exists so a reader of the findings log understands what the markers
+are and are not. Priority: informational.

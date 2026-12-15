@@ -17,6 +17,11 @@ const SHORTCUTS: Array<{ keys: string; action: string; state: 'wired' | 'later';
     { keys: 'K', action: 'Focus the object search', state: 'wired' },
     { keys: '?', action: 'This shortcut sheet', state: 'wired' },
     { keys: 'Esc', action: 'Close panels and dialogs', state: 'wired' },
+    {
+      keys: 'F8',
+      action: 'Next issue (selects its element; opens the issues panel)',
+      state: 'wired',
+    },
     { keys: 'Ctrl/Cmd+S', action: 'Save / download', state: 'later', later: 'task C4 (F-SAVE)' },
     { keys: 'Ctrl/Cmd+Z', action: 'Undo', state: 'later', later: 'task C4 (snapshot history)' },
     {
@@ -25,7 +30,6 @@ const SHORTCUTS: Array<{ keys: string; action: string; state: 'wired' | 'later';
       state: 'later',
       later: 'task C4 (snapshot history)',
     },
-    { keys: 'F8', action: 'Next issue', state: 'later', later: 'task C2 (issue panel)' },
   ];
 
 export function ShortcutsDialog({ onClose }: ShortcutsDialogProps) {

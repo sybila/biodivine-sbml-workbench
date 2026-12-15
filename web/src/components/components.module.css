@@ -636,3 +636,259 @@
   font-size: 0.8rem;
   white-space: nowrap;
 }
+
+/* ── Status bar (task C2, spec section 7.1: "a severity summary in the status bar") ────────── */
+
+.statusBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--border);
+  background: var(--bg-raised);
+  padding: 0.4rem 1rem;
+  font-size: 0.85rem;
+}
+
+.statusSummary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  color: var(--text-muted);
+}
+
+.statusActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.kbdHint {
+  font-family: var(--mono);
+  font-size: 0.72em;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  padding: 0 0.25rem;
+  color: var(--text-muted);
+}
+
+/* ── Issues panel — the bottom drawer (task C2, spec section 8 F-VALIDATE) ─────────────────── */
+
+.issuesPanel {
+  border-top: 2px solid var(--border);
+  background: var(--bg);
+  max-height: 45vh;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.issuesHeader {
+  padding: 0.6rem 1rem 0.4rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-raised);
+}
+
+.issuesTitle {
+  margin: 0 0 0.4rem;
+  font-size: 1rem;
+}
+
+.issuesSummary {
+  font-weight: 400;
+  font-size: 0.85em;
+  color: var(--text-muted);
+}
+
+.issuesControls {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  font-size: 0.85rem;
+}
+
+.issuesControlLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--text-muted);
+}
+
+.severityFilter {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.severityFilterItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.issuesList {
+  overflow-y: auto;
+  padding: 0.6rem 1rem 1rem;
+  min-height: 0;
+}
+
+.issuesEmpty {
+  color: var(--text-muted);
+}
+
+.issueGroup {
+  margin-bottom: 0.9rem;
+}
+
+.issueGroupTitle {
+  font-size: 0.9rem;
+  margin: 0 0 0.35rem;
+  display: flex;
+  align-items: baseline;
+  gap: 0.3rem;
+  flex-wrap: wrap;
+}
+
+.issueGroupCount {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.issueGroupDetail {
+  color: var(--text-muted);
+  font-size: 0.8em;
+  font-weight: 400;
+}
+
+.issueGroupList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.issueRow {
+  border: 1px solid var(--border);
+  border-left-width: 4px;
+  border-radius: 4px;
+  padding: 0.4rem 0.6rem;
+  background: var(--bg-raised);
+  font-size: 0.85rem;
+  display: grid;
+  grid-template-columns: auto auto auto auto 1fr;
+  gap: 0.25rem 0.6rem;
+  align-items: baseline;
+}
+
+.issueRowActive {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+  background: var(--accent-soft);
+}
+
+.issueRule {
+  font-weight: 600;
+}
+
+.issuePackage {
+  justify-self: end;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  padding: 0 0.3rem;
+}
+
+.issueMessage {
+  grid-column: 1 / -1;
+  margin: 0.15rem 0 0;
+}
+
+.issueSummary {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.8em;
+}
+
+.issueExplanation {
+  grid-column: 1 / -1;
+  margin: 0.15rem 0 0;
+  font-size: 0.8em;
+  color: var(--text-muted);
+  border-top: 1px dashed var(--border);
+  padding-top: 0.2rem;
+}
+
+.issueElementLink {
+  grid-column: 1 / -1;
+  justify-self: start;
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  background: none;
+  border: none;
+  color: var(--accent);
+  cursor: pointer;
+  padding: 0;
+  text-decoration: underline;
+}
+
+.kindSpec,
+.kindLint {
+  font-size: 0.72rem;
+  border-radius: 3px;
+  padding: 0 0.3rem;
+  white-space: nowrap;
+}
+
+.kindSpec {
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+}
+
+.kindLint {
+  border: 1px solid var(--warning);
+  color: var(--warning);
+}
+
+.notValidatedMarker {
+  font-size: 0.72rem;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  padding: 0 0.3rem;
+  color: var(--text-muted);
+}
+
+.notValidatedExplanation {
+  grid-column: 1 / -1;
+  margin: 0.1rem 0 0;
+  font-size: 0.78em;
+  color: var(--text-muted);
+}
+
+/* The row an issue points at (task C2): marked so the user can see where the issue landed. */
+.tableRowFocused {
+  background: var(--warning-soft);
+  outline: 2px solid var(--warning);
+  outline-offset: -2px;
+}
+
+/* The issue badge in a navigator group (task C2): icon + count, never colour alone. */
+.outlineIssueBadge {
+  color: var(--warning);
+  font-size: 0.75rem;
+  white-space: nowrap;
+  margin-left: 0.3rem;
+}
+
+/* The active (F8-selected) issue row's element link: the accent colour on the accent-soft
+   background misses WCAG AA at this size (4.23:1), so the ACTIVE row uses the darker --info
+   blue (5.5:1 light / 6.4:1 dark). Found by the axe gate (task C2). */
+.issueRowActive .issueElementLink {
+  color: var(--info);
+}

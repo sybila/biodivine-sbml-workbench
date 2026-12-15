@@ -13,10 +13,13 @@ import { ErrorBanner } from './components/ErrorBanner';
 import { ErrorDialog } from './components/ErrorDialog';
 import { ShortcutsDialog } from './components/ShortcutsDialog';
 import { Navigator } from './components/Navigator';
+import { StatusBar } from './components/StatusBar';
+import { IssuesPanel } from './components/IssuesPanel';
 import { OverviewView } from './views/OverviewView';
 import { GroupView } from './views/GroupView';
 import { WelcomeView } from './views/WelcomeView';
 import { InspectorPane } from './views/InspectorPane';
+import { componentGroupForRoute } from './lib/issues';
 import { supervisor, useWorkbench } from './state/store';
 import type { HashRoute } from './lib/hashRoute';
 
@@ -31,6 +34,10 @@ export function App() {
   const openText = useWorkbench((state) => state.openText);
   const route = useWorkbench((state) => state.route);
   const navigate = useWorkbench((state) => state.navigate);
+  const outline = useWorkbench((state) => state.outline);
+  const issuesPanelOpen = useWorkbench((state) => state.issuesPanelOpen);
+  const toggleIssuesPanel = useWorkbench((state) => state.toggleIssuesPanel);
+  const nextIssue = useWorkbench((state) => state.nextIssue);
 
   const [galleryOpen, setGalleryOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -127,8 +134,9 @@ export function App() {
     };
   }, [openFile, openText]);
 
-  // The keyboard shortcuts (spec section 7.2). The ones that are meaningful at C1 are wired; the
-  // sheet documents the rest and where they land (S/Z: C4, F8: C2).
+  // The keyboard shortcuts (spec section 7.2). F8 (next issue, spec section 8 F-VALIDATE) and
+  // Esc (close panels, including the issues drawer) are wired; the sheet documents the rest and
+  // where they land (S/Z: C4).
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target;
@@ -141,13 +149,21 @@ export function App() {
         pickFile();
         return;
       }
+      if (event.key === 'F8') {
+        // Next issue: works even from a field (a function key never collides with typing).
+        event.preventDefault();
+        nextIssue();
+        return;
+      }
       if (event.key === 'Escape') {
-        // Close the topmost layer: shortcuts, then the gallery. Dialogs and the file menu handle
-        // their own Escape.
+        // Close the topmost layer: shortcuts, then the gallery, then the issues drawer. Dialogs and
+        // the file menu handle their own Escape.
         if (shortcutsOpen) {
           setShortcutsOpen(false);
         } else if (galleryOpen) {
           setGalleryOpen(false);
+        } else if (issuesPanelOpen) {
+          toggleIssuesPanel(false);
         }
         return;
       }
@@ -164,13 +180,21 @@ export function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [pickFile, shortcutsOpen, galleryOpen]);
+  }, [pickFile, shortcutsOpen, galleryOpen, issuesPanelOpen, toggleIssuesPanel, nextIssue]);
 
   // A route that names a group or an object only makes sense with a document open; with none,
   // the welcome view shows (and the store's route stays as the URL says, so a reload after the
   // document is gone is honest).
   const effectiveRoute: HashRoute =
     openDoc === null && route.view !== 'welcome' ? { view: 'welcome' } : route;
+
+  // An object route shows the table of the component group that contains the element (spec section
+  // 8 F-VALIDATE: clicking an issue "selects the element in the inspector and scrolls the table");
+  // when no group owns it — an issue on the document root, say — the overview shows instead.
+  const objectGroupTarget =
+    outline !== null && (effectiveRoute.view === 'object' || effectiveRoute.view === 'objectByPath')
+      ? componentGroupForRoute(effectiveRoute, outline.groups)
+      : null;
 
   return (
     <div className={styles.app} data-tab={tab} data-document-open={openDoc !== null ? 'yes' : 'no'}>
@@ -229,6 +253,14 @@ export function App() {
             // The group route renders the component table (task C1B, F-TABLES); the overview
             // keeps the count cells that navigate here.
             <GroupView route={effectiveRoute} />
+          ) : objectGroupTarget !== null ? (
+            // An object route whose element sits in a component group shows that group's table,
+            // scrolled to the row (task C2, spec section 8 F-VALIDATE: clicking an issue
+            // "selects the element in the inspector and scrolls the table").
+            <GroupView
+              route={{ view: 'group', js: objectGroupTarget.js }}
+              focus={objectGroupTarget.focus}
+            />
           ) : (
             <OverviewView route={effectiveRoute} />
           )}
@@ -240,6 +272,8 @@ export function App() {
           <InspectorPane route={effectiveRoute} />
         </aside>
       </div>
+      {issuesPanelOpen ? <IssuesPanel /> : null}
+      <StatusBar />
       <footer className={styles.footer}>
         SBML Workbench — powered by <code>biodivine-lib-sbml</code> compiled to WebAssembly. The app
         makes no network requests beyond opening the files you choose.

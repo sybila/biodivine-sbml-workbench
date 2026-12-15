@@ -332,3 +332,13 @@
 .emDash {
   color: var(--text-muted);
 }
+
+/* ── Raw-XML gutter markers (task C2, spec section 8 F-VALIDATE) ───────────────────────────── */
+
+.xmlIssueLine {
+  background: var(--warning-soft);
+}
+
+.xmlGutterMarker {
+  margin-right: 0.35em;
+}

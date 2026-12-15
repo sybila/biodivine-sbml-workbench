@@ -4,13 +4,16 @@
  *
  * Zustand (spec section 4.2). The store holds what the UI shows — worker status, the open
  * document's summary, the navigator's outline and search results, the validation results tagged
- * with the revision they belong to, the URL-hash route, the theme — and drives the supervisor
+ * with the revision they belong to, the issues panel's state (open flag, grouping, filters, the
+ * active issue of the F8 navigation), the URL-hash route, the theme — and drives the supervisor
  * with intent-level requests. It never touches wasm and never sees a wasm object: everything
  * crossed the worker boundary as validated JSON.
  *
- * Validation runs automatically after open (spec section 8, F-VALIDATE: the debounce is C2's;
- * the revision tagging is already here — results for a revision the UI has moved past are
- * discarded).
+ * Validation runs automatically after open and after each edit transaction (spec section 8,
+ * F-VALIDATE), debounced by 400 ms; results are tagged with the revision they were computed for
+ * and results for a revision the UI has moved past are discarded (the stale-result discipline is
+ * proven by `tests/storeValidation.test.ts`). The "after each edit transaction" trigger is the
+ * `afterEditTransaction()` action below — task C4's edit handlers call it (the marked call site).
  */
 
 import { create } from 'zustand';
@@ -18,6 +21,15 @@ import { WorkerSupervisor, type Incident, type WorkerStatus } from '../lib/super
 import { fetchExample } from '../lib/examples';
 import { parseHash, formatHash, sameRoute, type HashRoute } from '../lib/hashRoute';
 import { parseManifest, type ManifestClass } from '../lib/manifest';
+import {
+  NO_FILTERS,
+  routeOfIssue,
+  visibleIndexedIssues,
+  type IndexedIssue,
+  type IssueFilters,
+  type IssueGrouping,
+  type Severity,
+} from '../lib/issues';
 import type {
   Handle,
   Issue,
@@ -34,6 +46,10 @@ export interface OpenDocumentState {
   revision: number;
   summary: Summary;
 }
+
+/** The debounce of the automatic validation (spec section 8, F-VALIDATE: "Validation runs
+ *  automatically after open and after each edit transaction, debounced by 400 ms"). */
+export const VALIDATION_DEBOUNCE_MS = 400;
 
 /** A typed failure of a UI-initiated action that was *not* a worker crash (a parse error, a
  *  not-found, ...). Crashes surface as `Incident`s instead. */
@@ -64,6 +80,18 @@ interface WorkbenchState {
   issues: Issue[] | null;
   /** The revision `issues` belongs to (spec section 8, F-VALIDATE: stale results are discarded). */
   issuesRevision: number | null;
+  /** `true` while a validation request is in flight (the status bar says so honestly). */
+  validating: boolean;
+  /** The issues panel (bottom drawer) is open (spec section 7.1: "a bottom drawer that can be
+   *  toggled"). */
+  issuesPanelOpen: boolean;
+  /** The issues panel's grouping axis (spec section 8 F-VALIDATE: severity, rule or package). */
+  issueGrouping: IssueGrouping;
+  /** The issues panel's filters — all three axes at once ("filter by any of them"). */
+  issueFilters: IssueFilters;
+  /** The index, in the FULL issue list, of the issue the F8 navigation selected — the panel
+   *  highlights and scrolls it into view. `null` when none is selected. */
+  activeIssueIndex: number | null;
   /** `true` while an open/new request is in flight (the UI shows progress over 300 ms, section
    *  7.2). */
   busy: boolean;
@@ -112,6 +140,29 @@ interface WorkbenchState {
   }): Promise<ParseResult<'read.object'>>;
   /** One element's raw XML (the inspector's collapsible raw view), by handle or path. */
   fetchRawXml(target: { handle?: Handle; path?: string }): Promise<ParseResult<'read.rawXml'>>;
+  /** Runs the validation NOW, bypassing the debounce (the top bar's Validate button, spec section
+   *  7.1). Automatic runs are scheduled with `scheduleValidation()`. */
+  validateNow(): Promise<void>;
+  /** Schedules the automatic validation, debounced by 400 ms (spec section 8 F-VALIDATE). Called
+   *  after open and — once task C4's edits exist — after every edit transaction. */
+  scheduleValidation(): void;
+  /** The clearly marked hook task C4 must call after EVERY successful edit transaction, so the
+   *  validation re-runs automatically (spec section 8 F-VALIDATE: "after open and after each edit
+   *  transaction, debounced by 400 ms"). Until C4 lands, nothing calls it except the open path. */
+  afterEditTransaction(): void;
+  toggleIssuesPanel(open?: boolean): void;
+  setIssueGrouping(grouping: IssueGrouping): void;
+  /** Sets one filter axis; passing `null`/`true` restores "all". */
+  setIssueSeverityFilter(severity: Severity, on: boolean): void;
+  setIssueRuleFilter(rule: string | null): void;
+  setIssuePackageFilter(pkg: string | null): void;
+  clearIssueFilters(): void;
+  /** The F8 navigation (spec section 7.2): selects the next issue in the panel's visible order,
+   *  wrapping around, and navigates to its element so the inspector and the table follow. */
+  nextIssue(): void;
+  /** Selects one issue (by its index in the full list): highlights it in the panel and navigates
+   *  to its element. */
+  selectIssue(index: number): void;
 }
 
 /** The store's `set`, reachable from the supervisor hooks created before the store exists. */
@@ -135,31 +186,60 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
    *  arrive out of order, and only the newest one may write the results). */
   let searchGeneration = 0;
 
-  /** Validates the current document and stores the results only if the revision did not move. */
+  /** The pending debounced validation timer (spec section 8 F-VALIDATE: the debounce is 400 ms). */
+  let validationTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /** Validates the current document and stores the results only if the revision did not move.
+   *  The revision tag is the stale-result discipline of spec section 8 F-VALIDATE: a response that
+   *  arrives after the document moved on (a second open, or C4's future edits) is dropped, and
+   *  `tests/storeValidation.test.ts` pins that behaviour. */
   async function validateCurrent(): Promise<void> {
     const before = get().document;
     if (before === null) {
       return;
     }
     const requestedRevision = before.revision;
+    set({ validating: true });
     try {
       const result = await supervisor.request({ requestId: '', type: 'validate' });
-      if (!result.ok) {
-        set({ issues: null, issuesRevision: null, validationError: result.error.message });
+      // Stale-result discipline: the document may have moved on while the request was in flight.
+      if (get().document?.revision !== requestedRevision) {
         return;
       }
-      // Stale-result discipline (spec section 8, F-VALIDATE): the document may have moved on.
-      if (get().document?.revision !== requestedRevision) {
+      if (!result.ok) {
+        set({
+          issues: null,
+          issuesRevision: null,
+          validationError: result.error.message,
+          validating: false,
+        });
         return;
       }
       set({
         issues: result.result.issues,
         issuesRevision: result.result.revision,
         validationError: null,
+        validating: false,
+        // The panel's selection is an index into the issue list; a new list invalidates it.
+        activeIssueIndex: null,
       });
     } catch {
       // A crash or timeout: the supervisor recorded the incident and rolled back; nothing to do.
+      if (get().document?.revision === requestedRevision) {
+        set({ validating: false });
+      }
     }
+  }
+
+  /** Schedules the automatic validation, debounced by 400 ms (spec section 8 F-VALIDATE). */
+  function scheduleValidation(): void {
+    if (validationTimer !== null) {
+      clearTimeout(validationTimer);
+    }
+    validationTimer = setTimeout(() => {
+      validationTimer = null;
+      void validateCurrent();
+    }, VALIDATION_DEBOUNCE_MS);
   }
 
   /** Loads the navigator outline of the current document (task C1). */
@@ -191,6 +271,10 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
       outline: null,
       searchResults: null,
       searchTruncated: false,
+      issues: null,
+      issuesRevision: null,
+      validating: false,
+      activeIssueIndex: null,
     });
     try {
       const result = await supervisor.request({
@@ -221,7 +305,10 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
       // would walk into (the selection routes do; decision D8).
       window.history.replaceState(null, '', formatHash({ view: 'overview' }));
       set({ route: { view: 'overview' } });
-      void validateCurrent();
+      // Validation runs automatically after open (spec section 8 F-VALIDATE), debounced by
+      // 400 ms; the debounce also means a second open supersedes a validation still in flight —
+      // its answer is then dropped by the revision check above.
+      scheduleValidation();
       void loadOutline();
     } catch {
       // Crash or timeout: incident recorded, rollback done; the banner shows it.
@@ -237,6 +324,11 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
     document: null,
     issues: null,
     issuesRevision: null,
+    validating: false,
+    issuesPanelOpen: false,
+    issueGrouping: 'severity',
+    issueFilters: NO_FILTERS,
+    activeIssueIndex: null,
     busy: false,
     outline: null,
     searchResults: null,
@@ -303,6 +395,10 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
         outline: null,
         searchResults: null,
         searchTruncated: false,
+        issues: null,
+        issuesRevision: null,
+        validating: false,
+        activeIssueIndex: null,
       });
       try {
         const result = await supervisor.request({ requestId: '', type: 'session.newDocument' });
@@ -325,7 +421,8 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
           route: { view: 'overview' },
         });
         window.history.replaceState(null, '', formatHash({ view: 'overview' }));
-        void validateCurrent();
+        // The same automatic, debounced validation as the open path (spec section 8 F-VALIDATE.
+        scheduleValidation();
       } catch {
         set({ busy: false });
       }
@@ -421,6 +518,82 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
 
     async fetchRawXml(target) {
       return supervisor.request({ requestId: '', type: 'read.rawXml', ...target });
+    },
+
+    async validateNow() {
+      if (validationTimer !== null) {
+        clearTimeout(validationTimer);
+        validationTimer = null;
+      }
+      await validateCurrent();
+    },
+
+    scheduleValidation() {
+      scheduleValidation();
+    },
+
+    // ── TASK C4 HOOK ─────────────────────────────────────────────────────────────────────────
+    // Task C4 (spec section 9.1, row 9) implements the edit family. Its acceptance criterion
+    // "an edit → validate → undo → redo cycle restores identical serialisations" and spec section
+    // 8 F-VALIDATE ("Validation runs automatically after open and after each edit transaction,
+    // debounced by 400 ms") require that EVERY successful edit transaction — including undo and
+    // redo — calls this. Nothing else in the app does; until C4 lands, the only caller is the
+    // open/newDocument path above.
+    afterEditTransaction() {
+      scheduleValidation();
+    },
+
+    toggleIssuesPanel(open) {
+      const next = open ?? !get().issuesPanelOpen;
+      set({ issuesPanelOpen: next });
+    },
+
+    setIssueGrouping(grouping) {
+      set({ issueGrouping: grouping });
+    },
+
+    setIssueSeverityFilter(severity, on) {
+      const severities = { ...get().issueFilters.severities, [severity]: on };
+      set({ issueFilters: { ...get().issueFilters, severities } });
+    },
+
+    setIssueRuleFilter(rule) {
+      set({ issueFilters: { ...get().issueFilters, rule } });
+    },
+
+    setIssuePackageFilter(pkg) {
+      set({ issueFilters: { ...get().issueFilters, pkg } });
+    },
+
+    clearIssueFilters() {
+      set({ issueFilters: NO_FILTERS });
+    },
+
+    selectIssue(index) {
+      const issues = get().issues;
+      if (issues === null || index < 0 || index >= issues.length) {
+        return;
+      }
+      set({ activeIssueIndex: index });
+      // The element link (spec section 8 F-VALIDATE): the inspector and the table follow the
+      // selection through the hash route (decision D8/D15).
+      get().navigate(routeOfIssue(issues[index] as Issue));
+    },
+
+    nextIssue() {
+      const { issues, issueFilters, issueGrouping, activeIssueIndex } = get();
+      if (issues === null) {
+        return;
+      }
+      const visible = visibleIndexedIssues(issues, issueFilters, issueGrouping);
+      if (visible.length === 0) {
+        return;
+      }
+      const current = visible.findIndex((entry) => entry.index === activeIssueIndex);
+      const next = visible[(current + 1) % visible.length] as IndexedIssue;
+      // F8 opens the drawer too: the navigation is only visible where the issues are listed.
+      set({ issuesPanelOpen: true });
+      get().selectIssue(next.index);
     },
   };
 });

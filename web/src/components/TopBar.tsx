@@ -6,9 +6,9 @@
  * At C1 the wired items are New (the blank document), Open… (the file picker) and Examples; the
  * rest are present and honestly disabled with the task they land in (Open URL is F-OPEN's P1,
  * Save/Download is C4, Recent is C9). Undo/Redo wait for the snapshot history of C4 (spec section
- * 4.6); Validate runs automatically after open and after each edit — the manual button and the
- * issue panel are C2's (F-VALIDATE). The theme toggle and the shortcut sheet are here too
- * (section 7.2).
+ * 4.6). Validate (task C2, F-VALIDATE) re-runs the checks on demand; validation also runs
+ * automatically after open and after each edit transaction, debounced by 400 ms. The theme toggle
+ * and the shortcut sheet are here too (section 7.2).
  */
 
 import { useEffect, useRef, useState } from 'react';
@@ -35,6 +35,7 @@ export function TopBar({
   const newDocument = useWorkbench((state) => state.newDocument);
   const theme = useWorkbench((state) => state.theme);
   const setTheme = useWorkbench((state) => state.setTheme);
+  const validateNow = useWorkbench((state) => state.validateNow);
 
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -167,9 +168,9 @@ export function TopBar({
       </button>
       <button
         type="button"
-        disabled
-        title="Validation runs automatically after open and after each edit; the issue panel and this button's manual re-run land with task C2"
-        data-testid="validate-placeholder"
+        data-testid="validate-button"
+        title="Run the checks now (validation also runs automatically after open and after each edit, debounced by 400 ms)"
+        onClick={() => void validateNow()}
       >
         Validate
       </button>
