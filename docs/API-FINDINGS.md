@@ -246,3 +246,53 @@ of the section 5.5 manifest the workbench already loads — so the renderer's ex
 but a future consumer that wants the closed sets has to know two entry points. Proposed (only if
 C5/C6 need it): carry the closed operator/constant/csymbol sets in `sbmlManifest()`. Priority:
 low.
+
+## Findings from task C4 part 1 (the editing surface — GC4A)
+
+### C4-1. The binding layer defers every constructor, so an editor must bring its own Rust
+
+The sys crate's generator defers 287 members to C4 — the typed constructors (`Species::new(doc,
+&id, &compartment)`, the `XmlDefault` family), the lookups and the `SbmlObject::CONSTRUCT`
+pointer — and the generic `XmlElement` wrapper has no child-creation or detach method. A consumer
+that wants to CREATE objects therefore has no bound surface at all: `SbmlList.insert` needs an
+instance, and no bound code can produce a fresh one. The workbench resolved this with app-specific
+Rust helpers in its own `wasm/` crate (spec section 4.4 allows it; decision D22 records the
+choice and the text-transport rationale). For the maintainer: if a second consumer ever needs
+editing, the constructors deserve a binding of their own (the generator's `constructor`,
+`xml-default`, `lookup` and `associated-fn-pointer` deferral rows are the work list); until then
+this finding explains why the workbench's wasm crate carries a direct `biodivine-lib-sbml`
+dependency. Priority: medium (nothing is blocked; the helpers work).
+
+### C4-2. The typed constructors do not produce documents that validate cleanly in L3V2
+
+`Species::new(document, id, compartment)` sets exactly `id` and `compartment`; the library's own
+validator then reports `20623` for the three L3V2-required booleans (`hasOnlySubstanceUnits`,
+`boundaryCondition`, `constant`), and a `speciesReference` built by hand reports `21116` for the
+required `constant`. `Reaction::new` sets `id` + `reversible` (clean). The workbench's create
+dialog therefore supplies the L3V2 defaults itself (`false` for the flags, `true` for
+`reversible`, `constant="false"` on every reference it builds) — the AC "no validation issues
+for the created objects" is met by the dialog, not by the constructors. Proposed: either the
+constructors write the L3V2 defaults (they are the crate's own target level), or their docs state
+plainly that a freshly constructed species is not yet valid and point at the required-attribute
+rules. Priority: medium — this is the kind of friction spec section 1 wants the app to surface.
+
+### C4-3. The generic `XmlElement` wrapper has no detach / child-creation / deep-clone
+
+`remove`, `duplicate` and `move` need node-graph operations the A1 wrapper does not carry (the
+xml-dom `Node` has `detach`/`insert_child`/`deep_clone`, and the library's `XmlElement` reaches
+them, but only from Rust inside the library's own crate graph). The workbench's helpers go
+through the library re-exports + `biodivine-lib-xml-dom` directly (D22). If the sys crate ever
+grows an editing surface, these three are the minimal additions; they are also the operations
+any future WASM consumer of the library will need. Priority: low-medium (pairs with C4-1).
+
+### C4-4. Structural paths carry qualified tag names; the TS path parser does not accept colons
+
+`XmlElement.path()` builds segments from `tag_name()`, which is the QUALIFIED name — a package
+element's segment is `qual:transition[3]`. The workbench's `lib/structuralPath.ts`
+`SEGMENT_PATTERN` does not accept `:` (it was written for the core elements the viewer walked),
+so `parsePath` throws on a package element's path — the D15 `@path` selection form would fail for
+those objects. The C4 edit surface sidesteps it (the worker takes the path form unparsed and lets
+the Rust helper resolve it), but the selection routes and the handle fallback will meet it in C6/C7
+when package objects become selectable by path. Proposed: extend `SEGMENT_PATTERN` to
+`([A-Za-z_][\w.-]*:)?[A-Za-z_][\w.-]*` and teach `resolveSegments` to compare qualified names.
+Priority: medium (a real gap, currently unreachable in the shipped routes).

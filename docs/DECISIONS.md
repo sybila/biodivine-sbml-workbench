@@ -381,3 +381,30 @@ from the front; when the cursor reaches the front, `canUndo` goes false and undo
 no-op (the store disables the button; the worker answers `{revision, canUndo:false}` without
 re-parsing). The stack always keeps at least the current state even if it alone exceeds the byte
 cap — evicting the live document is not an option.
+
+## D25 — the edit UI is gated off for unmodelled levels (the F-OPEN read-only promise)
+
+**Date:** 2026-12-15 (task C4 part 1, GC4A). **Status:** taken.
+
+Spec section 8 F-OPEN: "Level 1 documents open with the library's `unmodelled-level` notice
+prominently shown and read-only generic views." Before C4 part 1 that promise held trivially (no
+edit UI existed); with the editing surface it would have broken — the inspector's form, the
+"+ Add" buttons and the delete/duplicate controls would have offered to edit a Level 1 document
+through a Level 3 object model the library does not build for it. Decision: when the document
+resolves no model (`summary.hasModel === false`), the inspector renders its fields read-only
+(`EditableAttribute readOnly`), the object actions hide, and the create entry points disable with
+the reason in their tooltip. The gate is the resolved model, not the level number — the library's
+own `model()` accessor is the same oracle the overview's "resolves no model" wording uses.
+
+## D26 — the `window.sbmlWorkbench` console handle lands with C4 part 1 as a read-only subset
+
+**Date:** 2026-12-15 (task C4 part 1, GC4A). **Status:** taken.
+
+Spec section 8 F-SHOWCASE's "Developer console handle" is a P2 item owned by C9/C10. But the C4
+acceptance criterion "the document serialisation matches at each step" needs a serialisation
+oracle in the e2e, and the main thread has no other route to the document (by design — the UI
+thread never touches wasm, D5). Decision: install the handle NOW as a documented READ-ONLY async
+proxy with exactly two methods — `serialize()` and `historyState()` — and leave the experimenting
+surface (and any mutating method) to C9/C10. It is additive (nothing removes or reorders a task),
+it is the spec's own sanctioned shape, and keeping it read-only preserves the "the UI sends
+intent, never XML" discipline: the handle cannot edit.
