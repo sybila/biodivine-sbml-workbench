@@ -147,7 +147,33 @@ another source, so no third-party licence chain applies:
   formulas the not-lossless verdict flags; the other four carry their package content on core
   objects (distrib inputs and drawFromDistribution on function definitions, dimensions/indices on
   compartments and species, the two event extensions on events, changed maths on a function
-  definition).
+  definition). `multi_example4_library.xml` is REUSED byte-identically by the task C10.2.2 multi
+  view suite (`e2e/multiView.spec.ts`): its ci-annotation formulas and its 4 species types are the
+  honest-degradation and counts pins there — no second copy was made.
+- `multi_example2_library.xml` (task C10.2.2) — COPY of the library checkout's
+  `test-inputs/multi/multi_example2.xml` (SHA-256
+  `cd5e57de485ee6d5e4d776f7b72a781835a64e69818e1686bfdb35288c2c7213`, matching the hash the
+  library's `test-inputs/README.md` records for it). Provenance: the library README records it as
+  a verbatim copy of `RelaxNG/test-data/multi/multi_example2.xml` — the one multi example that
+  groups states with a `subListOfSpeciesFeatures`, and a deliberately PARTIAL model (it names
+  species types it does not declare: `st_EGFR`, `st_A`), which the library README records as "the
+  negative case of the reference checks". It is the richest bundled multi fixture for the F-PKG
+  multi view (`e2e/multiView.spec.ts`): species types with instances and component indexes,
+  feature types with possible values (`U`, `P`), species features inside subLists, outward binding
+  sites, compartment `multi:isType` annotations, AND the unresolved `multi:speciesType`
+  references the view must mark honestly instead of linking.
+- `multi_empty_selfauthored.xml` (task C10.2.2) — SELF-AUTHORED, labelled per the D4/D11
+  precedent: no third-party source, no licence chain, nothing downloaded at test time. A minimal
+  Level 3 Version 1 document that DECLARES the multi package (`xmlns:multi` on the root +
+  `multi:required="true"`, the value the package's own rule multi-20103 demands) and carries NO
+  multi content at all: no `multi:listOfSpeciesTypes`, no species features, no outward binding
+  sites, no compartment type annotations, no ci annotations. It pins the honest EMPTY state of the
+  dedicated multi view (`present: false` — a fact, never an error): the view says the package is
+  declared and the content is absent, instead of inventing claims. Known and intended: declaring
+  the package makes its content rules apply to the existing objects — the fixture's compartment
+  carries no `multi:isType`, so the library reports its isType rules on this document;
+  `tests/multiViews.test.ts` pins exactly what the library reports (recorded, not silenced). The
+  dedicated view reports CONTENT; the issues panel reports the rules.
 - `spatial_raw_selfauthored.xml` (task C8 part 2) — SELF-AUTHORED, labelled per the D4/D11
   precedent: no third-party source, no licence chain. A minimal Level 3 Version 2 document
   declaring the `spatial` package (`xmlns:spatial` + `spatial:required="false"`) with one element

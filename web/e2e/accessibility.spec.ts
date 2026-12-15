@@ -451,6 +451,39 @@ test('no serious or critical axe violations in the C8 part 2 states (task C8 par
   expect(await analyze(), 'enable-package dialog').toEqual([]);
 });
 
+test('no serious or critical axe violations in the multi view (task C10.2.2)', async ({ page }) => {
+  const analyze = async (): Promise<string[]> => {
+    const state = await new AxeBuilder({ page }).analyze();
+    return state.violations
+      .filter((violation) => violation.impact === 'serious' || violation.impact === 'critical')
+      .map((violation) => violation.id);
+  };
+
+  // The multi view on the richest fixture: the species-type cards with their nested tables, the
+  // species feature cards with the link buttons, the possible-values and binding-sites tables,
+  // the compartment cards and the ci-annotation table with its reaction links.
+  await page.goto('/');
+  await page
+    .getByTestId('file-input')
+    .setInputFiles(new URL('./fixtures/multi_example2_library.xml', import.meta.url).pathname);
+  await expect(page.getByTestId('summary-level')).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId('nav-multi-view').click();
+  await expect(page.getByTestId('multi-view')).toBeVisible({ timeout: 20_000 });
+  expect(await analyze(), 'multi view').toEqual([]);
+
+  // The honest absent state on the self-authored empty fixture (the document DECLARES the
+  // package and carries no content — the view says so plainly; the gate passes on the
+  // declaration, so the view renders its absent state rather than the not-declared one).
+  await page.goto('/');
+  await page
+    .getByTestId('file-input')
+    .setInputFiles(new URL('./fixtures/multi_empty_selfauthored.xml', import.meta.url).pathname);
+  await expect(page.getByTestId('summary-level')).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId('nav-multi-view').click();
+  await expect(page.getByTestId('multi-view-absent')).toBeVisible({ timeout: 20_000 });
+  expect(await analyze(), 'multi absent state').toEqual([]);
+});
+
 /** Seeds the IndexedDB stores the way the app's own writes do (the facade's record shapes), so
  *  the restore prompt and the recent-files list have content to render in the axe states. */
 async function seedLocalData(page: import('@playwright/test').Page): Promise<void> {

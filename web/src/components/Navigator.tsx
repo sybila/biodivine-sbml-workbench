@@ -24,12 +24,13 @@ import {
 import type { Issue, OutlineGroup, SearchMatch } from '../protocol/messages';
 
 /** The navigator labels of the dedicated package views (task C8; spec section 8 F-PKG). The set
- *  is `PACKAGE_VIEW_NAMES` (the route's); C8B extends both together. */
+ *  is `PACKAGE_VIEW_NAMES` (the route's); C8B extended both together, and so did C10.2.2 (multi). */
 const PACKAGE_VIEW_LABELS: Record<PackageViewName, string> = {
   qual: 'Regulatory graph & transitions',
   fbc: 'Constraint-based analysis',
   groups: 'Groups overview',
   comp: 'Composed models',
+  multi: 'Species types & binding sites',
 };
 
 /** The navigator labels of the raw-XML sections of the two untyped packages (task C8 part 2;
