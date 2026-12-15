@@ -1791,3 +1791,101 @@ Spec section 8 F-SHARE: "documents under 200 KB compressed". Two choices had to 
   the variant the document already spells (`observedQualifierUri`), so a write never invents a
   second namespace for the same family. Recorded here as a candidate follow-up (one line in the
   label table), not a library finding.
+
+## D67 — The self-contained HTML model report: sanitized notes with the inspector's config plus `style`, NO JavaScript at all, escaped-everything, capped tables (task C10.3.2)
+
+**Date:** 2026-12-15 (task C10.3.2, GC10.3.2). **Status:** taken.
+
+The F-SAVE P2 item ("a self-contained HTML report of the model, in the spirit of a printable
+model summary", SPEC §8) is a single-file HTML document built client-side from data the app
+already holds (the store's document summary, the navigator outline and the revision-tagged issue
+list) plus ONE capped `read.list` page per non-empty component group — the EXISTING protocol, no
+new message. The pure builder is `lib/reportHtml.ts`; the collection side is `lib/modelReport.ts`,
+LAZY-LOADED from the store's `exportHtmlReport` action (D34's pattern — the report never rides the
+initial-JS budget; the measured lazy chunk is ~3.9 KB gz). The export goes through the existing
+download machinery (`lib/download.ts`, the same anchor-Blob path as the CSV exports; the Export
+menu item renders only while the menu is open, the C4 pattern).
+
+The decisions the spec did not make, taken here (each pinned by a named test):
+
+- **Notes representation: sanitized RENDERED HTML** — the model notes go through
+  `sanitizeNotesForReport` (`lib/sanitize.ts`): the SAME DOMPurify configuration as the
+  inspector rails (`sanitizeNotes`, C1B) **plus `style` on the forbidden-attribute list**. The
+  addition exists because of the self-containedness promise: a `style` attribute can carry
+  `url(http://...)`, which DOMPurify's HTML profile lets through (it sanitises markup, not CSS
+  values), and the report must contain NO loadable external resource — in a file the user opens
+  and prints, that would be a network request the report promised never to make. The app's own
+  config is deliberately UNCHANGED (the inspector renders in-page under the app's CSP; D67 only
+  tightens the standalone artifact). Rejected alternative: escaped source text for notes — it
+  loses the formatted content the summary exists to show, and the sanitized rendering is the
+  representation the app itself shows.
+- **NO inline JavaScript** — the report carries no `<script>` at all (not even inline). A
+  printable summary needs none, script-free is the CSP-simplest answer, and it makes the
+  self-containedness check trivially complete. The e2e additionally LOADS the downloaded file
+  from disk (`file://`) and asserts no script element exists, no payload runs
+  (`window.__reportXss` stays undefined) and the hostile text is present only as literal text.
+- **Escaping: EVERY model-sourced string** passes `escapeHtml` (`& < > " '`): ids, names,
+  metaids, attribute/equation text, issue messages, rule summaries and element paths, annotation
+  URIs and resources, creators/dates, package fields, file names. The hostile fixture
+  (`e2e/fixtures/report_hostile_selfauthored.xml`, provenance in the fixtures README) covers
+  notes AND ids/attribute values end to end; the unit suite covers every surface separately.
+- **Self-containedness rule:** inline CSS only, no `url()`/`@import`; no loadable element
+  (`script`/`link`/`iframe`/`object`/`embed`, no `src`/`srcset`/`poster`/`background`/`data`
+  attribute on any tag, no event-handler attribute). Plain `<a href>` anchors survive from
+  sanitised notes and are ACCEPTED: an anchor navigates only when the reader clicks it; it loads
+  nothing. The e2e parses the downloaded file tag by tag and proves exactly this.
+- **Caps (a printable summary is not a dump):** 200 rows per component table
+  (`REPORT_TABLE_ROW_CAP`), 1 000 issues (`REPORT_ISSUE_ROW_CAP`); a truncated section carries a
+  visible, honest note with the TRUE total ("Showing the first 200 of 5,132 species rows…"). The
+  collector fetches `min(cap, total)` rows per group in one request; empty groups are not fetched.
+- **Honest copy rails:** a clean result says "No issues found by the checks this library
+  implements." (never "valid"); a document whose validation has not produced results says so —
+  the report never invents a clean bill; the coverage note (what the checks are, what they skip:
+  `consistency`/`modeling` kinds are NOT checked) is part of the issues section; an issue list
+  from an older revision is flagged as such.
+- **A document that moved under the export** (revision mismatch on any page fetch) fails with an
+  honest notice and downloads NOTHING — the table export's rule (D28), kept.
+
+Observation recorded on the way (NOT a change): the app's own notes rendering (`sanitizeNotes`,
+config unchanged by this decision) lets a `style="url(...)"` note reach the browser, where the
+CSP blocks it and logs a console error. That is the CSP working as designed, inside the app; the
+fixture for this task deliberately keeps that surface out for it (the fixture's comment records
+why), and the report's extra strictness is unit-pinned.
+
+## D68 — The developer console handle is read-only BY ENFORCEMENT: a read-family allowlist at the client boundary (task C10.3.2)
+
+**Date:** 2026-12-15 (task C10.3.2, GC10.3.2). **Status:** taken.
+
+SPEC §8 F-SHOWCASE P2 asks for a "documented, read-only async proxy" at `window.sbmlWorkbench`.
+C4 part 1 landed it as the two-method D26 subset (`serialize`, `historyState` — the editing e2e's
+serialisation oracle). C10.3.2 expands it into the full read surface and records the design the
+approving advisor conditioned the task on:
+
+- **The read-only guarantee is ENFORCEMENT, not omission.** Every request the handle can make
+  passes through ONE gate (`lib/consoleProxy.ts`): `CONSOLE_READ_ONLY_ALLOWLIST`, a set of
+  read-family protocol types. A type that is not on the list is refused with a
+  `window.sbmlWorkbench is read-only` error BEFORE the sender is called — including a raw
+  `edit.*` type the caller CONSTRUCTS and pushes through the handle's documented low-level
+  `request(type, args)` passthrough. The allowlist holds the whole `read.*` family plus the three
+  genuinely read-only non-read types (`session.serialize`, `validate`, `history.state`). Off it:
+  every `edit.*`, `history.undo`/`redo` (they change the document), `session.open`/`newDocument`/
+  `close` (they replace it) and `diff.compare` (stateless, but kept off the surface to keep it
+  minimal — D56 keeps the comparison document away from the console handle anyway).
+  `tests/consoleProxy.test.ts` pins the refusal for EVERY edit-family type of the 43-message
+  protocol plus the session state-changers, the history movers and unknown types — asserting the
+  sender is never called — and `e2e/consoleHandle.spec.ts` proves the refusal in the browser AND
+  that the document is byte-identical and the history unmoved afterwards. The omission half (no
+  edit-shaped method name exists on the handle) is asserted too, but it is the enforcement that
+  carries the guarantee.
+- **The method set** mirrors the read protocol one-to-one (`summary`, `outline`, `list`,
+  `object`, `children`, `rawXml`, `math`, `references`, `search`, `issues`, `rules`, `manifest`,
+  `layout`, `libraryInfo`) plus the D26 pair and the gated `request` passthrough;
+  `readOnlyRequestTypes` exposes the allowlist for introspection. Every answer is the worker's
+  zod-validated JSON — the handle never holds a wasm object. The D26 pair keeps its exact shapes
+  (the editing/share/layout-save e2e oracles keep passing untouched).
+- **Documentation lives in `README.md`** ("The developer console handle": the method list,
+  devtools examples, the guarantee) and `docs/ARCHITECTURE.md` §4r.
+- **Graph positions are NOT part of this handle.** `window.sbmlNetworkGraph` (D35) stays a
+  separate, view-scoped handle; anyone tempted to expose its positions is pointed at the GM3
+  finding here and in the README: the fcose layout is seeded (42) but not pixel-stable across
+  runs, so its coordinates carry no contract.

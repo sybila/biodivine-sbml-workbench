@@ -39,6 +39,8 @@ export function ExportMenu(): React.ReactElement {
   const fileName = useWorkbench((state) => state.document?.fileName ?? null);
   const activeTable = useWorkbench((state) => state.activeTable);
   const exportTableCsv = useWorkbench((state) => state.exportTableCsv);
+  const hasDocument = useWorkbench((state) => state.document !== null);
+  const exportHtmlReport = useWorkbench((state) => state.exportHtmlReport);
   const exportGraphSvg = useWorkbench((state) => state.exportGraphSvg);
   const exportGraphPng = useWorkbench((state) => state.exportGraphPng);
 
@@ -165,6 +167,23 @@ export function ExportMenu(): React.ReactElement {
             <span className={styles.menuHint}>
               {activeTable === null ? 'open a table first' : `CSV · ${activeTable.itemKind}`}
             </span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            disabled={!hasDocument}
+            data-testid="export-html-report"
+            title={
+              hasDocument
+                ? 'Download a single-file HTML summary of the model — overview, component tables, validation issues — that loads nothing external (spec section 8 F-SAVE P2)'
+                : 'Open a document first'
+            }
+            onClick={() => {
+              setOpen(false);
+              void exportHtmlReport();
+            }}
+          >
+            Model report… <span className={styles.menuHint}>HTML</span>
           </button>
           <hr className={styles.menuSeparator} />
           <button

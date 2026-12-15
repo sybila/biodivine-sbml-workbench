@@ -207,3 +207,16 @@ another source, so no third-party licence chain applies:
   rule 20623 on it (plus its not-validated companion) — the issue the badges key off while the
   reorder tests move it (spec section 8 F-EDIT "Edit annotations (P2)" + "Reorder within a
   list").
+- `report_hostile_selfauthored.xml` (task C10.3.2) — SELF-AUTHORED, no third-party source, no
+  licence chain: the self-contained HTML model report's hostile-string fixture (spec section 8
+  F-SAVE P2; decision D67). Every model-sourced string the report renders carries an HTML-hostile
+  payload, escaped the way XML requires: the model/compartment/species/parameter NAMES, one
+  species ID that is a full `<script>` payload (an invalid SId on purpose — the library reads
+  documents that violate the specification and reports them), a hostile `rdf:resource` and a
+  hostile `dc:creator` text, and model NOTES carrying the malicious-XHTML set (script, external
+  `img` with `onerror`, an `onclick` paragraph, a `javascript:` link; the `style="url(...)"`
+  surface is deliberately absent — the app's own notes rendering would log a CSP-blocked console
+  error on the page that opens the fixture, and the report's extra `style`-forbidding is pinned
+  by the unit test instead).
+  The e2e proves the exported report escapes every one of them and loads nothing external; the
+  notes are rendered SANITISED (the report's DOMPurify configuration, decision D67).

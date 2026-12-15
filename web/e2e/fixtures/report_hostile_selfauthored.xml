@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Self-authored fixture for task C10.3.2 (GC10.3.2): the self-contained HTML model report's
+  hostile-string suite. Every model-sourced string the report renders carries an HTML-hostile
+  payload, escaped the way XML requires (attribute values escape & < > "):
+
+    - the model NAME, a compartment NAME and a species NAME carry quotes, angle brackets and
+      ampersands;
+    - one species ID is a full `<script>` payload (an invalid SId on purpose — the library reads
+      documents that violate the specification and reports them; the report must escape it);
+    - the model NOTES carry the malicious-XHTML set (script, img with an external src and an
+      onerror handler, an onclick paragraph, a javascript: link) — the report renders notes
+      SANITISED (decision D67), so none of it may survive. (The `style="url(...)"` surface is
+      deliberately NOT in the fixture: the APP's own notes rendering — whose DOMPurify config
+      D67 keeps unchanged — would have the browser attempt the external background and log a
+      CSP-blocked console error on the page that opens the fixture. The report's extra
+      `style`-forbidding is pinned by the unit test `tests/reportHtml.test.ts` instead.)
+    - the annotation carries a hostile rdf:resource and a hostile dc:creator text.
+
+  No third-party source: self-authored for this repository (the fixtures README records the
+  provenance of every fixture).
+-->
+<sbml xmlns="http://www.sbml.org/sbml/level3/version2/core" level="3" version="2">
+  <model id="report_model" name="&lt;script&gt;alert(&quot;model name&quot;)&lt;/script&gt; &amp; &quot;quoted&quot;">
+    <notes xmlns="http://www.w3.org/1999/xhtml">
+      <p>Legitimate note with <b>bold</b> text.</p>
+      <script>window.__reportXss = 1;</script>
+      <img src="http://example.invalid/pixel.png" onerror="window.__reportXss = 2;" alt="pixel"/>
+      <p onclick="window.__reportXss = 3;">event-handler paragraph</p>
+      <a href="javascript:window.__reportXss = 4;">javascript link</a>
+    </notes>
+    <annotation>
+      <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+        <rdf:Description rdf:about="#report_model">
+          <bqbiol:isDescribedBy xmlns:bqbiol="http://biomodels.net/biology-qualifiers/" rdf:resource="http://identifiers.org/go/GO:&quot;&gt;&lt;script&gt;x&lt;/script&gt;"/>
+          <dc:creator xmlns:dc="http://purl.org/dc/elements/1.1/">&lt;img src=x onerror=alert(1)&gt; Dr Hostile</dc:creator>
+        </rdf:Description>
+      </rdf:RDF>
+    </annotation>
+    <listOfCompartments>
+      <compartment id="c1" name="&quot;&gt;&lt;iframe src=&quot;http://example.invalid/x.html&quot;&gt;&lt;/iframe&gt;" size="1" constant="true"/>
+    </listOfCompartments>
+    <listOfSpecies>
+      <species id="h&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;" compartment="c1" initialAmount="1" name="&lt;b&gt;bold &amp;amp; &quot;quoted&quot;&lt;/b&gt;"/>
+      <species id="s_ok" compartment="c1" initialAmount="2" name="Plain species"/>
+    </listOfSpecies>
+    <listOfParameters>
+      <parameter id="p1" value="3" name="&lt;evil attr=&quot;1&quot;&gt;"/>
+    </listOfParameters>
+  </model>
+</sbml>

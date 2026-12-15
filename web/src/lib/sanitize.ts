@@ -10,7 +10,7 @@
  * not to make) and no `<style>`/`form` elements.
  */
 
-import DOMPurify from 'dompurify';
+import DOMPurify, { type Config as DOMPurifyConfig } from 'dompurify';
 
 /** Attributes that would pull an external resource or navigate the page. */
 const FORBIDDEN_ATTRIBUTES = [
@@ -30,16 +30,39 @@ const FORBIDDEN_ATTRIBUTES = [
 /** Elements that are never part of a note's content. */
 const FORBIDDEN_TAGS = ['script', 'style', 'iframe', 'object', 'embed', 'form', 'link', 'meta'];
 
+/** The workbench's DOMPurify configuration for notes (task C1B). One object so the in-app
+ *  rendering and the HTML report (task C10.3.2, decision D67) cannot drift apart. */
+const NOTES_CONFIG: DOMPurifyConfig = {
+  USE_PROFILES: { html: true },
+  FORBID_TAGS: FORBIDDEN_TAGS,
+  FORBID_ATTR: FORBIDDEN_ATTRIBUTES,
+  // Notes are XML written for the XHTML namespace; DOMPurify's HTML profile keeps the content
+  // elements (`p`, `b`, `ul`, ...) and drops the namespace bookkeeping, which is what the
+  // browser needs to render it.
+  ALLOW_DATA_ATTR: false,
+};
+
 /** Sanitises an XHTML/XML string for safe insertion into the page. Returns HTML (DOMPurify's
  *  output), never the input verbatim. */
 export function sanitizeNotes(input: string): string {
+  return DOMPurify.sanitize(input, NOTES_CONFIG);
+}
+
+/**
+ * The notes sanitiser of the self-contained HTML report (task C10.3.2, decision D67): the SAME
+ * DOMPurify configuration as {@link sanitizeNotes}, plus `style` on the forbidden-attribute list.
+ *
+ * The report's extra strictness exists because of its self-containedness promise: the report must
+ * contain NO loadable external resource, and a `style` attribute can carry `url(http://...)`,
+ * which DOMPurify's HTML profile lets through (it sanitises markup, not CSS values). In the app
+ * the attribute is harmless enough (the CSP governs the page); in a standalone file that a user
+ * opens and prints, it would be a network request the report promised never to make. Everything
+ * else — script tags, event handlers, `javascript:` URLs, `src`-family attributes, `<style>`,
+ * `<iframe>` — is forbidden by the shared configuration already.
+ */
+export function sanitizeNotesForReport(input: string): string {
   return DOMPurify.sanitize(input, {
-    USE_PROFILES: { html: true },
-    FORBID_TAGS: FORBIDDEN_TAGS,
-    FORBID_ATTR: FORBIDDEN_ATTRIBUTES,
-    // Notes are XML written for the XHTML namespace; DOMPurify's HTML profile keeps the content
-    // elements (`p`, `b`, `ul`, ...) and drops the namespace bookkeeping, which is what the
-    // browser needs to render it.
-    ALLOW_DATA_ATTR: false,
+    ...NOTES_CONFIG,
+    FORBID_ATTR: [...FORBIDDEN_ATTRIBUTES, 'style'],
   });
 }
