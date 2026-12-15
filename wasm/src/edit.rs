@@ -427,6 +427,17 @@ enum EditRequest {
         path: String,
         xhtml: String,
     },
+    SetAnnotation {
+        path: String,
+        xml: String,
+    },
+    AnnotationQualifier {
+        path: String,
+        action: String,
+        namespace_uri: String,
+        qualifier: String,
+        resource: Option<String>,
+    },
     EnablePackage {
         package: String,
         required: Option<bool>,
@@ -494,6 +505,17 @@ fn parse_request(value: &Value) -> Result<EditRequest, EditError> {
         "setNotes" => Ok(EditRequest::SetNotes {
             path: string_field(value, "path")?,
             xhtml: string_field(value, "xhtml")?,
+        }),
+        "setAnnotation" => Ok(EditRequest::SetAnnotation {
+            path: string_field(value, "path")?,
+            xml: string_field(value, "xml")?,
+        }),
+        "annotationQualifier" => Ok(EditRequest::AnnotationQualifier {
+            path: string_field(value, "path")?,
+            action: string_field(value, "action")?,
+            namespace_uri: string_field(value, "namespaceUri")?,
+            qualifier: string_field(value, "qualifier")?,
+            resource: optional_string(value, "resource")?,
         }),
         "enablePackage" => {
             let required = match value.get("required") {
@@ -586,8 +608,8 @@ fn parse_request(value: &Value) -> Result<EditRequest, EditError> {
         }
         other => Err(EditError::invalid(format!(
             "unknown edit operation \"{other}\" (the operations are setAttribute, \
-             clearAttribute, create, remove, duplicate, move, setMath, setNotes, enablePackage \
-             and saveLayoutPositions)"
+             clearAttribute, create, remove, duplicate, move, setMath, setNotes, \
+             setAnnotation, annotationQualifier, enablePackage and saveLayoutPositions)"
         ))),
     }
 }
@@ -1002,6 +1024,19 @@ fn op_move(root: &XmlElement, path: &str, new_index: usize) -> Result<(), EditEr
     let parent = element.parent().ok_or_else(|| {
         EditError::invalid("the document root cannot be moved; it has no siblings")
     })?;
+    // The no-op guard (task C10.3.1): a move that would leave the element at its CURRENT position
+    // changes nothing — not even the whitespace between siblings — so it is answered as a clean
+    // no-transaction (no serialisation change, no history entry), like the other no-ops. Without
+    // it, a detach+re-insert at the same index would churn the text nodes around the element.
+    let siblings = parent.child_elements();
+    let current = siblings.iter().position(|sibling| sibling == &element);
+    if new_index >= siblings.len() {
+        if current == Some(siblings.len() - 1) {
+            return Ok(()); // already last: "append" is where it sits
+        }
+    } else if current == Some(new_index) {
+        return Ok(()); // already at the target index
+    }
     element.element().node().detach();
     // `new_index` is the position among the parent's element children AFTER the move (the list
     // without the element itself); past the end means "append".
@@ -1293,6 +1328,533 @@ fn op_set_notes(root: &XmlElement, path: &str, xhtml: &str) -> Result<(), EditEr
         .is_some_and(|binding| binding.has_same_uri(&xhtml_namespace));
     if !already_bound && !source_is_empty {
         notes.declare_namespace(xhtml_namespace);
+    }
+    Ok(())
+}
+
+/* -------------------------------------------------------------------------------------------- */
+/* The annotation editing (task C10.3.1; workbench spec section 8 F-EDIT "Edit annotations       */
+/* (P2)": add/remove qualifier URIs and the advanced raw-XML swap)                               */
+/* -------------------------------------------------------------------------------------------- */
+
+/** The RDF namespace the annotation qualifiers of SBML models live in (the `rdf:` prefix every
+ *  fixture declares). The library does not carry a constant for it (its namespace table covers
+ *  the SBML packages), so the workbench names the three URIs it edits by here. */
+const URL_RDF: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
+/** The two qualifier namespaces the annotation editor offers (spec section 8 F-INSPECT/F-EDIT:
+ *  `bqbiol:*` and `bqmodel:*`). Documents spell them with a trailing `/` or `#`; both are accepted
+ *  as the target of a write (the editor passes the variant the document already uses when it has
+ *  one — the UI's job), and both render under the same readable label (`lib/annotations.ts`). */
+const URL_BQBIOL: &str = "http://biomodels.net/biology-qualifiers/";
+const URL_BQMODEL: &str = "http://biomodels.net/model-qualifiers/";
+
+/** The local names of the RDF structural elements: containers and leaves of the qualifier shape,
+ *  NOT qualifiers themselves. A resource-bearing element's qualifier is its nearest ancestor
+ *  whose local name is outside this set (the same rule `lib/outline.ts`'s annotation walk uses). */
+const RDF_STRUCTURAL: &[&str] = &[
+    "RDF",
+    "Description",
+    "Bag",
+    "Seq",
+    "li",
+    "Statement",
+    "node",
+    "type",
+    "ID",
+];
+
+/** The conventional prefixes for the URIs the annotation work meets (task C10.3.1). A URI outside
+ *  the table gets a generated prefix (`ns1`, `ns2`, ...); an existing binding is always preferred
+ *  over the table (a document that spells RDF under another prefix keeps its prefix). */
+fn canonical_prefix(uri: &str) -> Option<&'static str> {
+    match uri {
+        URL_RDF => Some("rdf"),
+        URL_BQBIOL => Some("bqbiol"),
+        URL_BQMODEL => Some("bqmodel"),
+        "http://purl.org/dc/terms/" => Some("dcterms"),
+        "http://purl.org/dc/elements/1.1/" => Some("dc"),
+        "http://www.copasi.org/static/sbml" => Some("copasi"),
+        _ => None,
+    }
+}
+
+/** Builds the `Namespace` for a URI under a prefix; the empty prefix means "the default
+ *  namespace" (`Namespace::without_prefix`). */
+fn namespace_for(uri: &str, prefix: &str) -> Result<Namespace, EditError> {
+    if prefix.is_empty() {
+        Namespace::without_prefix(uri).map_err(|error| {
+            EditError::internal(format!("the namespace \"{uri}\" is not usable: {error}"))
+        })
+    } else {
+        Namespace::prefixed(uri, prefix).map_err(|error| {
+            EditError::internal(format!("the namespace \"{uri}\" is not usable: {error}"))
+        })
+    }
+}
+
+/** The prefixes already bound in scope at `scope` (the `None` entry = the default namespace). */
+fn prefixes_in_scope(scope: &biodivine_lib_xml_dom::Element) -> Vec<Option<String>> {
+    scope
+        .namespaces_in_scope()
+        .into_iter()
+        .map(|(prefix, _namespace)| prefix.map(|prefix| prefix.as_str().to_string()))
+        .collect()
+}
+
+/** A prefix that is free at `scope` (never collides with an in-scope binding). */
+fn free_prefix(taken: &[Option<String>]) -> Result<String, EditError> {
+    for counter in 1..=99u32 {
+        let candidate = format!("ns{counter}");
+        if !taken
+            .iter()
+            .any(|prefix| prefix.as_deref() == Some(candidate.as_str()))
+        {
+            return Ok(candidate);
+        }
+    }
+    Err(EditError::internal(
+        "the document already uses 99 generated namespace prefixes (ns1..ns99)",
+    ))
+}
+
+/** Makes `uri` visible at `scope`, declaring a prefix on `scope` when no in-scope binding exists,
+ *  and answers the prefix to create new elements under (the empty string = the default namespace,
+ *  when the URI is bound as the default). The existing binding is NEVER rewritten: a document
+ *  that spells a namespace under an unconventional prefix keeps it (the C8B lesson). */
+fn ensure_uri_bound(
+    scope: &biodivine_lib_xml_dom::Element,
+    uri: &str,
+) -> Result<String, EditError> {
+    let in_scope = scope.namespaces_in_scope();
+    // An existing binding of the URI, whatever its prefix (the C8B lesson: reuse, never rewrite).
+    // The `None` prefix (the default namespace) answers as the empty string — {@link namespace_for}
+    // reads it back as "unqualified, in that namespace".
+    if let Some((prefix, _)) = in_scope
+        .iter()
+        .find(|(_, namespace)| namespace.as_ref().is_some_and(|ns| ns.uri() == uri))
+    {
+        return Ok(prefix
+            .as_ref()
+            .map(|prefix| prefix.as_str().to_string())
+            .unwrap_or_default());
+    }
+    let taken = prefixes_in_scope(scope);
+    let prefix = match canonical_prefix(uri) {
+        Some(candidate) if !taken.iter().any(|p| p.as_deref() == Some(candidate)) => {
+            candidate.to_string()
+        }
+        _ => free_prefix(&taken)?,
+    };
+    let namespace = namespace_for(uri, &prefix)?;
+    scope.declare_namespace(namespace);
+    Ok(prefix)
+}
+
+/** Creates an element with the given local name and optional namespace in `document`. The name
+ *  is validated here (an invalid NCName is a refused request, never a panic). */
+fn create_named(
+    document: &biodivine_lib_xml_dom::Document,
+    local: &str,
+    namespace: Option<&Namespace>,
+) -> Result<biodivine_lib_xml_dom::Element, EditError> {
+    let name = match namespace {
+        Some(namespace) => QualifiedName::with_namespace(local, namespace).map_err(|error| {
+            EditError::invalid(format!("\"{local}\" is not a valid element name: {error}"))
+        })?,
+        None => QualifiedName::without_namespace(local).map_err(|error| {
+            EditError::invalid(format!("\"{local}\" is not a valid element name: {error}"))
+        })?,
+    };
+    Ok(document.create_element(name))
+}
+
+/** The `<annotation>` child of `target` (unqualified, like every fixture writes it), if any. */
+fn find_annotation(target: &XmlElement) -> Option<XmlElement> {
+    target
+        .child_elements()
+        .into_iter()
+        .find(|child| child.tag_name() == "annotation")
+}
+
+/** The child of `element` named `local` in the namespace `uri`. */
+fn child_in_namespace(element: &XmlElement, local: &str, uri: &str) -> Option<XmlElement> {
+    element
+        .child_elements()
+        .into_iter()
+        .find(|child| child.tag_name() == local && child.namespace_url() == uri)
+}
+
+/** Whether any element under `element` carries a `resource` attribute (any namespace — the RDF
+ *  readers match it by LOCAL name, `lib/outline.ts`) with the value `resource`. */
+fn has_resource_under(element: &XmlElement, resource: &str) -> bool {
+    element
+        .recursive_child_elements()
+        .into_iter()
+        .any(|candidate| {
+            candidate
+                .get_attribute("resource")
+                .is_some_and(|value| value == resource)
+        })
+}
+
+/** The nearest ancestor of `element` (up to but excluding `stop`) whose local name is outside
+ *  {@link RDF_STRUCTURAL} — the qualifier element a resource-bearing leaf belongs to — as
+ *  (local name, namespace URI). */
+fn qualifier_ancestor(element: &XmlElement, stop: &XmlElement) -> Option<(String, String)> {
+    let mut current = element.parent();
+    while let Some(ancestor) = current {
+        if ancestor == *stop {
+            return None;
+        }
+        let local = ancestor.tag_name();
+        if !RDF_STRUCTURAL.contains(&local.as_str()) {
+            return Some((local, ancestor.namespace_url()));
+        }
+        current = ancestor.parent();
+    }
+    None
+}
+
+/** ADD half of the qualifier op: writes one `qualifier → resource` statement into the
+ *  annotation, reusing the existing structure when it is there (the qualifier property element,
+ *  its `rdf:Bag`) and creating what is missing (`rdf:RDF`, `rdf:Description`, the property, the
+ *  `rdf:li`). Adding a statement that is already present is a clean no-op — the serialisation
+ *  does not change, so the worker answers it as a no-transaction. */
+fn add_qualifier_statement(
+    target: &XmlElement,
+    annotation: &XmlElement,
+    namespace_uri: &str,
+    qualifier: &str,
+    resource: &str,
+) -> Result<(), EditError> {
+    let document = target.document();
+
+    // The qualifier property: the existing one when the annotation already has it (a qualifier
+    // with several resources is ONE property element with several `rdf:li` entries).
+    let property = annotation
+        .recursive_child_elements()
+        .into_iter()
+        .find(|child| child.tag_name() == qualifier && child.namespace_url() == namespace_uri);
+    let property = match property {
+        Some(property) => {
+            if has_resource_under(&property, resource) {
+                // Idempotent: the statement is already there; nothing changes (no-transaction).
+                return Ok(());
+            }
+            property
+        }
+        None => {
+            // The RDF containers: `rdf:RDF` under the annotation, `rdf:Description` under it
+            // (carrying `rdf:about="#<id>"` when created and the object has an id — the shape
+            // every fixture uses; an EXISTING Description is never touched). The declarations
+            // are anchored where the created element SITs: a prefix declared on the `rdf:RDF`
+            // node is in scope for everything below it, so the property and the leaf anchor
+            // their namespaces there and inherit the document's existing bindings (the C8B
+            // lesson — a document that spells the qualifier namespace under `bio:` keeps it).
+            let rdf_prefix = ensure_uri_bound(&annotation.element().clone(), URL_RDF)?;
+            let rdf_namespace = namespace_for(URL_RDF, &rdf_prefix)?;
+            let rdf = child_in_namespace(annotation, "RDF", URL_RDF).unwrap_or_else(|| {
+                let created = create_named(&document, "RDF", Some(&rdf_namespace))
+                    .expect("the RDF name is fixed and valid");
+                annotation.element().node().append_child(created.node());
+                XmlElement::new(created)
+            });
+            let description =
+                child_in_namespace(&rdf, "Description", URL_RDF).unwrap_or_else(|| {
+                    let created = create_named(&document, "Description", Some(&rdf_namespace))
+                        .expect("the Description name is fixed and valid");
+                    // `rdf:about="#<id>"`: the described object's fragment reference.
+                    if let Some(id) = target.get_attribute("id") {
+                        let about = QualifiedName::with_namespace("about", &rdf_namespace)
+                            .expect("the about name is fixed and valid");
+                        created.set_attribute(about, format!("#{id}"));
+                    }
+                    rdf.element().node().append_child(created.node());
+                    XmlElement::new(created)
+                });
+            // The property element itself, in the qualifier's namespace — anchored at the
+            // Description, whose scope already carries the document's binding for the URI.
+            let prefix = ensure_uri_bound(&description.element().clone(), namespace_uri)?;
+            let namespace = namespace_for(namespace_uri, &prefix)?;
+            let created = create_named(&document, qualifier, Some(&namespace))?;
+            description.element().node().append_child(created.node());
+            XmlElement::new(created)
+        }
+    };
+
+    // The resource leaf: an `rdf:li` in the property's `rdf:Bag` (the bag created when the
+    // property existed in a shape without one — the readers accept any nesting). Anchored at the
+    // property: the `rdf:` binding above it (on the `rdf:RDF` node) is already in scope.
+    let rdf_prefix = ensure_uri_bound(&property.element().clone(), URL_RDF)?;
+    let rdf_namespace = namespace_for(URL_RDF, &rdf_prefix)?;
+    let bag = child_in_namespace(&property, "Bag", URL_RDF).unwrap_or_else(|| {
+        let created = create_named(&document, "Bag", Some(&rdf_namespace))
+            .expect("the Bag name is fixed and valid");
+        property.element().node().append_child(created.node());
+        XmlElement::new(created)
+    });
+    let li = create_named(&document, "li", Some(&rdf_namespace))
+        .expect("the li name is fixed and valid");
+    let resource_name =
+        QualifiedName::with_namespace("resource", &rdf_namespace).expect("the name is valid");
+    li.set_attribute(resource_name, resource);
+    bag.element().node().append_child(li.node());
+    Ok(())
+}
+
+/** REMOVE half of the qualifier op: detaches the `rdf:li` carrying the resource (when a resource
+ *  is given) or the whole qualifier property (when it is not), then prunes the RDF containers the
+ *  removal emptied — up to, but never past, a container that still has content (a `Description`
+ *  keeping its `dc:creator` text stays; an emptied `<annotation>` is removed, mirroring the
+ *  notes' "an empty source clears the notes"). Answers whether anything was removed; `false` is
+ *  a clean no-op (no serialisation change → no transaction). */
+fn remove_qualifier_statement(
+    annotation: &XmlElement,
+    namespace_uri: &str,
+    qualifier: &str,
+    resource: Option<&str>,
+) -> Result<bool, EditError> {
+    let matches: Vec<XmlElement> = annotation
+        .recursive_child_elements()
+        .into_iter()
+        .filter(|candidate| match resource {
+            Some(resource) => {
+                candidate
+                    .get_attribute("resource")
+                    .is_some_and(|value| value == resource)
+                    && qualifier_ancestor(candidate, annotation)
+                        .is_some_and(|(local, uri)| local == qualifier && uri == namespace_uri)
+            }
+            None => candidate.tag_name() == qualifier && candidate.namespace_url() == namespace_uri,
+        })
+        .collect();
+    if matches.is_empty() {
+        return Ok(false);
+    }
+    for element in &matches {
+        // The qualifier element the leaf belongs to (computed BEFORE the detach: the parent chain
+        // dies with it). The cascade prunes it too when the removal emptied it — a qualifier is
+        // not an RDF structural name, so the set alone would stop there.
+        let qualifier = qualifier_ancestor(element, annotation).map(|(local, _)| local);
+        // The parent chain must be captured BEFORE the detach: a detached node has no parent.
+        let mut current = element.element().node().parent_element();
+        element.element().node().detach();
+        // The cascade: detach the now-empty RDF containers above the removal, bottom-up. A
+        // container that still has content (a `Description` keeping its `dc:creator`, say) stops
+        // the walk — its content is not the annotation editor's to prune.
+        while let Some(container) = current {
+            let local = container.local_name().as_str().to_string();
+            let is_container = local == "annotation"
+                || RDF_STRUCTURAL.contains(&local.as_str())
+                || qualifier.as_deref() == Some(local.as_str());
+            if !is_container || container.node().child_element_count() > 0 {
+                break;
+            }
+            let parent = container.node().parent_element();
+            container.node().detach();
+            current = parent;
+        }
+    }
+    Ok(true)
+}
+
+/** The `annotationQualifier` op (task C10.3.1): adds or removes ONE qualifier statement
+ *  (`bqbiol:*`/`bqmodel:*` by URI) on the addressed object's `<annotation>`, creating or pruning
+ *  the RDF structure around it. ONE transaction like every edit; the caller addresses the
+ *  OBJECT — the helper finds or creates its `<annotation>`. */
+fn op_annotation_qualifier(
+    root: &XmlElement,
+    path: &str,
+    action: &str,
+    namespace_uri: &str,
+    qualifier: &str,
+    resource: Option<&str>,
+) -> Result<(), EditError> {
+    if namespace_uri.is_empty() {
+        return Err(EditError::invalid(
+            "the qualifier request needs a non-empty \"namespaceUri\"",
+        ));
+    }
+    if qualifier.is_empty() {
+        return Err(EditError::invalid(
+            "the qualifier request needs a non-empty \"qualifier\"",
+        ));
+    }
+    let target = resolve_path(root, path)?;
+    match action {
+        "add" => {
+            let resource = resource.filter(|value| !value.is_empty()).ok_or_else(|| {
+                EditError::invalid("adding a qualifier needs a non-empty \"resource\" URI")
+            })?;
+            let annotation = find_annotation(&target).unwrap_or_else(|| {
+                let created = create_named(&target.document(), "annotation", None)
+                    .expect("the annotation name is fixed and valid");
+                target.element().node().append_child(created.node());
+                XmlElement::new(created)
+            });
+            add_qualifier_statement(&target, &annotation, namespace_uri, qualifier, resource)
+        }
+        "remove" => {
+            let annotation = match find_annotation(&target) {
+                Some(annotation) => annotation,
+                None => return Ok(()), // nothing to remove: a clean no-op
+            };
+            remove_qualifier_statement(&annotation, namespace_uri, qualifier, resource).map(|_| ())
+        }
+        other => Err(EditError::invalid(format!(
+            "unknown annotation action \"{other}\" (the actions are \"add\" and \"remove\")"
+        ))),
+    }
+}
+
+/** Collects the namespace URIs the `subtree` USES (its elements' and its qualified attributes'
+ *  namespaces; the `xmlns` machinery itself excluded), de-duplicated, in discovery order. */
+fn collect_used_uris(element: &biodivine_lib_xml_dom::Element, out: &mut Vec<String>) {
+    if let Some(namespace) = element.namespace() {
+        let uri = namespace.uri();
+        if !uri.is_empty() && !out.iter().any(|known| known == uri) {
+            out.push(uri.to_string());
+        }
+    }
+    for name in element.attributes().keys() {
+        if name.local_name_str() == "xmlns" || name.local_name_str().starts_with("xmlns:") {
+            continue; // a declaration, not a use
+        }
+        if let Some(namespace) = name.namespace() {
+            let uri = namespace.uri();
+            if !uri.is_empty() && !out.iter().any(|known| known == uri) {
+                out.push(uri.to_string());
+            }
+        }
+    }
+    for child in element.node().child_elements() {
+        collect_used_uris(&child, out);
+    }
+}
+
+/** The namespace URIs the `subtree` DECLARES anywhere inside it (every node's declarations — a
+ *  detached subtree's `namespaces_in_scope` sees only its root's, and the declarations of a
+ *  fixture-style annotation sit on the `rdf:RDF` node, not on the `<annotation>` root). */
+fn own_declared_uris(subtree: &biodivine_lib_xml_dom::Element, out: &mut Vec<String>) {
+    for (_, namespace) in subtree.namespaces_in_scope() {
+        if let Some(ns) = namespace {
+            let uri = ns.uri();
+            if !uri.is_empty() && !out.iter().any(|known| known == uri) {
+                out.push(uri.to_string());
+            }
+        }
+    }
+    for child in subtree.node().child_elements() {
+        own_declared_uris(&child, out);
+    }
+}
+
+/** The C9 (`op_set_notes`) lesson, applied to the annotation swap: the xml-dom writer stores and
+ *  writes declarations PER NODE, so a subtree moved into the document loses the declarations that
+ *  lived on a node the move discarded — the notes op hit exactly this (the fragment wrapper's
+ *  declarations died with the wrapper). For the swap, every URI the incoming subtree USES must
+ *  therefore be bound at the insertion point: the source fragment is well-formed XML, so its own
+ *  declarations travel with the clone; this pass is the guarantee that anything else the subtree
+ *  uses (a URI in scope only through a node the swap replaced, a future parser leniency) gets a
+ *  declaration on the subtree — the document's existing prefix when it has a binding for the
+ *  URI, the conventional prefix otherwise. With a well-formed source this is defence in depth;
+ *  `tests/annotationEdits.test.ts` pins both halves (an undeclared prefix is a clean parse
+ *  refusal; a differently-prefixed swap keeps the document reading). */
+fn ensure_subtree_namespaces(
+    scope: &biodivine_lib_xml_dom::Element,
+    subtree: &biodivine_lib_xml_dom::Element,
+) -> Result<(), EditError> {
+    let mut used = Vec::new();
+    collect_used_uris(subtree, &mut used);
+    let mut visible: Vec<String> = scope
+        .namespaces_in_scope()
+        .into_iter()
+        .filter_map(|(_, namespace)| namespace.map(|ns| ns.uri().to_string()))
+        .collect();
+    own_declared_uris(subtree, &mut visible);
+    let mut taken = prefixes_in_scope(scope);
+    taken.extend(
+        subtree
+            .namespaces_in_scope()
+            .into_iter()
+            .map(|(prefix, _)| prefix.map(|prefix| prefix.as_str().to_string())),
+    );
+    for uri in used {
+        if visible.contains(&uri) {
+            continue;
+        }
+        let prefix = match canonical_prefix(&uri) {
+            Some(candidate) if !taken.iter().any(|p| p.as_deref() == Some(candidate)) => {
+                candidate.to_string()
+            }
+            _ => free_prefix(&taken)?,
+        };
+        let namespace = namespace_for(&uri, &prefix)?;
+        subtree.declare_namespace(namespace);
+        taken.push(Some(prefix));
+        visible.push(uri);
+    }
+    Ok(())
+}
+
+/** The `setAnnotation` op (task C10.3.1; spec section 8 F-EDIT "Edit annotations (P2): ... edit
+ *  raw annotation XML as an advanced option"): swaps the object's whole `<annotation>` element
+ *  for the source element the request carries. The source is parsed as XML BEFORE anything is
+ *  touched — a source that is not well-formed is a clean `valueError` with the parser's message,
+ *  and (the transaction discipline of `applyEditTransaction`) nothing is written: no history
+ *  entry, no revision move, no half-applied swap. An empty source REMOVES the annotation (the
+ *  notes' semantics); with no annotation and an empty source nothing moves (no-transaction).
+ *  The swap preserves position (the new element takes the old one's index) and namespace
+ *  declarations ({@link ensure_subtree_namespaces}: the C9 lesson). */
+fn op_set_annotation(root: &XmlElement, path: &str, xml: &str) -> Result<(), EditError> {
+    use biodivine_lib_xml_dom::Document;
+
+    let target = resolve_path(root, path)?;
+    let dom = target.element().clone();
+    let existing = find_annotation(&target);
+    let source_text = xml.trim();
+
+    if source_text.is_empty() {
+        if let Some(annotation) = existing {
+            annotation.element().node().detach();
+        }
+        return Ok(());
+    }
+
+    // Parse FIRST: the well-formedness gate the advisor's condition asks for. Nothing below this
+    // point mutates the document, so a failure here leaves the serialisation untouched.
+    let fragment = Document::parse_string(source_text).map_err(|error| {
+        EditError::value(format!(
+            "the annotation source is not well-formed XML: {error}"
+        ))
+    })?;
+    let source = fragment
+        .root()
+        .ok_or_else(|| EditError::value("the annotation source parsed to no element"))?;
+    if source.local_name().as_str() != "annotation" {
+        return Err(EditError::value(format!(
+            "the annotation source must be a single <annotation> element, not \"{}\" — copy \
+             the element the raw view shows and edit its CONTENT",
+            source.local_name().as_str()
+        )));
+    }
+
+    let document = dom.document();
+    let cloned = source.deep_clone_into(&document).map_err(|error| {
+        EditError::internal(format!(
+            "the annotation source could not be copied into the document: {error}"
+        ))
+    })?;
+    ensure_subtree_namespaces(&dom, &cloned)?;
+
+    match existing {
+        Some(annotation) => {
+            // Same position: the new element takes the old one's index, then the old one goes.
+            let index = annotation.element().node().index_in_parent().unwrap_or(0);
+            dom.node().insert_child(index, cloned.node());
+            annotation.element().node().detach();
+        }
+        None => dom.node().append_child(cloned.node()),
     }
     Ok(())
 }
@@ -1960,8 +2522,12 @@ pub fn apply_edit(text: &str, request_json: &str) -> Result<String, EditError> {
         }
         EditRequest::Duplicate { path } => op_duplicate(&root, &path)?,
         EditRequest::Move { path, new_index } => {
+            // The move answers the element's NEW structural path (task C10.3.1): reordering
+            // changes the index the path carries, and the UI re-routes the selection to the
+            // moved element through it (the stale-selection guard of spec section 4.4).
+            let element = resolve_path(&root, &path)?;
             op_move(&root, &path, new_index)?;
-            json!({ "kind": "done" })
+            json!({ "kind": "moved", "path": structural_path(&element) })
         }
         EditRequest::SetMath {
             path,
@@ -1973,6 +2539,27 @@ pub fn apply_edit(text: &str, request_json: &str) -> Result<String, EditError> {
         }
         EditRequest::SetNotes { path, xhtml } => {
             op_set_notes(&root, &path, &xhtml)?;
+            json!({ "kind": "done" })
+        }
+        EditRequest::SetAnnotation { path, xml } => {
+            op_set_annotation(&root, &path, &xml)?;
+            json!({ "kind": "done" })
+        }
+        EditRequest::AnnotationQualifier {
+            path,
+            action,
+            namespace_uri,
+            qualifier,
+            resource,
+        } => {
+            op_annotation_qualifier(
+                &root,
+                &path,
+                &action,
+                &namespace_uri,
+                &qualifier,
+                resource.as_deref(),
+            )?;
             json!({ "kind": "done" })
         }
         EditRequest::EnablePackage { package, required } => {
