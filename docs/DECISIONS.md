@@ -346,10 +346,15 @@ keeps its `Sbml` private and exposes no cross-crate handle (plumbing one is exac
 "document-handle plumbing" A1 deferred), and the snapshot history of §4.6 re-parses on every undo
 anyway — so a uniform text boundary costs one parse per edit (tens of milliseconds on the 320 KB
 example, far inside the 20 s request budget) and keeps the helper crate decoupled from the binding
-crate's internals. `biodivine-lib-xml-dom` is NOT a direct dependency: the helpers reach every
-node operation through the library's own re-exports (`Sbml`, `xml::XmlElement`, and the
-xml-dom types it re-exports), so the crates.io 0.2.0 resolution the workbench already relies on
-(G0's precedent) is untouched — verified by a clean `cargo build` after the change.
+crate's internals. On the dependency side the helpers use TWO direct dependencies of the
+workbench's `wasm/` crate: `biodivine-lib-sbml` (path dependency into the sibling checkout — the
+same path the binding layer uses, so cargo unifies the two copies) and `biodivine-lib-xml-dom`
+0.2.0 (a **crates.io version dependency, not a path one** — the same version the library depends
+on, as SPEC §3.2 requires of any crate that needs the xml-dom types directly). The library
+workspace's `[patch.crates-io]` for xml-dom does not apply to this downstream workspace, so the
+version dep resolves `biodivine-lib-xml-dom` 0.2.0 from the registry — G0's scratch-crate
+precedent — and a clean `cargo build` + the full `wasm-pack` build confirm the resolution
+(`wasm/Cargo.lock` pins it).
 
 The friction this records for the maintainer (API-FINDINGS C4-1): the binding layer's deferral of
 the constructors means any consumer that wants to *edit* must either bind them or bring its own

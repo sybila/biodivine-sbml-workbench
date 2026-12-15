@@ -8,10 +8,12 @@ The state of the build as of task C1 (GC1A). Updated by every task that moves th
 ```text
 biodivine-sbml-workbench/
 ├── wasm/                          the app's cdylib (SPEC §3.2)
-│   ├── Cargo.toml                 crate-type = cdylib; path deps on ../../biodivine-lib-sbml/
-│   │                              (biodivine-lib-sbml-wasm-sys with the panic-hook feature, AND
-│   │                              biodivine-lib-sbml itself + biodivine-lib-xml-dom 0.2.0 +
-│   │                              serde_json for the C4 edit helpers — decision D22)
+│   ├── Cargo.toml                 crate-type = cdylib; path dep on ../../biodivine-lib-sbml/
+│   │                              biodivine-lib-sbml-wasm-sys (panic-hook feature) AND on
+│   │                              biodivine-lib-sbml itself (path, for the C4 edit helpers —
+│   │                              decision D22), PLUS version deps (crates.io):
+│   │                              biodivine-lib-xml-dom 0.2.0 (the same version the library
+│   │                              uses, SPEC §3.2) and serde_json
 │   ├── src/lib.rs                 star re-export of the sys layer + the wasm_bindgen `init()`
 │   │                              (installs console_error_panic_hook; SPEC §4.5) + `mod edit`
 │   └── src/edit.rs                *** the app-specific edit helpers (C4 part 1, D22) ***
@@ -382,9 +384,11 @@ column is C5's).
 
 **The transport (decision D22).** Every edit crosses the wasm boundary as TEXT: the worker calls
 `editApply(currentSnapshot, requestJson)` — one helper in `wasm/src/edit.rs`, written in Rust on
-the typed library API and the xml-dom layer it re-exports (the workbench's `wasm/` crate carries
-direct path dependencies on `biodivine-lib-sbml` and `biodivine-lib-xml-dom` 0.2.0, the same
-release the library uses; the crates.io resolution is G0's precedent) — and answers
+the typed library API and the xml-dom layer directly (the workbench's `wasm/` crate carries a
+path dependency on `biodivine-lib-sbml` — the sibling checkout — AND a crates.io version
+dependency on `biodivine-lib-xml-dom` 0.2.0, the same release the library uses; the library
+workspace's `[patch.crates-io]` does not apply downstream, so the version dep resolves from the
+registry — G0's precedent, `wasm/Cargo.lock` pins it) — and answers
 `{"xml": <new document text>, "result": ...}`. The worker parses the answer BEFORE anything
 changes (a failure leaves the session untouched), then adopts the new text: re-parse, revision
 bump, cache and registry clear, history push. One request is ONE transaction; a `create` that
