@@ -71,11 +71,24 @@ export function ApiPeekPanel({ manifest, kind, path, fields }: ApiPeekPanelProps
         </p>
       ) : null}
       <h4 className={styles.apiPeekTitle}>Rust — the library API</h4>
-      <pre className={styles.apiPeekCode} data-testid="api-peek-rust">
+      {/* The snippets can overflow horizontally; a scrollable region must be focusable (the axe
+          rule `scrollable-region-focusable` — tabIndex 0 is the fix, and it makes the snippets
+          keyboard-selectable for copying). */}
+      <pre
+        className={styles.apiPeekCode}
+        data-testid="api-peek-rust"
+        tabIndex={0}
+        aria-label="The Rust snippet"
+      >
         <code>{peek.rust}</code>
       </pre>
       <h4 className={styles.apiPeekTitle}>JavaScript — the thin bindings</h4>
-      <pre className={styles.apiPeekCode} data-testid="api-peek-js">
+      <pre
+        className={styles.apiPeekCode}
+        data-testid="api-peek-js"
+        tabIndex={0}
+        aria-label="The JavaScript snippet"
+      >
         <code>{peek.js}</code>
       </pre>
       {peek.notes.length > 0 ? (
