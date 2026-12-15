@@ -51,6 +51,7 @@ describe('workerRequestSchema', () => {
       'read.math': { handle: HANDLE, field: 'math' },
       'read.references': { sid: 'glucose' },
       'read.comp': {},
+      'read.multi': {},
       'read.unmodelledPackage': { pkg: 'render' },
       'read.manifest': {},
       'read.rules': {},

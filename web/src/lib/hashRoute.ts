@@ -18,9 +18,10 @@
  */
 
 /** The dedicated package views of task C8 (spec section 8 F-PKG). C8 part 2 adds `comp`;
- *  layout's dedicated drawing already lives at `#/layout` (task C7), and `multi` keeps the
- *  manifest-driven generic tables (its dedicated view is the P2 stretch item). */
-export const PACKAGE_VIEW_NAMES = ['qual', 'fbc', 'groups', 'comp'] as const;
+ *  layout's dedicated drawing already lives at `#/layout` (task C7); `multi` joined the set at
+ *  task C10.2.2 (spec section 8 F-PKG multi item, P2) — its generic manifest-driven tables stay
+ *  as they are, the dedicated view is additive. */
+export const PACKAGE_VIEW_NAMES = ['qual', 'fbc', 'groups', 'comp', 'multi'] as const;
 export type PackageViewName = (typeof PACKAGE_VIEW_NAMES)[number];
 
 /** The two UNTYPED packages (render, spatial — spec section 1.2: untyped in the library, shown
@@ -50,7 +51,8 @@ export type HashRoute =
    *  without one). The view is a lazy boundary (D34's accounting). */
   | { view: 'diff' }
   /** A dedicated package view (task C8, spec section 8 F-PKG): `#/package/qual`,
-   *  `#/package/fbc`, `#/package/groups`, `#/package/comp`. The route always parses; the VIEW
+   *  `#/package/fbc`, `#/package/groups`, `#/package/comp`, `#/package/multi` (the multi view
+   *  joined at task C10.2.2). The route always parses; the VIEW
    *  gates on the document's declaration scan (a route for an undeclared package shows the
    *  honest not-declared state — decision D40). */
   | { view: 'package'; name: PackageViewName }

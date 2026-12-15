@@ -27,6 +27,7 @@
     "src/lib/fbcWalk.ts",
     "src/lib/groupsWalk.ts",
     "src/lib/compWalk.ts",
+    "src/lib/multiWalk.ts",
     "src/lib/unmodelledWalk.ts",
     "src/lib/docDiff.ts",
     "src/lib/geneAssociations.ts"

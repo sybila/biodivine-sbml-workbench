@@ -956,6 +956,176 @@ export const compResultSchema = z.object({
 });
 export type CompResult = z.infer<typeof compResultSchema>;
 
+/* --- The multi package (task C10.2.2; spec section 8 F-PKG multi item) ------------------------ */
+
+/** One `<multi:possibleSpeciesFeatureValue>` of a feature type. Mirrors `lib/multiWalk.ts`. */
+export const multiPossibleValueSchema = z.object({
+  id: z.string().nullable(),
+  name: z.string().nullable(),
+  numericValue: z.string().nullable(),
+  path: z.string(),
+});
+export type MultiPossibleValueData = z.infer<typeof multiPossibleValueSchema>;
+
+/** One `<multi:speciesFeatureType>` with its possible values. */
+export const multiFeatureTypeSchema = z.object({
+  id: z.string().nullable(),
+  name: z.string().nullable(),
+  occur: z.string().nullable(),
+  path: z.string(),
+  possibleValues: z.array(multiPossibleValueSchema),
+});
+export type MultiFeatureTypeData = z.infer<typeof multiFeatureTypeSchema>;
+
+/** One `<multi:speciesTypeInstance>` (a component of a species type). */
+export const multiInstanceSchema = z.object({
+  id: z.string().nullable(),
+  name: z.string().nullable(),
+  speciesType: z.string().nullable(),
+  /** `null` when the attribute is absent, else whether it names a species type declared in this
+   *  document. */
+  speciesTypeResolved: z.boolean().nullable(),
+  compartmentReference: z.string().nullable(),
+  path: z.string(),
+});
+export type MultiInstanceData = z.infer<typeof multiInstanceSchema>;
+
+/** One `<multi:speciesTypeComponentIndex>`. */
+export const multiComponentIndexSchema = z.object({
+  id: z.string().nullable(),
+  name: z.string().nullable(),
+  component: z.string().nullable(),
+  identifyingParent: z.string().nullable(),
+  path: z.string(),
+});
+export type MultiComponentIndexData = z.infer<typeof multiComponentIndexSchema>;
+
+/** One `<multi:inSpeciesTypeBond>`. */
+export const multiBondSchema = z.object({
+  id: z.string().nullable(),
+  bindingSite1: z.string().nullable(),
+  bindingSite2: z.string().nullable(),
+  path: z.string(),
+});
+export type MultiBondData = z.infer<typeof multiBondSchema>;
+
+/** One item of `multi:listOfSpeciesTypes` (either spelling — `kind` is the local name verbatim). */
+export const multiSpeciesTypeSchema = z.object({
+  id: z.string().nullable(),
+  name: z.string().nullable(),
+  compartment: z.string().nullable(),
+  compartmentResolved: z.boolean().nullable(),
+  kind: z.string(),
+  path: z.string(),
+  instances: z.array(multiInstanceSchema),
+  componentIndexes: z.array(multiComponentIndexSchema),
+  bonds: z.array(multiBondSchema),
+  featureTypes: z.array(multiFeatureTypeSchema),
+});
+export type MultiSpeciesTypeData = z.infer<typeof multiSpeciesTypeSchema>;
+
+/** One `<multi:speciesFeatureValue>`. */
+export const multiFeatureValueSchema = z.object({
+  value: z.string().nullable(),
+  path: z.string(),
+});
+export type MultiFeatureValueData = z.infer<typeof multiFeatureValueSchema>;
+
+/** One node of a species' feature tree (recursive: a subList nests features). Mirrors
+ *  `lib/multiWalk.ts::MultiFeatureNodeData` — every field declared (the C6 lesson: zod strips
+ *  unknown keys, so an undeclared field would silently vanish at the boundary). The recursive
+ *  annotation follows the `geneAssociationSchema` pattern (a locally declared type + `z.lazy`). */
+export interface MultiFeatureNodeJson {
+  kind: string;
+  id: string | null;
+  name: string | null;
+  speciesFeatureType: string | null;
+  occur: string | null;
+  component: string | null;
+  relation: string | null;
+  values: MultiFeatureValueData[];
+  children: MultiFeatureNodeJson[];
+  path: string;
+}
+export const multiFeatureNodeSchema: z.ZodType<MultiFeatureNodeJson> = z.lazy(() =>
+  z.object({
+    kind: z.string(),
+    id: z.string().nullable(),
+    name: z.string().nullable(),
+    speciesFeatureType: z.string().nullable(),
+    occur: z.string().nullable(),
+    component: z.string().nullable(),
+    relation: z.string().nullable(),
+    values: z.array(multiFeatureValueSchema),
+    children: z.array(multiFeatureNodeSchema),
+    path: z.string(),
+  }),
+);
+export type MultiFeatureNodeData = z.infer<typeof multiFeatureNodeSchema>;
+
+/** One `<multi:outwardBindingSite>`. */
+export const multiOutwardSiteSchema = z.object({
+  id: z.string().nullable(),
+  name: z.string().nullable(),
+  component: z.string().nullable(),
+  bindingStatus: z.string().nullable(),
+  path: z.string(),
+});
+export type MultiOutwardSiteData = z.infer<typeof multiOutwardSiteSchema>;
+
+/** One core species carrying multi content. */
+export const multiSpeciesMultiSchema = z.object({
+  speciesId: z.string().nullable(),
+  speciesName: z.string().nullable(),
+  path: z.string(),
+  speciesType: z.string().nullable(),
+  speciesTypeResolved: z.boolean().nullable(),
+  features: z.array(multiFeatureNodeSchema),
+  outwardSites: z.array(multiOutwardSiteSchema),
+});
+export type MultiSpeciesMultiData = z.infer<typeof multiSpeciesMultiSchema>;
+
+/** One `<multi:compartmentReference>`. */
+export const multiCompartmentRefSchema = z.object({
+  id: z.string().nullable(),
+  compartment: z.string().nullable(),
+  path: z.string(),
+});
+export type MultiCompartmentRefData = z.infer<typeof multiCompartmentRefSchema>;
+
+/** One compartment carrying multi content (type annotations and/or references). */
+export const multiCompartmentAnnotationSchema = z.object({
+  compartmentId: z.string().nullable(),
+  compartmentName: z.string().nullable(),
+  isType: z.string().nullable(),
+  compartmentType: z.string().nullable(),
+  references: z.array(multiCompartmentRefSchema),
+  path: z.string(),
+});
+export type MultiCompartmentAnnotationData = z.infer<typeof multiCompartmentAnnotationSchema>;
+
+/** One `ci` element carrying the package's MathML extension attributes, read off the raw element. */
+export const multiCiAnnotationSchema = z.object({
+  reactionId: z.string().nullable(),
+  symbol: z.string().nullable(),
+  speciesReference: z.string().nullable(),
+  representationType: z.string().nullable(),
+  path: z.string(),
+});
+export type MultiCiAnnotationData = z.infer<typeof multiCiAnnotationSchema>;
+
+/** The result of `read.multi` (task C10.2.2). `present` is `false` when the model carries no
+ *  multi content at all — an honest fact, never an error. */
+export const multiResultSchema = z.object({
+  revision: z.number().int().nonnegative(),
+  present: z.boolean(),
+  speciesTypes: z.array(multiSpeciesTypeSchema),
+  species: z.array(multiSpeciesMultiSchema),
+  compartmentAnnotations: z.array(multiCompartmentAnnotationSchema),
+  ciAnnotations: z.array(multiCiAnnotationSchema),
+});
+export type MultiResult = z.infer<typeof multiResultSchema>;
+
 /* --- The untyped packages (task C8 part 2; spec section 8 F-PKG render/spatial, section 1.2) -- */
 
 /** One element of an untyped package, with its raw XML (the raw-XML section's content). */
@@ -1235,6 +1405,12 @@ export const readGroupsSchema = z.object({ requestId, type: z.literal('read.grou
  *  definitions, submodels with their deletions, and every replacement site with its references
  *  resolved structurally (`lib/compWalk.ts`). */
 export const readCompSchema = z.object({ requestId, type: z.literal('read.comp') });
+/** `read.multi` (task C10.2.2; spec section 8 F-PKG multi item): the multi content of the document
+ *  as a structural walk (decision D39 extended by D63) — species types with their instances,
+ *  component indexes, in-type bonds and feature types (with possible values), the species feature
+ *  trees and outward binding sites, the compartment type annotations and the ci annotations of the
+ *  package's MathML extension (`lib/multiWalk.ts`). Message 41. */
+export const readMultiSchema = z.object({ requestId, type: z.literal('read.multi') });
 /** `read.unmodelledPackage` (task C8 part 2; spec section 8 F-PKG render/spatial items and
  *  section 1.2): the raw-XML content of one of the two untyped packages — its declaration, the
  *  root's package attributes and every element in its namespace (`lib/unmodelledWalk.ts`). */
@@ -1597,6 +1773,7 @@ export const workerRequestSchema = z.discriminatedUnion('type', [
   readFbcSchema,
   readGroupsSchema,
   readCompSchema,
+  readMultiSchema,
   readUnmodelledPackageSchema,
   readOutlineSchema,
   readSearchSchema,
@@ -1685,6 +1862,7 @@ export const resultSchemaByType: Partial<Record<WorkerRequest['type'], z.ZodType
   'read.fbc': fbcResultSchema,
   'read.groups': groupsResultSchema,
   'read.comp': compResultSchema,
+  'read.multi': multiResultSchema,
   'read.unmodelledPackage': unmodelledResultSchema,
   'read.outline': outlineResultSchema,
   'read.list': listResultSchema,
@@ -1729,6 +1907,7 @@ export interface ResultTypeMap {
   'read.fbc': FbcResult;
   'read.groups': GroupsResult;
   'read.comp': CompResult;
+  'read.multi': MultiResult;
   'read.unmodelledPackage': UnmodelledResult;
   'read.outline': OutlineResult;
   'read.list': ListResult;

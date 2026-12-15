@@ -325,6 +325,12 @@ interface WorkbenchState {
    *  the replacement sites with their references resolved. A document without comp content
    *  answers `present: false` — a fact, never an error. */
   fetchComp(): Promise<ParseResult<'read.comp'>>;
+  /** The multi-package content of the open document (task C10.2.2, `read.multi`, spec section 8
+   *  F-PKG multi): species types with their instances, component indexes, in-type bonds and
+   *  feature types (with possible values), the species feature trees and outward binding sites,
+   *  the compartment type annotations and the ci annotations of the package's MathML extension. A
+   *  document without multi content answers `present: false` — a fact, never an error. */
+  fetchMulti(): Promise<ParseResult<'read.multi'>>;
   /** The raw-XML content of one of the two untyped packages (task C8 part 2,
    *  `read.unmodelledPackage`, spec section 8 F-PKG render/spatial, section 1.2): the
    *  declaration, the root's package attributes and every element in the package's namespace. */
@@ -1391,6 +1397,10 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
 
     async fetchComp() {
       return supervisor.request({ requestId: '', type: 'read.comp' });
+    },
+
+    async fetchMulti() {
+      return supervisor.request({ requestId: '', type: 'read.multi' });
     },
 
     async fetchUnmodelled(pkg) {

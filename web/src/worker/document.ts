@@ -44,6 +44,7 @@ import type {
   FbcResult,
   GroupsResult,
   CompResult,
+  MultiResult,
   UnmodelledResult,
 } from '../protocol/messages';
 import { parsePath, resolveSegments } from '../lib/structuralPath';
@@ -59,6 +60,7 @@ import { walkQual } from '../lib/qualWalk';
 import { walkFbc } from '../lib/fbcWalk';
 import { walkGroups } from '../lib/groupsWalk';
 import { walkComp } from '../lib/compWalk';
+import { walkMulti } from '../lib/multiWalk';
 import { walkUnmodelled } from '../lib/unmodelledWalk';
 import {
   referenceSiteSchema,
@@ -938,6 +940,18 @@ export class DocumentSession {
   comp(): CompResult {
     const doc = this.requireDoc();
     return { revision: this.revision, ...walkComp(doc.root()) };
+  }
+
+  /** The multi-package content of the document (task C10.2.2; spec section 8 F-PKG multi item): a
+   *  structural walk (`lib/multiWalk.ts`, decision D39 extended by D63) — species types with their
+   *  instances, component indexes, in-type bonds and feature types (with possible values), the
+   *  species feature trees and outward binding sites, the compartment type annotations and the ci
+   *  annotations of the package's MathML extension (read off the RAW elements, degraded honestly by
+   *  the view — the raw-XML fallback is the sanctioned path). A document without multi content
+   *  answers `present: false` — a fact, never an error. */
+  multi(): MultiResult {
+    const doc = this.requireDoc();
+    return { revision: this.revision, ...walkMulti(doc.root()) };
   }
 
   /** The raw-XML content of one of the two UNTYPED packages (task C8 part 2; spec section 8

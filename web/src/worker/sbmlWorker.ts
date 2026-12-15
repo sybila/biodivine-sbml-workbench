@@ -161,10 +161,11 @@ async function dispatch(request: WorkerRequest): Promise<unknown> {
     case 'read.fbc':
     case 'read.groups':
     case 'read.comp':
+    case 'read.multi':
       // The dedicated package views of task C8 (spec section 8 F-PKG): structural walks answered
-      // as plain JSON (lib/qualWalk.ts / fbcWalk.ts / groupsWalk.ts / compWalk.ts, decision D39).
-      // Every value crosses as the stored text; a document without the package content answers
-      // `present: false` — a fact, never an error.
+      // as plain JSON (lib/qualWalk.ts / fbcWalk.ts / groupsWalk.ts / compWalk.ts, decision D39;
+      // lib/multiWalk.ts at C10.2.2, D63). Every value crosses as the stored text; a document
+      // without the package content answers `present: false` — a fact, never an error.
       if (request.type === 'read.qual') {
         return session.qual();
       }
@@ -173,6 +174,9 @@ async function dispatch(request: WorkerRequest): Promise<unknown> {
       }
       if (request.type === 'read.comp') {
         return session.comp();
+      }
+      if (request.type === 'read.multi') {
+        return session.multi();
       }
       return session.groups();
     case 'read.unmodelledPackage':
