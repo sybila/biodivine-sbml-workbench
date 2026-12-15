@@ -29,8 +29,9 @@ export function WelcomeView({ onOpenExamples }: WelcomeViewProps) {
         Open the example gallery
       </button>
       <p className={styles.heroText}>
-        Reading, validation and browsing are in place; editing, the network view and the package
-        views follow in C1B–C9 (see <code>docs/PROGRESS.md</code>).
+        Reading, validation, editing, the network and package views and the library showcase are in
+        place — <code>docs/PROGRESS.md</code> records what is built, what remains, and the measured
+        budgets.
       </p>
     </div>
   );

@@ -22,8 +22,8 @@ test rewrites this file byte-identically while the fixtures and the module are u
 
 ## Summary
 
-- fixtures enumerated: **70** (test-inputs: 67, bundled examples: 3)
-- pass: **70**, traps: **0**, findings: **0**
+- fixtures enumerated: **71** (test-inputs: 67, bundled examples: 4)
+- pass: **71**, traps: **0**, findings: **0**
 
 ## Per-fixture results
 
@@ -98,6 +98,7 @@ test rewrites this file byte-identically while the fixtures and the module are u
 | `test-qual/test_qual_20609.xml` | test-inputs | L3V1 | 9 (3) | 1 (1 error) | same count | pass | — |
 | `Mukandavire2020.xml` | bundled example | L3V2 | 24 (9) | 4 (3 error, 1 info) | same count | pass | — |
 | `cholesterol_metabolism_and_atherosclerosis.xml` | bundled example | L3V2 | 235 (7) | 300 (150 error, 150 info) | same count | pass | — |
+| `fix_broken_model_selfauthored.xml` | bundled example | L3V2 | 6 (5) | 5 (3 error, 2 info) | same count | pass | — |
 | `level1_minimal_selfauthored.xml` | bundled example | L1V2 | 4 (3) | 1 (1 info) | same count | pass | — |
 
 The M3 definition-of-done sweep (SPEC §12) re-runs this test and diffs this artifact; a

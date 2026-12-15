@@ -40,6 +40,10 @@ export type HashRoute =
   | { view: 'objectByPath'; kind: string; path: string }
   | { view: 'network' }
   | { view: 'layout' }
+  /** The "About this library" page (task C9 part 2, spec section 8 F-SHOWCASE): `#/about`. It
+   *  needs NO open document (the version and the rule table come from the wasm module, not from
+   *  a document), so the shell renders it even on the welcome screen. */
+  | { view: 'about' }
   /** A dedicated package view (task C8, spec section 8 F-PKG): `#/package/qual`,
    *  `#/package/fbc`, `#/package/groups`, `#/package/comp`. The route always parses; the VIEW
    *  gates on the document's declaration scan (a route for an undeclared package shows the
@@ -68,6 +72,9 @@ export function parseHash(hash: string): HashRoute {
   }
   if (parts[0] === 'layout' && parts.length === 1) {
     return { view: 'layout' };
+  }
+  if (parts[0] === 'about' && parts.length === 1) {
+    return { view: 'about' };
   }
   if (parts[0] === 'package' && parts.length === 2 && parts[1] !== undefined) {
     const name = safeDecode(parts[1]);
@@ -128,6 +135,8 @@ export function formatHash(route: HashRoute): string {
       return '#/network';
     case 'layout':
       return '#/layout';
+    case 'about':
+      return '#/about';
     case 'package':
       return `#/package/${route.name}`;
     case 'untypedPackage':

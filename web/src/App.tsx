@@ -15,6 +15,11 @@ import { SaveNoticeDialog } from './components/SaveNoticeDialog';
 import { ShortcutsDialog } from './components/ShortcutsDialog';
 import { RestorePromptDialog } from './components/RestorePromptDialog';
 import { SettingsDialog } from './components/SettingsDialog';
+import {
+  WalkthroughChip,
+  WalkthroughPanel,
+  walkthroughActive,
+} from './components/WalkthroughPanel';
 import { Navigator } from './components/Navigator';
 import { StatusBar } from './components/StatusBar';
 import { IssuesPanel } from './components/IssuesPanel';
@@ -50,9 +55,17 @@ const PackageView = lazy(() =>
 const RawPackageView = lazy(() =>
   import('./views/RawPackageView').then((module) => ({ default: module.RawPackageView })),
 );
+// The "About this library" page (task C9 part 2, F-SHOWCASE) is a lazy boundary too: it is one
+// click from the top bar, not the shell, and keeping it out of the entry chunk protects the
+// initial-JS budget (the D30/D34 escape valve; ~37 KB of headroom at the time of writing).
+const AboutView = lazy(() =>
+  import('./views/AboutView').then((module) => ({ default: module.AboutView })),
+);
 
-/** The three panes of the desktop layout; below 900 px the user picks one at a time (tab bar). */
-type PaneTab = 'navigator' | 'main' | 'inspector';
+/** The panes of the desktop layout; below 900 px the user picks one at a time (tab bar). The
+ *  walkthrough pane (task C9 part 2, spec section 8 F-SHOWCASE) joins while the "Fix a broken
+ *  model" example is open — a fourth column on desktop, a fourth tab on narrow screens. */
+type PaneTab = 'navigator' | 'main' | 'inspector' | 'walkthrough';
 
 export function App() {
   const openDoc = useWorkbench((state) => state.document);
@@ -82,6 +95,10 @@ export function App() {
   const dismissRestore = useWorkbench((state) => state.dismissRestore);
   const settingsOpen = useWorkbench((state) => state.settingsOpen);
   const setSettingsOpen = useWorkbench((state) => state.setSettingsOpen);
+  // The repair walkthrough (task C9 part 2, spec section 8 F-SHOWCASE): its side panel opens
+  // with the "Fix a broken model" example and the chip re-opens it while that example is open.
+  const walkthroughOpen = useWorkbench((state) => state.walkthroughOpen);
+  const setWalkthroughOpen = useWorkbench((state) => state.setWalkthroughOpen);
 
   const [galleryOpen, setGalleryOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -275,6 +292,10 @@ export function App() {
           setShortcutsOpen(false);
         } else if (galleryOpen) {
           setGalleryOpen(false);
+        } else if (walkthroughOpen) {
+          // The repair walkthrough's drawer (task C9 part 2) — below the dialogs (their
+          // capture-phase handlers run first), above the issues drawer.
+          setWalkthroughOpen(false);
         } else if (issuesPanelOpen) {
           toggleIssuesPanel(false);
         }
@@ -303,13 +324,17 @@ export function App() {
     undo,
     redo,
     requestSave,
+    walkthroughOpen,
+    setWalkthroughOpen,
   ]);
 
   // A route that names a group or an object only makes sense with a document open; with none,
   // the welcome view shows (and the store's route stays as the URL says, so a reload after the
   // document is gone is honest).
   const effectiveRoute: HashRoute =
-    openDoc === null && route.view !== 'welcome' ? { view: 'welcome' } : route;
+    openDoc === null && route.view !== 'welcome' && route.view !== 'about'
+      ? { view: 'welcome' }
+      : route;
 
   // An object route shows the table of the component group that contains the element (spec section
   // 8 F-VALIDATE: clicking an issue "selects the element in the inspector and scrolls the table");
@@ -348,6 +373,10 @@ export function App() {
             ['navigator', 'Navigator'],
             ['main', 'View'],
             ['inspector', 'Inspector'],
+            // The walkthrough's tab exists only while its example is open (task C9 part 2).
+            ...(walkthroughActive(fileName)
+              ? ([['walkthrough', 'Walkthrough']] as Array<[PaneTab, string]>)
+              : []),
           ] as Array<[PaneTab, string]>
         ).map(([value, label]) => (
           <button
@@ -363,7 +392,10 @@ export function App() {
       </nav>
       <ErrorBanner />
       {galleryOpen ? <ExamplesGallery onPicked={() => setGalleryOpen(false)} /> : null}
-      <div className={styles.panes}>
+      <div
+        className={styles.panes}
+        data-walkthrough={walkthroughActive(fileName) && walkthroughOpen ? 'on' : 'off'}
+      >
         <aside
           className={`${styles.pane} ${styles.paneNavigator} pane-navigator`}
           aria-label="Navigator"
@@ -371,7 +403,14 @@ export function App() {
           <Navigator onNavigate={(next) => navigate(next)} />
         </aside>
         <main className={`${styles.pane} ${styles.paneMain} pane-main`} id="main">
-          {openDoc === null || effectiveRoute.view === 'welcome' ? (
+          {effectiveRoute.view === 'about' ? (
+            // The "About this library" page (task C9 part 2, F-SHOWCASE): needs NO document —
+            // the compiled version and the rule table come from the wasm module itself — so the
+            // branch comes FIRST and the route survives a document-less session.
+            <Suspense fallback={<p>Loading the About page…</p>}>
+              <AboutView />
+            </Suspense>
+          ) : openDoc === null || effectiveRoute.view === 'welcome' ? (
             <WelcomeView onOpenExamples={() => setGalleryOpen(true)} />
           ) : effectiveRoute.view === 'network' ? (
             // The reaction network (task C7, F-NET): a lazy boundary — Cytoscape + fcose load
@@ -419,8 +458,20 @@ export function App() {
         >
           <InspectorPane route={effectiveRoute} />
         </aside>
+        {walkthroughActive(fileName) && walkthroughOpen ? (
+          // The repair walkthrough's side panel (task C9 part 2, spec section 8 F-SHOWCASE): a
+          // fourth column of the grid while it is open (the chip re-opens it); its tab joins the
+          // narrow layout's tab bar (the media query hides the column with the other panes).
+          <aside
+            className={`${styles.pane} ${styles.paneWalkthrough} pane-walkthrough`}
+            aria-label="Repair walkthrough"
+          >
+            <WalkthroughPanel />
+          </aside>
+        ) : null}
       </div>
       {issuesPanelOpen ? <IssuesPanel /> : null}
+      {walkthroughActive(fileName) && !walkthroughOpen ? <WalkthroughChip /> : null}
       <StatusBar />
       <footer className={styles.footer}>
         SBML Workbench — powered by <code>biodivine-lib-sbml</code> compiled to WebAssembly. The app

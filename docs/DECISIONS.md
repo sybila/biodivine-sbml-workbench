@@ -1093,3 +1093,148 @@ packages whose rule demands `"false"`).
   persist across reload; the e2e proves the on/off path with the worker request counter (no
   `validate` message after an edit while OFF; the button still produces one) and the clamp through
   the input's committed values.
+
+## D49 — the CSP `connect-src` widening for the remote opens: `'self' http: https:`, nothing more
+
+**Date:** 2026-12-16 (task C9 part 2, GC9B). **Status:** taken.
+
+- **The change**: `web/index.html`'s policy went from `connect-src 'self'` to
+  `connect-src 'self' http: https:`. The two remote open paths of spec section 8 F-OPEN P1
+  ("Open from URL", "Open from BioModels") fetch a USER-NAMED address — the origin cannot be
+  known at build time, so a host allowlist is impossible without a config surface the spec does
+  not have; the scheme-level sources `http:` and `https:` are the narrowest form the feature
+  allows. The C1 note in `index.html` predicted this widening ("will need this widened
+  deliberately, in their own change sets, when they land"); this is that change set.
+- **Everything else about the policy stays strict**: `script-src 'self' 'wasm-unsafe-eval'` (no
+  script from any origin can run, however the document is fetched), `default-src 'self'`,
+  `object-src 'none'`, `form-action 'none'` (the remote-open form prevents its own submission —
+  the fetch is driven by the handler, never by a form navigation).
+- **The rule behind the widening is enforced by a gate, not by review**: `e2e/privacy.spec.ts`
+  records every request of a cold load and of a full normal session (open, browse, inspect, edit,
+  undo, issues drawer, API peek, walkthrough) and fails on ANY request that is not the app's own
+  origin or an app-internal `blob:`/`data:` URL. The two explicit opens are the sanctioned
+  exceptions (spec section 10.3) and are exercised against LOCAL servers in
+  `e2e/remoteOpen.spec.ts`; the suite never touches the internet.
+
+## D50 — Open from BioModels: implemented, because the API's CORS support was VERIFIED first
+
+**Date:** 2026-12-16 (task C9 part 2, GC9B). **Status:** taken. (Spec section 8 F-OPEN: "Verify
+that the BioModels REST API allows CORS downloads; if it does not, drop the feature and record
+why in DECISIONS.md. Do not add a proxy.")
+
+- **The verification (curl, 2026-12-16, from this build environment — which HAS network
+  access)**: the download endpoint answers `Access-Control-Allow-Origin: *` when the request
+  carries an `Origin` header:
+
+      $ curl -sIL -H "Origin: http://localhost:4173" \
+          "https://www.biomodels.org/model/download/BIOMD0000000010?filename=BIOMD0000000010_url.xml"
+      HTTP/2 200
+      content-type: application/xml;charset=UTF-8
+      access-control-allow-origin: *
+      access-control-allow-credentials: true
+      content-disposition: attachment;filename="BIOMD0000000010_url.xml"
+
+  The search endpoint (`https://www.biomodels.org/search?query=…&format=json`) answers the same
+  `access-control-allow-origin: *`. NOTE the `*` WITH `access-control-allow-credentials: true`
+  pairing: browsers reject CREDENTIALED cross-origin responses under `*`, so the app's fetches
+  must stay non-credentialed — `lib/remoteOpen.ts` uses the default (`credentials:
+  'same-origin'` sends nothing cross-origin) and says so in a comment. Do not "fix" it to
+  `credentials: 'include'`.
+- **The host matters**: `www.ebi.ac.uk/biomodels/...` 301-redirects to `www.biomodels.org`, and
+  the FIRST redirect hop (ebi.ac.uk) carries no `Access-Control-Allow-Origin` — a CORS fetch that
+  follows the redirect would fail the per-hop check. The app therefore addresses
+  `www.biomodels.org` DIRECTLY (the constant `BIOMODELS_BASE`), which is the host that serves
+  the verified headers.
+- **The manual run against the live API (the evidence the goal asks for)**: a real Chromium run
+  (`/sandbox/scratch-c9b/biomodels-live.mjs`, one-off — NOT part of the suite) opened the app,
+  used File → Open from BioModels… with `BIOMD0000000010`, and the model opened:
+
+      OPENED: {"modelId":"BIOMD0000000010","title":"BIOMD0000000010_url.xml — SBML Workbench"}
+      NETWORK (biomodels responses):
+         200 https://www.biomodels.org/model/download/BIOMD0000000010?filename=BIOMD0000000010_url.xml :: acao=*
+      ISSUES LINE: 22 issues found by the checks this library implements — ⛔ 22 error (revision 1). …
+
+  One request, CORS-allowed, the library validated the downloaded model (22 issues — honest
+  copy, not "valid"). The automated suite pins the URL construction, the identifier validation
+  and the error mapping (`tests/remoteOpen.test.ts`) and the dialog wiring against LOCAL servers
+  (`e2e/remoteOpen.spec.ts`); it never calls the live API (spec section 10.3).
+- **No proxy**: the browser's own CORS rules decide what may be read; a blocked response gets
+  the clear message (`blockedMessage`) that names CORS, names the header that is missing, and
+  says the workbench will not add a proxy.
+
+## D51 — the About page: the version from the BUILD, the coverage numbers from the RUNTIME rule table
+
+**Date:** 2026-12-16 (task C9 part 2, GC9B). **Status:** taken. (Spec section 8 F-SHOWCASE:
+"the version compiled into the app … from the build, not hardcoded", "package coverage numbers
+taken from the rule table".)
+
+- **The version chain**: `wasm/Cargo.lock` (cargo's own resolved metadata for this build) →
+  `wasm/build.rs` parses the `biodivine-lib-sbml` `[[package]]` block into
+  `cargo:rustc-env=SBML_LIBRARY_VERSION` → `wasm/src/lib.rs::LIBRARY_VERSION` (a const, read via
+  `env!`) → the `libraryVersion()` export → the `read.libraryInfo` protocol message → the page.
+  No hardcoded version anywhere in the UI. The tests compare against the lockfile AND against
+  `cargo metadata` when cargo is on the test process's PATH
+  (`web/tests/libraryVersion.test.ts`, `e2e/about.spec.ts`).
+- **The coverage numbers** come from `read.rules` AT RUNTIME, grouped by
+  `lib/rules.ts::groupRulesByPackage` — the same derivation (and the same GB3 buckets: `core`,
+  ten packages, `lint`) as the overview's coverage box. The page says "grouped by the package
+  they belong to" and keeps the lint bucket honest (a lint is not a package).
+- **The prose snippets**: the spec's "do not hand-write snippets" governs the API PEEK (the
+  inspector's manifest+path generator, D52), not the About page's prose — the page's "how this
+  app uses the library" snippets describe real calls (the worker's session, the binding layer's
+  contract, `wasm/src/edit.rs`'s helpers) and cite what they are. The docs.rs link carries
+  `rel="noopener noreferrer"` (section 10.3) and resolves (checked 2026-12-16).
+
+## D52 — the API peek's generation contract: manifest + path only, and what it honestly cannot do
+
+**Date:** 2026-12-16 (task C9 part 2, GC9B). **Status:** taken.
+
+- **The inputs are exactly two**: the section 5.5 manifest (`read.manifest`) and the object's
+  structural path (`read.object`'s `path`). The name mappings are the binding layer's contract
+  (BINDINGS.md rules 1–2): a list's JS getter is `get` + `lists[].js` capitalised + `List`
+  (`species` → `getSpeciesList`), its Rust accessor the same `js` name in snake_case
+  (`qual_species`); a child's getters follow the same two shapes; an attribute's JS getter is
+  `getterNameFor` (`get` + capitalised `js`), its Rust accessor the snake_case XML name. The
+  golden-string tests cross-check EVERY JS method against the built `.d.ts` and every Rust
+  accessor against the library's own sources (the sibling checkout; the check skips itself
+  honestly when it is absent) — and prove the snippets change with object, path index and
+  selected attribute (no frozen strings).
+- **Item reads use the checked forms** (`XmlList::get_checked`, `Option`-answering); the
+  snippets never teach a panic. An optional attribute's `get()` answers `Option`/`undefined` and
+  the panel says so; a required one's `get()` can panic with the library's diagnostic and the
+  panel says THAT too (pointing at `get_checked`).
+- **What it cannot do, stated in the panel's notes**: (1) a list is addressed by NAME — a parent
+  carrying the same `listOf*` twice is addressed at its first container; (2) an attribute
+  declared only by a PACKAGE SUBTYPE class (an `fbc` attribute on `<species>`, whose list item
+  class is the core `Species`) gets the library's checked downcast in Rust
+  (`try_downcast::<FbcSpecies>()`, `XmlSupertype`) and NO JS form: the thin bindings expose
+  `upcast()` but no downcast (API-FINDINGS C9B-1 proposes it); the note sends the JS reader to
+  the raw attribute text; (3) a segment the manifest does not declare stops the chain with a
+  note instead of guessing.
+
+## D53 — the repair walkthrough: the planted rule ids are the completion criterion; the panel is a grid column
+
+**Date:** 2026-12-16 (task C9 part 2, GC9B). **Status:** taken. (Spec section 8 F-SHOWCASE:
+"Repair walkthrough".)
+
+- **The completion criterion is the planted rule ids resolved** (`20517`, `20618`, `10215`) —
+  not a blanket zero-issues claim. The base fixture is SELF-AUTHORED (MIT; no third-party
+  source — the cleanest D4 chain) and carries NO issues beyond the three planted ones and their
+  `not-validated` lints, so on this fixture "planted rules resolved" and "clean report"
+  coincide — and the e2e pins BOTH (the panel's completion banner AND the status bar's honest
+  clean-report wording). For any other document the panel would state which issues are in scope
+  and list the rest as "other issues" — the derivation reads the CURRENT issue list, never a
+  hardcoded issue set.
+- **The guidance is data-driven**: `lib/walkthrough.ts` maps rule id → {title, how-to, target};
+  a step closes when its rule id stops appearing in the issues of the current revision. Adding a
+  rule to the table (and planting it) adds a step — the derivation is the only machinery. A
+  formula issue routes to its RULE element (the `<ci>` has no editable form of its own); the
+  truncation pattern is in the guidance module, not hardcoded per fixture.
+- **The layout**: the panel is the FOURTH COLUMN of the panes grid while open (a fourth tab
+  below 900 px, following the existing tab-switching pattern), not a fixed overlay — an overlay
+  covered the top bar's File menu (hit during development: pointer-event interception). The chip
+  re-opens it while closed; Escape closes it through the shell's topmost-layer chain (the panel
+  adds no capture-phase listener of its own, so a dialog on top keeps the first Escape).
+- **The repairs use the C4/C5 editors as the spec asks**: the absent-attribute "set" control
+  (20517), the malformed-value repair path (20618 — the raw value with its parse error), and the
+  infix formula editor (10215 — `ghost + 1` → `A + 1`, Apply = one transaction).

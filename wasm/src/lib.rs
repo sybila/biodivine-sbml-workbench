@@ -22,6 +22,22 @@ mod edit;
 
 use wasm_bindgen::prelude::*;
 
+/// The version of `biodivine-lib-sbml` compiled into this module (workbench spec, section 8
+/// F-SHOWCASE: the "About this library" page states "the version compiled into the app … from the
+/// build, not hardcoded").
+///
+/// `build.rs` reads the version out of this crate's `Cargo.lock` — cargo's own resolved metadata
+/// for this exact build — and bakes it in here; the About page's test compares what the app
+/// reports against the same lockfile, so a dependency bump moves the page automatically.
+pub const LIBRARY_VERSION: &str = env!("SBML_LIBRARY_VERSION");
+
+/// The version of the `biodivine-lib-sbml` dependency compiled into this wasm module, as the
+/// About page reads it (protocol message `read.libraryInfo`, task C9 part 2).
+#[wasm_bindgen(js_name = libraryVersion)]
+pub fn library_version() -> String {
+    LIBRARY_VERSION.to_string()
+}
+
 /// Installs the panic hook of the workbench's failure model (spec section 4.5).
 ///
 /// The binding layer is built with the `panic-hook` feature here, so this installs

@@ -42,6 +42,7 @@ import { severityIcon } from '../lib/issues';
 import { MathFieldView } from '../math/MathFieldView';
 import { FormulaEditor } from '../math/FormulaEditor';
 import { EditableAttribute } from '../components/EditableAttribute';
+import { ApiPeekPanel } from '../components/ApiPeekPanel';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { NotesEditor } from '../components/NotesEditor';
 import { RenameDialog, siteLabel } from '../components/RenameDialog';
@@ -112,6 +113,7 @@ function InspectorBody({
   // surfaces).
   if (
     route.view === 'overview' ||
+    route.view === 'about' ||
     route.view === 'network' ||
     route.view === 'layout' ||
     route.view === 'package' ||
@@ -310,6 +312,9 @@ function ObjectDetails({
   // The notes editor's open flag (task C9, F-EDIT "Edit notes"): a successful apply moves the
   // revision, which remounts this component with the new notes — the flag resets with it.
   const [notesEditing, setNotesEditing] = useState(false);
+  // The API peek's open flag (task C9 part 2, F-SHOWCASE): the "</>" toggle generates the
+  // library-access snippets from the manifest and this object's path (lib/apiPeek.ts).
+  const [peekOpen, setPeekOpen] = useState(false);
 
   /** The reference scan of the selected object's identifier (task C6; spec section 8 F-INSPECT
    *  "Used by", F-EDIT's rename preview and the safe delete's dangling listing all read it):
@@ -524,6 +529,16 @@ function ObjectDetails({
           <button
             type="button"
             className={styles.showAllButton}
+            aria-pressed={peekOpen}
+            data-testid="api-peek-toggle"
+            title="API peek (spec section 8, F-SHOWCASE): how to obtain this object and the selected value with the library — generated from the manifest and the object's structural path, never hand-written"
+            onClick={() => setPeekOpen((open) => !open)}
+          >
+            {'</>'}
+          </button>
+          <button
+            type="button"
+            className={styles.showAllButton}
             aria-pressed={showAll}
             data-testid="show-all-attributes"
             onClick={onToggleShowAll}
@@ -595,6 +610,17 @@ function ObjectDetails({
             ))}
           </dl>
         )}
+        {/* The API peek (task C9 part 2, F-SHOWCASE): the "</>" toggle above opens it. The
+            snippets are generated from the manifest and this object's path — nothing hand-written
+            per object (lib/apiPeek.ts is the generator; its golden tests pin the contract). */}
+        {peekOpen && manifest !== null ? (
+          <ApiPeekPanel
+            manifest={manifest}
+            kind={data.kind}
+            path={data.path}
+            fields={visibleFields}
+          />
+        ) : null}
       </section>
 
       {data.childLists.length > 0 ? (

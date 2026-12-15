@@ -33,6 +33,7 @@ import {
   saveFileNameFor,
 } from '../lib/saveFile';
 import { groupMemberships } from '../lib/groupsWalk';
+import { WALKTHROUGH_EXAMPLE_FILE } from '../lib/walkthrough';
 import {
   createIndexedDbBackend,
   createLocalData,
@@ -273,6 +274,12 @@ interface WorkbenchState {
   clearRecentFilesList(): Promise<void>;
   /** Opens or closes the settings dialog. */
   setSettingsOpen(open: boolean): void;
+  /** The repair walkthrough's side panel is open (task C9 part 2, spec section 8 F-SHOWCASE).
+   *  It opens automatically when the walkthrough example ("Fix a broken model") is opened and
+   *  closes on every other document; the chip re-opens it while the example is open. */
+  walkthroughOpen: boolean;
+  /** Opens or closes the walkthrough panel (the chip and the close button drive it). */
+  setWalkthroughOpen(open: boolean): void;
   /** Turns the automatic validation on or off (spec section 8 F-SETTINGS); persisted. */
   setValidationEnabled(enabled: boolean): void;
   /** Sets the validation debounce in milliseconds, clamped to the sane range; persisted. */
@@ -856,6 +863,9 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
       saving: false,
       saveError: null,
       saveNoticeOpen: false,
+      // The repair walkthrough (task C9 part 2, spec section 8 F-SHOWCASE): its side panel
+      // opens automatically with the walkthrough example and closes with every other document.
+      walkthroughOpen: fileName === WALKTHROUGH_EXAMPLE_FILE,
       // The previous table's query state does not carry over (task C4 part 2): its GroupTableView
       // unmounts and clears `activeTable` itself; the reset here only covers the case where the
       // new document has no table either.
@@ -979,6 +989,7 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
     restoreCandidate: null,
     recentFiles: [],
     settingsOpen: false,
+    walkthroughOpen: false,
     validationEnabled: typeof window === 'undefined' ? true : initialValidationEnabled(),
     validationDebounceMs:
       typeof window === 'undefined' ? VALIDATION_DEBOUNCE_MS : initialValidationDebounceMs(),
@@ -1076,6 +1087,8 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
         canRedo: false,
         historyDepth: 0,
         saving: false,
+        // The walkthrough belongs to its example (task C9 part 2): a new document is not it.
+        walkthroughOpen: false,
         saveError: null,
         saveNoticeOpen: false,
         exportNotice: null,
@@ -1281,6 +1294,10 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
 
     setSettingsOpen(open) {
       set({ settingsOpen: open });
+    },
+
+    setWalkthroughOpen(open) {
+      set({ walkthroughOpen: open });
     },
 
     setValidationEnabled(enabled) {

@@ -543,3 +543,86 @@ test('no serious or critical axe violations in the C9 states, light and dark (ta
     await analyze(`notes editor (${theme})`);
   }
 });
+
+test('no serious or critical axe violations on the About page (task C9 part 2)', async ({
+  page,
+}) => {
+  // The "About this library" page (F-SHOWCASE) renders without a document; wait for its runtime
+  // data (the compiled version and the rule table) so the analysis covers the rendered state.
+  await page.goto('/#/about');
+  await expect(page.getByTestId('about-library-version')).toContainText(/\d+\.\d+\.\d+/, {
+    timeout: 20_000,
+  });
+  await expect(page.getByTestId('about-rule-coverage').locator('li').first()).toBeVisible({
+    timeout: 20_000,
+  });
+  const state = await new AxeBuilder({ page }).analyze();
+  const serious = state.violations
+    .filter((violation) => violation.impact === 'serious' || violation.impact === 'critical')
+    .map((violation) => violation.id);
+  expect(serious).toEqual([]);
+});
+
+test('no serious or critical axe violations with the API peek open (task C9 part 2)', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page
+    .getByTestId('file-input')
+    .setInputFiles(new URL('./fixtures/broken_values_selfauthored.xml', import.meta.url).pathname);
+  await expect(page.getByTestId('summary-level')).toBeVisible({ timeout: 20_000 });
+  await page.evaluate(() => {
+    window.location.hash = '#/object/species/s2';
+  });
+  await expect(page.getByTestId('inspector-form')).toBeVisible({ timeout: 15_000 });
+  await page.getByTestId('api-peek-toggle').click();
+  await expect(page.getByTestId('api-peek')).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByTestId('api-peek-rust')).toContainText('.id().get()');
+  const state = await new AxeBuilder({ page }).analyze();
+  const serious = state.violations
+    .filter((violation) => violation.impact === 'serious' || violation.impact === 'critical')
+    .map((violation) => violation.id);
+  expect(serious).toEqual([]);
+});
+
+test('no serious or critical axe violations in the remote-open dialog (task C9 part 2)', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByTestId('file-menu').click();
+  await page.getByTestId('open-url-item').click();
+  await expect(page.getByTestId('remote-open-dialog')).toBeVisible({ timeout: 10_000 });
+  const urlState = await new AxeBuilder({ page }).analyze();
+  const urlSerious = urlState.violations
+    .filter((violation) => violation.impact === 'serious' || violation.impact === 'critical')
+    .map((violation) => violation.id);
+  expect(urlSerious).toEqual([]);
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('remote-open-dialog')).toHaveCount(0);
+  await page.getByTestId('file-menu').click();
+  await page.getByTestId('open-biomodels-item').click();
+  await expect(page.getByTestId('remote-open-dialog')).toBeVisible({ timeout: 10_000 });
+  const bioState = await new AxeBuilder({ page }).analyze();
+  const bioSerious = bioState.violations
+    .filter((violation) => violation.impact === 'serious' || violation.impact === 'critical')
+    .map((violation) => violation.id);
+  expect(bioSerious).toEqual([]);
+});
+
+test('no serious or critical axe violations with the repair walkthrough open (task C9 part 2)', async ({
+  page,
+}) => {
+  // The "Fix a broken model" gallery example opens the walkthrough panel as the fourth grid
+  // column; wait for its first derivation (the issue list lands with the automatic validation).
+  await page.goto('/');
+  await page.getByTestId('file-menu').click();
+  await page.getByTestId('examples-toggle').click();
+  await page.getByTestId('example-fix_broken_model_selfauthored').click();
+  await expect(page.getByTestId('walkthrough-panel')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('walkthrough-go-20517')).toBeVisible({ timeout: 30_000 });
+  const state = await new AxeBuilder({ page }).analyze();
+  const serious = state.violations
+    .filter((violation) => violation.impact === 'serious' || violation.impact === 'critical')
+    .map((violation) => violation.id);
+  expect(serious).toEqual([]);
+});

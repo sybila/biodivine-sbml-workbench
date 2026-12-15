@@ -61,6 +61,31 @@ README.md`: _"no licence grant accompanies any of them"_); the CC0 position for 
   (`model()` = undefined), and reports exactly one issue: the `unmodelled-level` lint (info,
   package `unmodelled`). The e2e suite pins all three facts.
 
+## `fix_broken_model_selfauthored.xml`
+
+- **What it is:** a tiny Level 3 Version 2 model (one compartment, two species, one parameter,
+  one assignment rule, one reaction) carrying exactly **three deliberate issues** — the repair
+  walkthrough's example (workbench spec section 8 F-SHOWCASE, task C9 part 2). The planted rules:
+  `20517` (the compartment is missing the required `constant` attribute), `20618`
+  (`initialAmount="oops"` on species `A` — not a valid number) and `10215` (the assignment rule
+  `ar1` references `ghost` in its formula — an identifier the model does not declare). Each error
+  also drags a `not-validated` lint on its element; both lints resolve with their cause.
+- **Source:** **self-authored** for this repository (task GC9B). Nothing was copied from another
+  source, so no third-party licence chain applies; the file's own header comment says the same.
+  The base shape follows the library's own documented L3V2 requirements (the three required
+  species booleans, `constant` on parameters, `constant="false"` on species references) so the
+  planted issues are the ONLY issues: verified — the unrepaired document reports exactly the
+  three planted rules plus their two `not-validated` lints, and repairing all three leaves
+  **no issues found by the checks this library implements** (the walkthrough's completion
+  criterion — the planted rule ids resolved — and a clean report coincide on this fixture).
+- **Licence:** MIT, like the repository itself (the workbench's `LICENSE`).
+- **Modifications:** n/a (authored, not copied).
+- **Verified behaviour:** 5 issues when opened (20517, 20618, 10215, and the two
+  `not-validated` lints); the side panel tracks the three planted rule ids and the document is
+  clean once they are resolved. The e2e suite (`e2e/walkthrough.spec.ts`) repairs all three
+  through the real editors (the inspector form, the raw malformed-value repair, the formula
+  editor) and pins the clean end state.
+
 ## Models deliberately NOT bundled
 
 `apoptosis_stable.sbml` and `model.sbml` (the other two top-level `test-inputs/` documents) are

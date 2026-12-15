@@ -738,3 +738,32 @@ The C8 part 2 sweep checked the divergence's reach: the manifest's `lists[].js` 
 `listOfSubmodels` → `submodels`/`listOfPorts` → `ports`). The divergence is qual-specific
 (`qualSpecies` vs `qualitativeSpecies`). The sweep addresses the lists by the XML name or the
 outline's js regardless — the C8-1 discipline stands until the reconciliation lands.
+
+## Task C9 part 2 (GC9B) findings
+
+### C9B-1. The thin bindings expose `upcast()` but no downcast — a package-subtype attribute has no JS form from a typed instance
+
+**What the app needed:** the API peek (spec section 8 F-SHOWCASE: "show how to obtain the
+selected value with the library") for an attribute declared by a PACKAGE SUBTYPE class — e.g.
+`fbc:charge` on a `<species>`: the model's species list hands out the core `Species` (the
+manifest's `lists[].itemClass`), and `FbcSpecies` (which declares `charge`) is a SUBTYPE of the
+same element (A2's dispatch answers it for `<species>` precisely because it is more specific).
+
+**What exists:** the library's Rust API has the checked cast — `XmlSupertype::try_downcast::<
+FbcSpecies>()` (src/xml/xml_inheritance.rs), which the peek's Rust snippet uses — and the
+generated JS wrappers expose `upcast()` (subtype → supertype, e.g. `FbcSpecies.upcast()`). The
+reverse direction has NO binding: from a `Species` instance there is no `tryDowncast()`/
+`asFbcSpecies()` in the `.d.ts`, and exported wasm-bindgen classes do not implement `JsCast`
+(GA3's note), so the generic-element route (`XmlElement.typed()`) only starts from an element,
+not from a typed instance.
+
+**The workbench's handling:** the peek generates the Rust downcast snippet (the library's own
+checked cast — never an invented one) and, for the JS side, an honest note: the bindings have no
+downcast; read the raw attribute text through the generic element wrapper instead (the
+inspector's raw-value path already does). The golden test pins both halves
+(`tests/apiPeek.test.ts`, the FbcSpecies.charge case).
+
+**Proposed change (low):** the sys crate's class macro could emit a `tryDowncast<Sub>()`-style
+method per subtype pair (the generator already knows the `XmlSubtype` relationships — A2 reads
+them for dispatch), or a generic `asPackageClass(name)` escape. Priority: low — the Rust path
+covers library consumers, the raw-text path covers the UI, and the subtype attributes are few.

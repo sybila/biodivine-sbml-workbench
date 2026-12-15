@@ -9,8 +9,10 @@
  * download otherwise; the first save of a tab session shows the formatting notice first). The
  * Export menu beside it gathers the exports that exist (the validation report CSV/JSON from C2,
  * the current table as CSV); the graph entries are disabled with a tooltip naming C7, which owns
- * them. The rest are present and honestly disabled with the task they land in (Open URL is
- * F-OPEN's P1). Since task C9 the File menu also carries the RECENT FILES list (spec section 8
+ * them. Since task C9 part 2 the File menu also carries the two remote open paths of F-OPEN P1
+ * (Open URL… and Open from BioModels… — the app's only network actions, spec section 10.3) and
+ * the top bar an About button (spec section 8 F-SHOWCASE: the "About this library" page). Since
+ * task C9 the File menu also carries the RECENT FILES list (spec section 8
  * F-PERSIST: up to 10 entries — name, size, date, snapshot — clearable) and the top bar a
  * Settings button (spec section 8 F-SETTINGS). Undo/Redo are the snapshot history of spec section
  * 4.6 (task C4 part 1): enabled while the history has the state to move to. Validate (task C2,
@@ -23,6 +25,7 @@ import { useEffect, useRef, useState } from 'react';
 import styles from './components.module.css';
 import { WorkerStatusChip } from './WorkerStatusChip';
 import { ExportMenu } from './ExportMenu';
+import { RemoteOpenDialog, type RemoteOpenMode } from './RemoteOpenDialog';
 import { useWorkbench, type Theme } from '../state/store';
 
 interface TopBarProps {
@@ -50,6 +53,7 @@ export function TopBar({
   const undo = useWorkbench((state) => state.undo);
   const redo = useWorkbench((state) => state.redo);
   const hasDocument = useWorkbench((state) => state.document !== null);
+  const navigate = useWorkbench((state) => state.navigate);
   const saving = useWorkbench((state) => state.saving);
   const requestSave = useWorkbench((state) => state.requestSave);
   // The recent-files list and the settings entry (task C9; spec section 8 F-PERSIST/F-SETTINGS).
@@ -60,6 +64,10 @@ export function TopBar({
   const setSettingsOpen = useWorkbench((state) => state.setSettingsOpen);
 
   const [menuOpen, setMenuOpen] = useState(false);
+  // The remote-open dialog (task C9 part 2, spec section 8 F-OPEN P1): "Open URL…" and "Open
+  // from BioModels…" — the app's two explicit network actions (section 10.3). The dialog state is
+  // local to the top bar: it owns the menu items that open it.
+  const [remoteMode, setRemoteMode] = useState<RemoteOpenMode | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
   // The file menu closes on Escape and on a click outside (ARIA menu practice); opening it
@@ -169,10 +177,28 @@ export function TopBar({
             <button
               type="button"
               role="menuitem"
-              disabled
-              title="Open from URL lands later in C1 (P1 feature)"
+              disabled={busy}
+              data-testid="open-url-item"
+              title="Fetch a document from an http/https URL (the browser's CORS rules apply — the app has no proxy)"
+              onClick={() => {
+                setMenuOpen(false);
+                setRemoteMode('url');
+              }}
             >
-              Open URL… <span className={styles.menuHint}>P1</span>
+              Open URL…
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              disabled={busy}
+              data-testid="open-biomodels-item"
+              title="Download a model from the BioModels REST API by identifier (CORS-verified, decision D50)"
+              onClick={() => {
+                setMenuOpen(false);
+                setRemoteMode('biomodels');
+              }}
+            >
+              Open from BioModels…
             </button>
             <hr className={styles.menuSeparator} />
             {/* The recent-files list (task C9, F-PERSIST: up to 10 entries — name, size, date,
@@ -277,6 +303,14 @@ export function TopBar({
       </button>
       <button
         type="button"
+        data-testid="about-button"
+        title="About this library — what biodivine-lib-sbml is, the version compiled into this app, the rule coverage and how the app uses the library (spec section 8, F-SHOWCASE)"
+        onClick={() => navigate({ view: 'about' })}
+      >
+        About
+      </button>
+      <button
+        type="button"
         aria-label={`Theme: ${theme}. Switch to ${nextTheme}`}
         data-testid="theme-toggle"
         onClick={() => setTheme(nextTheme)}
@@ -292,6 +326,9 @@ export function TopBar({
         ?
       </button>
       <WorkerStatusChip />
+      {remoteMode !== null ? (
+        <RemoteOpenDialog mode={remoteMode} onClose={() => setRemoteMode(null)} />
+      ) : null}
     </header>
   );
 }
