@@ -1587,3 +1587,130 @@ Spec section 8 F-SHARE: "documents under 200 KB compressed". Two choices had to 
   carries a list with one species-reference glyph pointing at the first species glyph available
   (created by the payload or already stored); a document with no species at all is the honest
   refusal (D61). Recorded in API-FINDINGS C10-2.
+
+## D63 — The multi dedicated view: what counts as a feature row vs a possible value, the ci annotations are read off the raw elements and degraded honestly, and the resolution scope is exactly the unambiguous references (task C10.2.2)
+
+**Date:** 2026-12-15 (task C10.2.2, GC10). **Status:** taken.
+
+- **The four sections and what counts in them** (spec section 8 F-PKG, multi item: "species
+  types, their features and possible values, and the binding sites"). The walk
+  (`lib/multiWalk.ts`, `read.multi`, message 41 — the GC8A registration pattern extended:
+  `PACKAGE_VIEW_NAMES` + the navigator's `PACKAGE_VIEW_LABELS` together, the result schema in
+  `messages.ts` with EVERY field declared, `ResultTypeMap` + `resultSchemaByType` + the worker
+  dispatch + the store's `fetchMulti`, and a total switch in `PackageView`; the visibility gate
+  came free via `declaredPackagesOf`, D40):
+  - **a species type** is one item of the model-level `multi:listOfSpeciesTypes` — BOTH
+    spellings (`multi:speciesType` AND `multi:bindingSiteSpeciesType`), crossed verbatim as
+    `kind` from the local name (the library's `SpeciesType` wrapper covers both names; the view
+    shows which spelling a type uses). Its card carries the type structure the manifest cannot
+    express: instances (components), component indexes, and feature types.
+  - **a feature row** is one `multi:speciesFeature` element — a state a SPECIES states (recursively,
+    inside `multi:subListOfSpeciesFeatures` groupings, whose `multi:relation` crosses verbatim as a
+    badge). The subLists are GROUPINGS, not features: the count line counts the feature LEAVES.
+    Feature TYPES (`multi:speciesFeatureType`) are the type-level declaration of the possible
+    states; they ride on the species-type card (id, name, occur + the possible-value count) —
+    they are not "rows" in the features section, which is about what species STATE.
+  - **a possible value** is one `multi:possibleSpeciesFeatureValue` element — a state a feature
+    type PERMITS (id, name, numericValue), aggregated in their own section with their owners
+    (feature type + species type). The `multi:speciesFeatureValue` elements (the values a species
+    feature actually TAKES) are not possible values — they render inline in the feature rows as
+    badges. The distinction is the package's own: the feature type says what is POSSIBLE, the
+    species says what it IS.
+  - **a binding site** is one `multi:outwardBindingSite` element (species-level: component +
+    bindingStatus, the enum verbatim — an unknown value is shown raw, never dropped). The
+    `multi:inSpeciesTypeBond` elements (bonds BETWEEN binding sites inside a species type) render
+    in the same section with their owning species type — they are binding-site content too.
+- **The ci annotations: read off the RAW elements, degraded honestly.** The multi package extends
+  the MathML `ci` with `multi:speciesReference` and `multi:representationType` (rules
+  multi-10201..10203). The walk's descent attributes every `ci` carrying either attribute to the
+  NEAREST enclosing `reaction` during the descent (null when outside any reaction — honest, never
+  a wrong attribution) and crosses the attributes verbatim. The view NEVER claims an infix
+  rendering for them: the library's text form DROPS ci attributes (`src/math/infix/printer.rs`
+  flags any ci with attributes), so the A3 verdict answers `losslesslyEditable: false` for exactly
+  these formulas — the unit suite ties every ci annotation to that verdict on its enclosing
+  kinetic law (both example4 reactions pinned), and the view's note says the workbench's
+  raw-XML view is the sanctioned fallback (the C5 pipeline, spec section 8 F-MATH), linking to
+  the reaction.
+- **The resolution scope is exactly the unambiguous references.** Resolved structurally inside
+  the walk (the compWalk precedent — no object-index callback needed): a `multi:speciesType`
+  reference (on a species or a speciesTypeInstance) against the ids collected from
+  `listOfSpeciesTypes` (`null` = attribute absent, `true`/`false` = declared or not — the partial
+  model fixtures get the honest ⚠ marker, never a wrong link); a species type's `multi:compartment`
+  against the model's compartment ids. NOT resolved (stored text only, recorded here so the next
+  agent does not "fix" it): component references (`multi:component` — the library looks a
+  component up FOUR ways inside the species type that has to contain it: instance id, component
+  index id, the container itself, …), feature-type references (resolved through the species' type
+  chain), bond sites, feature values, and `compartmentReference` ids — that is validation
+  territory (rules multi-214xx / multi-215xx), and a read-only view crossing the stored text makes
+  no claim. The speciesType LINKS carry the target's real local name as the route kind (the view
+  maps id → kind from the walk), so the inspector shows the right manifest class for a
+  `bindingSiteSpeciesType` target too.
+- **`present` and the empty states.** `present: false` when the model carries NO multi content at
+  all (no species-types list, no species with multi content, no compartment annotations, no ci
+  annotations) — the honest absent state (the self-authored fixture pins it; a fact, never an
+  error). An EXISTING but empty `listOfSpeciesTypes` container counts as content (the walk reports
+  `present: true` with empty lists — the malformed-document resilience, D39). When present but a
+  section is empty, the section says so plainly ("No possible values are declared…") — the
+  advisor's per-section honesty requirement; nothing is ever invented.
+- **No Rust changes**: the walk is pure TypeScript over the element-tree interface (the D39
+  discipline), so the wasm crate and the library are untouched; the view rides the PackageView
+  lazy chunk (D34 — measured: the chunk 7.6 → 10.8 KB gz, reported not budgeted; the initial-JS
+  growth is the protocol schema + store action + route/label, +1.6 KB gz total).
+
+## D64 — The multi fixtures: example4 REUSED after byte-identity verification, example2 copied with SHA provenance, the empty state pinned on a self-authored fixture — and the advisor's possible-values premise corrected with evidence (task C10.2.2)
+
+**Date:** 2026-12-15 (task C10.2.2, GC10). **Status:** taken.
+
+- **Fixture reuse (the advisor's condition).** `multi_example4_library.xml` already existed in
+  `web/e2e/fixtures/` (C8B) — verified byte-identical to the library's
+  `test-inputs/multi/multi_example4.xml` with `cmp` AND SHA-256 (`572880ec…`, matching the hash
+  the library README records) — and REUSED by the multi view suite; no duplicate copy was made.
+  Its ci-annotation formulas (3 `multi:speciesReference` + 1 `multi:representationType` ci
+  elements, 4 annotations across 2 reactions) and its 4 species types are the degradation and
+  counts pins there.
+- **The second fixture.** `multi_example2_library.xml` — byte-identical copy of the library's
+  `test-inputs/multi/multi_example2.xml`, SHA-256 `cd5e57de…` matching the library README's own
+  record; provenance in the fixtures README (a verbatim copy of
+  `RelaxNG/test-data/multi/multi_example2.xml`). It is the richest bundled multi document:
+  subList groupings with relations, feature types with possible values, outward binding sites,
+  component indexes, in-type bonds, compartment `multi:isType` annotations — AND the deliberate
+  PARTIAL model (it names species types it does not declare: `st_EGFR`, `st_A`), which the library
+  README records as "the negative case of the reference checks": the honest unresolved markers.
+  The four-sections-populated e2e pins against IT.
+- **The possible-values reality check (the advisor's condition) — the premise corrected with
+  evidence.** The advisor's condition recorded "NO test-inputs/multi fixture contains any
+  possibleValue element" and offered two routes (self-author a fixture with model-level
+  `listOfPossibleValues`/`possibleValue`, or honest per-section empty states + adjusted e2e
+  assertions). The grep behind the premise searched for the literal `possibleValue` — which is
+  indeed not an element of the multi package (neither the library's model nor any fixture has
+  one; a model-level `listOfPossibleValues` does not exist in this package either). The package's
+  possible-values element is `multi:possibleSpeciesFeatureValue` (the library types it
+  `PossibleSpeciesFeatureValue`, under `SpeciesFeatureType::possible_species_feature_values`),
+  and `multi_example2.xml` CONTAINS TWO of them (`U` and `P` under `sft_Y1068`;
+  `composed-species.sbml` contains two more, NAMED — verified by grep against the byte-identical
+  copies, SHA-recorded, and pinned in `tests/multiViews.test.ts`). The route taken is therefore
+  the third the condition's evidence allows: the possible-values section IS populated — from a
+  byte-identical library fixture that genuinely contains possible values — and NO self-authored
+  fixture with a non-existent element was created (inventing `possibleValue` content the library
+  does not model would be exactly the dishonesty the spec forbids). The honest per-section empty
+  states are implemented REGARDLESS (the advisor's second route) and pinned: example4 exercises
+  the empty possible-values + empty features states, and the self-authored fixture exercises the
+  whole-view absent state.
+- **The empty-state fixture.** No `test-inputs/multi/` document declares the package without
+  content (all four carry it), so `multi_empty_selfauthored.xml` was SELF-AUTHORED (D4/D11
+  labelling, provenance in the fixtures README): a minimal L3V1 document declaring
+  `xmlns:multi` + `multi:required="true"` (the value the package's own rule multi-20103 demands —
+  the GC8B policy) with a plain compartment and species and ZERO multi content. Known and
+  intended: declaring the package makes its content rules apply — the compartment carries no
+  `multi:isType`, so the library reports multi-20303 (error) + the not-validated lint on it; the
+  unit suite pins exactly those two findings BY RULE ID (recorded, not silenced). The dedicated
+  view reports CONTENT; the issues panel reports the rules — the same honesty split as C8B's
+  enable-package note.
+- **The sweep reads the library checkout, not the bundle.** The unit sweep walks ALL FOUR
+  `test-inputs/multi/` documents (including `composed-species.sbml` — the crate's own worked
+  example with the `bindingSiteSpeciesType` kind and the NAMED possible values, and the only
+  fixture whose references ALL resolve per the library README — and `multi_example1.xml`, the
+  spec's compartment-reference example whose dangling `multi:compartment` references
+  (`ct`/`cct`) pin the unresolved-compartment marker at the data level). Neither is bundled as an
+  e2e fixture: the bundled set stays what the advisor named, and the library checkout is present
+  for every gate run (the packageViews.test.ts sweep precedent).

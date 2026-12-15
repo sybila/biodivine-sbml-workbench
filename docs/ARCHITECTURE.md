@@ -151,6 +151,12 @@ biodivine-sbml-workbench/
 │   │   │   │                      definitions + ports, external definitions, submodels +
 │   │   │   │                      deletions, replacement sites with the references resolved
 │   │   │   │                      structurally (tsconfig.worker.json include list)
+│   │   │   ├── multiWalk.ts       the C10.2.2 worker-side multi walk (§4p, D63): species types
+│   │   │   │                      (both spellings) with instances/component indexes/bonds/
+│   │   │   │                      feature types + possible values, species feature trees +
+│   │   │   │                      outward binding sites, compartment annotations, ci
+│   │   │   │                      annotations read off the raw elements (tsconfig.worker.json
+│   │   │   │                      include list)
 │   │   │   ├── unmodelledWalk.ts  the C8 part 2 worker-side walk of the two untyped packages
 │   │   │   │                      (§4j, D43): the declaration, the root's package attributes
 │   │   │   │                      and every element in the package's namespace (tsconfig.worker
@@ -189,9 +195,10 @@ biodivine-sbml-workbench/
 │   │   │                          AboutView (the C9 part 2 "About this library" page, §4l;
 │   │   │                          a lazy boundary),
 │   │   │                          NetworkView + LayoutDrawingView (the C7 view routes §4h,
-│   │   │                          both lazy boundaries), PackageView (Qual/Fbc/Groups/Comp —
-│   │   │                          §4i/§4j) + RawPackageView (the untyped render/spatial
-│   │   │                          sections, §4j; both lazy boundaries),
+│   │   │                          both lazy boundaries), PackageView (Qual/Fbc/Groups/Comp/
+│   │   │                          Multi — §4i/§4j/§4p) + RawPackageView (the untyped
+│   │   │                          render/spatial sections, §4j; all lazy boundaries;
+│   │   │                          MultiView joined the PackageView chunk at C10.2.2),
 │   │   │                          DiffView (the C10.1.1 document comparison, §4n, D56;
 │   │   │                          a lazy boundary — the diff logic is worker-side)
 │   │   ├── types/                 cytoscape-fcose.d.ts (the fcose package ships no types)
@@ -1272,6 +1279,70 @@ page making no cross-origin request).
   is deterministic and in-process, D60), the oversized refusal with the size shown, the three
   corrupt-payload cases, the clipboard (the real permission granted, D60), ordinary navigation
   after a share open, the refresh consistency and the no-cross-origin-request check.
+
+## 4p. The multi dedicated view (SPEC §8 F-PKG multi, P2 — as built at C10.2.2)
+
+The multi package gives a species a structure: the species types declare the components they are
+made of and the states those components can be in, and each species states the type it is and the
+states it is in. The dedicated view at `#/package/multi` shows the four things the spec names —
+**species types, their features and possible values, and the binding sites** — plus the package's
+two core-object extensions (compartment type annotations) and its MathML extension (the ci
+annotations), all as one structural walk (decisions D63/D64; the D39 discipline).
+
+- **The protocol.** `read.multi` — message 41, the GC8A registration pattern extended exactly:
+  `PACKAGE_VIEW_NAMES` (`lib/hashRoute.ts`) + the navigator's `PACKAGE_VIEW_LABELS` together, the
+  result schema in `protocol/messages.ts` with EVERY field declared (the C6 lesson: zod strips
+  unknown keys — the recursive feature-tree schema follows the `geneAssociationSchema` `z.lazy`
+  pattern), `ResultTypeMap` + `resultSchemaByType` + the worker dispatch + the store's
+  `fetchMulti()`. The visibility gate came free via `declaredPackagesOf` (D40): the navigator
+  offers the entry only for a document that DECLARES multi, and the typed URL on an undeclared
+  document answers the honest not-declared state.
+- **The walk** (`lib/multiWalk.ts`, worker-side, in `tsconfig.worker.json`'s include list): pure
+  over the element-tree interface; every value crosses as the STORED text (`null` when absent);
+  package-qualified attributes are read by LOCAL name with a namespace-tolerance scan (the
+  `identifierOf`/qual-walk pattern). It collects: the items of `multi:listOfSpeciesTypes` (BOTH
+  spellings — `speciesType` and `bindingSiteSpeciesType`, crossed verbatim as `kind`) with their
+  instances, component indexes, in-type bonds and feature types (with possible values); the
+  species feature trees (recursive: `speciesFeature` leaves inside `subListOfSpeciesFeatures`
+  groupings, whose `multi:relation` crosses verbatim) and outward binding sites (component +
+  bindingStatus verbatim) per species carrying multi content; the compartment annotations
+  (`multi:isType` / `multi:compartmentType` + `listOfCompartmentReferences` content); and the ci
+  annotations — every `ci` element carrying `multi:speciesReference` or `multi:representationType`
+  (rules multi-10201..10203), read off the RAW elements and attributed to the nearest enclosing
+  reaction during the descent. Resolution is structural and answers exactly where it is
+  unambiguous (D63): `multi:speciesType` references against the collected type ids,
+  `multi:compartment` against the model's compartment ids; component / feature-type / bond-site /
+  feature-value references stay stored text (validation territory — rules multi-214xx/215xx).
+  `present: false` when the model carries NO multi content at all (a fact, never an error); an
+  existing-but-empty container counts as content.
+- **The honest degradation of the ci formulas.** The library's text form DROPS ci attributes
+  (`src/math/infix/printer.rs` flags any ci with attributes), so the A3 verdict answers
+  `losslesslyEditable: false` for exactly these formulas. The view NEVER claims an infix rendering
+  for them: its note says the raw-XML view is the sanctioned fallback (the C5 pipeline, spec
+  section 8 F-MATH) and links to the reaction; the unit suite ties every ci annotation to that
+  verdict on its enclosing kinetic law (`tests/multiViews.test.ts`).
+- **The view** (`views/MultiView.tsx`, joins the `PackageView` lazy chunk — D34: the chunk grew
+  7.6 → 10.8 KB gz, reported not budgeted; the initial-JS growth is the protocol schema + store
+  action + route/label, +1.6 KB gz). Four `<section>` blocks with their own honest empty states
+  ("No possible values are declared…") + the conditional compartment/ci sections; the speciesType
+  links carry the target's REAL local name as the route kind (the view maps id → kind from the
+  walk), so a `bindingSiteSpeciesType` target opens under the right manifest class; unresolved
+  references show the stored text with the ⚠ marker, never a wrong link (the partial-model
+  fixtures are the negative case — D64).
+- **The tests.** `tests/multiViews.test.ts` (10): every count DERIVED — the species types three
+  ways (walk / `read.list('listOfSpeciesTypes')` / independent text scan), the rest against the
+  independent text derivation (the library exposes no model-level list for them); the schema
+  boundary (`multiResultSchema.parse(result)` round-trips exactly); the unresolved markers; the
+  ci annotations + the verdict tie-in; the empty fixture (`present: false` + the library's own
+  findings pinned by rule id — multi-20303 + the not-validated lint); a sweep over ALL FOUR
+  `test-inputs/multi/` documents of the library checkout (including `composed-species.sbml` —
+  the `bindingSiteSpeciesType` kind, the NAMED possible values, all references resolving — and
+  `multi_example1.xml` — the dangling `multi:compartment` references).
+  `e2e/multiView.spec.ts` (4, strict zero-console-error): the four sections populated on
+  example2 + the link clicks; the ci section + the empty states on example4 (REUSED byte-
+  identically — verified with cmp + SHA, no duplicate copy, D64); the honest absent state on the
+  self-authored fixture; the visibility gate on cholesterol. Plus the axe state in
+  `accessibility.spec.ts` (the populated view + the absent state).
 
 ## 5. Build and gates
 
