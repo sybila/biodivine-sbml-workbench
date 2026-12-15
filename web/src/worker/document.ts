@@ -16,12 +16,18 @@
 import loadWasm, * as sbml from '../wasm-pkg/biodivine_sbml_workbench_wasm.js';
 import wasmUrl from '../wasm-pkg/biodivine_sbml_workbench_wasm_bg.wasm?url';
 import type {
+  AttributeValueRead,
+  ChildElement,
+  ChildrenResult,
   Handle,
   Issue,
   ListResult,
   ListRow,
+  ObjectAttribute,
+  ObjectResult,
   OutlineResult,
   PackageInfo,
+  RawXmlResult,
   RuleInfo,
   SearchMatch,
   SearchResult,
@@ -38,6 +44,7 @@ import {
   extractAnnotation,
   extractNotesXml,
   findModelElement,
+  identifierOf,
   listJsName,
   modelMetaOf,
   scanNamespaceDeclarations,
@@ -45,7 +52,47 @@ import {
   type ObjectIndexEntry,
   type PackageAtlas,
 } from '../lib/outline';
+import {
+  buildClassIndex,
+  classesForElement,
+  parseManifest,
+  unifiedAttributes,
+  type ClassIndex,
+  type ManifestAttribute,
+  type UnifiedAttribute,
+} from '../lib/manifest';
+import {
+  childListsOf,
+  firstMathXml,
+  isReactionItem,
+  kineticLawMathXml,
+  mathFieldsOf,
+  notesXmlOf,
+  reactionEquationOf,
+  typedAttributeRead,
+  type TypedContext,
+} from '../lib/elementData';
+import { queryEntries } from '../lib/listQuery';
 import { HandleNotFound, NoDocument } from './errors';
+
+/** The `read.list` options the UI sends (spec section 4.3): the page window, the worker-side
+ *  sort and filter, and the attribute columns whose typed values the rows must carry (spec
+ *  section 4.4: one request per page, values included — no N+1 follow-ups). */
+export interface ReadListOptions {
+  offset?: number;
+  limit?: number;
+  sort?: { by: string; direction: 'asc' | 'desc' };
+  filter?: string;
+  columns?: string[];
+}
+
+/** The address of a `read.object` request: handle, structural path or identifier (spec section
+ *  4.3; the path form addresses the id-less rules, API-FINDINGS C1-4). */
+export interface ObjectTarget {
+  handle?: Handle;
+  path?: string;
+  sid?: string;
+}
 
 type SbmlDocument = sbml.SbmlDocument;
 type XmlElement = sbml.XmlElement;
@@ -73,6 +120,21 @@ function nullableString(value: unknown): string | null {
  *  absent attribute; the protocol carries `null`. */
 function attributeOrNone(element: OutlineElement, name: string): string | null {
   return element.attribute(name) ?? null;
+}
+
+/** The raw text of an attribute by local name, unqualified reads winning (a package attribute
+ *  with the same local name is the fallback). `null` when the element does not carry it. */
+function rawAttributeOf(element: OutlineElement, name: string): string | null {
+  const direct = element.attribute(name);
+  if (direct !== undefined) {
+    return direct;
+  }
+  for (const attr of element.attributes()) {
+    if (attr.name === name) {
+      return attr.value;
+    }
+  }
+  return null;
 }
 
 export class DocumentSession {
@@ -324,8 +386,13 @@ export class DocumentSession {
 
   /** One page of one component group (spec section 4.3 `list(kind, ...)`). `kind` accepts the
    *  group's `js` name (`species`), its XML name (`listOfSpecies`) or the manifest's list name;
-   *  the match is exact first, then case-insensitive. Rows carry handles (spec section 4.4). */
-  async list(kind: string, offset: number = 0, limit: number = 100): Promise<ListResult> {
+   *  the match is exact first, then case-insensitive. Rows carry handles (spec section 4.4).
+   *
+   *  The filter, the sort and the pagination all run HERE, worker-side (the advisor's condition
+   *  for C1B: the UI never pulls a whole list into memory to sort or filter), and the requested
+   *  `columns` travel with the rows as typed values — one request answers a whole table page,
+   *  equation data for reactions included (spec section 4.4; the e2e pins the request count). */
+  async list(kind: string, options: ReadListOptions = {}): Promise<ListResult> {
     const entries = this.objectIndex();
     const wanted = kind.trim();
     const find = (predicate: (entryName: string) => boolean): ObjectIndexEntry[] => {
@@ -343,25 +410,326 @@ export class DocumentSession {
       throw new HandleNotFound(`no component group named "${kind}" in this document`);
     }
     const listName = group[0].listName ?? wanted;
-    const total = group.length;
-    const items: ListRow[] = [];
-    for (let i = offset; i < Math.min(offset + limit, total); i += 1) {
-      const entry = group[i];
-      if (entry === undefined) {
-        break;
+    const itemKind = group[0].kind;
+    const isReaction = isReactionItem(listName, itemKind);
+
+    // The manifest records of this group's items: the attribute table the typed column reads and
+    // the attribute sort go through (core first, so a core `id` wins over a package `id`).
+    const { attributes: unified } = await this.groupAttributes(itemKind);
+    const attributeByName = new Map<string, ManifestAttribute>();
+    for (const attribute of unified) {
+      if (!attributeByName.has(attribute.name)) {
+        attributeByName.set(attribute.name, {
+          name: attribute.name,
+          js: attribute.js,
+          type: attribute.type,
+          required: attribute.required,
+          package: attribute.packageName,
+        });
       }
-      items.push({
-        index: i,
+    }
+
+    const offset = options.offset ?? 0;
+    const limit = options.limit ?? 100;
+    const sort = options.sort;
+    const identityFields = new Set(['index', 'id', 'name', 'metaid']);
+    const sortByAttribute = sort !== undefined && !identityFields.has(sort.by) ? sort.by : null;
+    const { total, items: sliced } = queryEntries(group, {
+      filter: options.filter,
+      sort,
+      offset,
+      limit,
+      attributeValue:
+        sortByAttribute !== null
+          ? (entry) => {
+              const attribute = attributeByName.get(sortByAttribute);
+              if (attribute === undefined) {
+                return null;
+              }
+              const context = this.typedContextFor(entry.element);
+              try {
+                const read = typedAttributeRead(attribute, context);
+                // A malformed value sorts as absent (last): the sort must never fail on a broken
+                // document, and the cell itself still shows the malformed state.
+                return read.state === 'ok' ? read.value : null;
+              } finally {
+                this.releaseTyped(context);
+              }
+            }
+          : undefined,
+    });
+
+    const columns = options.columns ?? [];
+    const items: ListRow[] = [];
+    for (let i = 0; i < sliced.length; i += 1) {
+      const entry = sliced[i];
+      const handle = this.makeHandle(entry.element);
+      const row: ListRow = {
+        index: offset + i,
         kind: entry.kind,
         id: entry.id,
         name: entry.name,
         metaid: entry.metaid,
         listName,
         path: entry.path,
-        handle: this.makeHandle(entry.element),
-      });
+        handle,
+      };
+      if (columns.length > 0) {
+        row.values = this.readColumnValues(entry.element, columns, attributeByName);
+      }
+      if (isReaction) {
+        // The equation column's data and the read-only rate-law column ride along in the same
+        // page request (the advisor's one-request-per-page invariant, equations included).
+        row.equation = reactionEquationOf(entry.element);
+        row.rateLawXml = kineticLawMathXml(entry.element);
+      }
+      items.push(row);
     }
     return { revision: this.revision, listName, total, items };
+  }
+
+  /** The typed values of the requested columns of one element (the table cells). The special
+   *  `mathXml` column reads the first `<math>` descendant; `equation`/`rateLaw` are reaction row
+   *  fields and are ignored here. Unknown column names answer `untyped` with the raw text. */
+  private readColumnValues(
+    element: OutlineElement,
+    columns: readonly string[],
+    attributeByName: ReadonlyMap<string, ManifestAttribute>,
+  ): Record<string, AttributeValueRead> {
+    const values: Record<string, AttributeValueRead> = {};
+    const context = this.typedContextFor(element);
+    try {
+      for (const column of columns) {
+        if (column === 'equation' || column === 'rateLaw') {
+          continue; // reaction row fields
+        }
+        if (column === 'mathXml') {
+          const xml = firstMathXml(element);
+          values[column] = xml === null ? { state: 'absent' } : { state: 'ok', value: xml };
+          continue;
+        }
+        const attribute = attributeByName.get(column);
+        if (attribute === undefined) {
+          values[column] = { state: 'untyped', raw: rawAttributeOf(element, column) };
+          continue;
+        }
+        const read = typedAttributeRead(attribute, context);
+        values[column] =
+          read.state === 'untyped'
+            ? { state: 'untyped', raw: rawAttributeOf(element, column) }
+            : read;
+      }
+    } finally {
+      this.releaseTyped(context);
+    }
+    return values;
+  }
+
+  /* ------------------------------------------------------------------------------------------ */
+  /* The inspector reads (task C1B): read.object, read.children, read.rawXml                     */
+  /* ------------------------------------------------------------------------------------------ */
+
+  /** Everything the inspector's typed form needs for one element, in one request (spec section
+   *  8 F-INSPECT). The element is addressed by handle, structural path or identifier; the raw
+   *  attributes carry their typed read, so a malformed value is one field's problem, never the
+   *  request's. */
+  async object(target: ObjectTarget): Promise<ObjectResult> {
+    const element = this.resolveObjectTarget(target);
+    const kind = element.localName();
+    const { attributes: unified } = await this.groupAttributes(kind);
+    const attributeByName = new Map<string, ManifestAttribute>();
+    for (const attribute of unified) {
+      if (!attributeByName.has(attribute.name)) {
+        attributeByName.set(attribute.name, {
+          name: attribute.name,
+          js: attribute.js,
+          type: attribute.type,
+          required: attribute.required,
+          package: attribute.packageName,
+        });
+      }
+    }
+
+    const context = this.typedContextFor(element);
+    const attributes: ObjectAttribute[] = [];
+    try {
+      for (const attr of element.attributes()) {
+        const record = attributeByName.get(attr.name);
+        let typed =
+          record === undefined
+            ? { state: 'untyped' as const, raw: attr.value }
+            : typedAttributeRead(record, context);
+        if (typed.state === 'untyped') {
+          typed = { state: 'untyped', raw: attr.value };
+        }
+        attributes.push({
+          name: attr.name,
+          namespaceUri: attr.namespaceUri,
+          value: attr.value,
+          typed,
+        });
+      }
+    } finally {
+      this.releaseTyped(context);
+    }
+
+    const parent = element.parent?.();
+    const listName =
+      parent !== undefined && parent.localName().startsWith('listOf') ? parent.localName() : null;
+    const annotation = extractAnnotation(element);
+    let annotationXml: string | null = null;
+    for (const child of element.childElements()) {
+      if (child.localName() === 'annotation') {
+        annotationXml = child.toXmlString();
+        break;
+      }
+    }
+
+    return {
+      revision: this.revision,
+      kind,
+      listName,
+      path: element.path(),
+      id: identifierOf(element, 'id'),
+      name: identifierOf(element, 'name'),
+      metaid: identifierOf(element, 'metaid'),
+      sboTerm: rawAttributeOf(element, 'sboTerm'),
+      attributes,
+      mathFields: mathFieldsOf(element),
+      notesXml: notesXmlOf(element),
+      annotation: {
+        rdfStatements: annotation.rdfStatements,
+        annotationTexts: annotation.annotationTexts,
+        rawXml: annotationXml,
+      },
+      childLists: childListsOf(element, listJsName),
+    };
+  }
+
+  /** The direct children of one element and its `listOf*` containers (spec section 4.3). */
+  async children(handle: Handle): Promise<ChildrenResult> {
+    const element = this.resolveHandle(handle);
+    const children: ChildElement[] = [];
+    const lists: ObjectResult['childLists'] = [];
+    for (const child of element.childElements()) {
+      const name = child.localName();
+      if (name.startsWith('listOf')) {
+        const items = child.childElements();
+        lists.push({
+          listName: name,
+          js: listJsName(name),
+          itemKind: items.length > 0 ? items[0].localName() : name.slice('listOf'.length),
+          count: items.length,
+        });
+      } else {
+        children.push({
+          kind: name,
+          id: identifierOf(child, 'id'),
+          name: identifierOf(child, 'name'),
+          path: child.path(),
+          handle: this.makeHandle(child),
+        });
+      }
+    }
+    return { revision: this.revision, children, lists };
+  }
+
+  /** The element's subtree as XML text (the inspector's collapsible raw view). */
+  rawXml(handle: Handle): RawXmlResult {
+    const element = this.resolveHandle(handle);
+    return { revision: this.revision, xml: element.toXmlString() };
+  }
+
+  /** Resolves a `read.object` address: handle first, then structural path, then the identifier
+   *  (the last-resort lookup of spec section 4.4; it is also what a cold load of an object URL
+   *  uses). */
+  private resolveObjectTarget(target: ObjectTarget): OutlineElement {
+    if (target.handle !== undefined) {
+      return this.resolveHandle(target.handle);
+    }
+    if (target.path !== undefined) {
+      try {
+        const segments = parsePath(target.path);
+        const found = resolveSegments(this.requireDoc().root(), segments);
+        if (found !== null) {
+          return found;
+        }
+      } catch {
+        // A malformed path falls through to the identifier lookup, like an unresolvable one.
+      }
+    }
+    if (target.sid !== undefined) {
+      const byId = this.findElementById(target.sid);
+      if (byId !== null) {
+        return byId;
+      }
+    }
+    throw new HandleNotFound(
+      `read.object: none of handle/path/sid (${JSON.stringify(target)}) resolves in revision ${this.revision}`,
+    );
+  }
+
+  /** The manifest attributes of the elements named `localName`, deduplicated (core first). */
+  private async groupAttributes(localName: string): Promise<{ attributes: UnifiedAttribute[] }> {
+    const index = await this.classes();
+    const classes = classesForElement(index, localName);
+    return { attributes: unifiedAttributes(classes) };
+  }
+
+  /** The manifest class index, built once (the manifest is static for the worker's lifetime). */
+  private classIndex: Promise<ClassIndex> | null = null;
+  private classes(): Promise<ClassIndex> {
+    if (this.classIndex === null) {
+      this.classIndex = (async () => {
+        await ensureWasm();
+        return buildClassIndex(parseManifest(sbml.sbmlManifest() as unknown[]));
+      })();
+    }
+    return this.classIndex;
+  }
+
+  /** The typed wrapper instances an element dispatches to (most specific first, with the core
+   *  upcast), or `null` for an untyped element. The caller MUST release the context with
+   *  {@link releaseTyped} (read-convert-drop, spec section 5.1 rule 6). */
+  private typedContextFor(element: OutlineElement): TypedContext | null {
+    let instance: unknown;
+    try {
+      instance = element.typed?.();
+    } catch {
+      return null; // a freed or failing dispatch reads as untyped; the raw value still shows
+    }
+    if (instance === undefined || instance === null) {
+      return null;
+    }
+    const instances: unknown[] = [instance];
+    const withUpcast = instance as { upcast?: () => unknown };
+    if (typeof withUpcast.upcast === 'function') {
+      try {
+        const base = withUpcast.upcast();
+        if (base !== undefined && base !== null && base !== instance) {
+          instances.push(base);
+        }
+      } catch {
+        // Keep the most-specific instance alone.
+      }
+    }
+    return { instances };
+  }
+
+  private releaseTyped(context: TypedContext | null): void {
+    if (context === null) {
+      return;
+    }
+    for (const instance of context.instances) {
+      const freeable = instance as { free?: () => void };
+      if (typeof freeable.free === 'function') {
+        try {
+          freeable.free();
+        } catch {
+          // already freed
+        }
+      }
+    }
   }
 
   /** The identifier search (spec section 7.1): subsequence-or-substring over id, name and
@@ -391,7 +759,7 @@ export class DocumentSession {
       revision: this.revision,
       nodeId: element.nodeId(),
       path: element.path(),
-      id: attributeOrNone(element, 'id') ?? attributeOrNone(element, 'metaid'),
+      id: identifierOf(element, 'id') ?? identifierOf(element, 'metaid'),
     };
     this.registry.set(handle.nodeId, element);
     return handle;

@@ -45,6 +45,13 @@ export interface OutlineElement {
    *  the worker registers handles by it (spec section 4.4). The outline walk itself does not
    *  read it; it is part of the interface so index entries can carry handle-ready elements. */
   nodeId(): string;
+  /** The parent element, or `undefined` for the root. Optional: the outline walk does not need
+   *  it; the inspector reads of task C1B do. The wasm `XmlElement` satisfies it. */
+  parent?(): OutlineElement | undefined;
+  /** Dispatch to the element's typed wrapper class (spec section 5.2), or `undefined` for an
+   *  untyped element; throws the binding layer's error when the element was freed. Optional for
+   *  the same reason as `parent`. */
+  typed?(): unknown;
 }
 
 /* -------------------------------------------------------------------------------------------- */
@@ -82,6 +89,29 @@ function derivedItemKind(listName: string): string {
 
 function isListOf(localName: string): boolean {
   return localName.startsWith('listOf');
+}
+
+/**
+ * The `id`/`name`/`metaid` of an element, reading namespaced attributes too. Core attributes are
+ * unqualified, but a package qualifies its own identifiers (`qual:id` in the qual fixture), and
+ * the unqualified `element.attribute('id')` answers `undefined` for them — the object index and
+ * the tables' rows would then show no identifier at all for package objects (task C1B). The
+ * fallback scans the element's full attribute list for the local name.
+ */
+export function identifierOf(
+  element: OutlineElement,
+  which: 'id' | 'name' | 'metaid',
+): string | null {
+  const direct = element.attribute(which);
+  if (direct !== undefined && direct.length > 0) {
+    return direct;
+  }
+  for (const attr of element.attributes()) {
+    if (attr.name === which && attr.value.length > 0) {
+      return attr.value;
+    }
+  }
+  return null;
 }
 
 /** Finds the `<model>` child of the root, or `null` (a document may have none — the blank
@@ -135,14 +165,14 @@ export function buildGroups(
 export function buildObjectIndex(root: OutlineElement): ObjectIndexEntry[] {
   const entries: ObjectIndexEntry[] = [];
   const visitModel = (model: OutlineElement): void => {
-    const id = model.attribute('id');
-    if (id !== undefined && id.length > 0) {
+    const id = identifierOf(model, 'id');
+    if (id !== null) {
       entries.push({
         listName: null,
         kind: 'model',
         id,
-        name: model.attribute('name') ?? null,
-        metaid: model.attribute('metaid') ?? null,
+        name: identifierOf(model, 'name'),
+        metaid: identifierOf(model, 'metaid'),
         path: model.path(),
         element: model,
       });
@@ -161,9 +191,9 @@ export function buildObjectIndex(root: OutlineElement): ObjectIndexEntry[] {
         entries.push({
           listName: name,
           kind: item.localName(),
-          id: item.attribute('id') ?? null,
-          name: item.attribute('name') ?? null,
-          metaid: item.attribute('metaid') ?? null,
+          id: identifierOf(item, 'id'),
+          name: identifierOf(item, 'name'),
+          metaid: identifierOf(item, 'metaid'),
           path: item.path(),
           element: item,
         });

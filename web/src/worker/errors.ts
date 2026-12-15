@@ -27,6 +27,15 @@ export class NoDocument extends Error {
   }
 }
 
+/** Thrown when a request is well-formed but cannot be carried out as asked (a missing required
+ *  field); maps to the `invalidRequest` error kind. */
+export class InvalidRequest extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'InvalidRequest';
+  }
+}
+
 /** Thrown when a handle does not resolve (spec section 4.4); maps to the `notFound` error kind. */
 export class HandleNotFound extends Error {
   constructor(message: string) {
@@ -44,6 +53,9 @@ export function toWorkerError(error: unknown, requestType: string): WorkerError 
   }
   if (error instanceof NoDocument || error instanceof HandleNotFound) {
     return { kind: 'notFound', message: error.message };
+  }
+  if (error instanceof InvalidRequest) {
+    return { kind: 'invalidRequest', message: error.message };
   }
   if (isFreedError(error)) {
     const info = parseSbmlError(error);

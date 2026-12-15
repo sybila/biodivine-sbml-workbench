@@ -60,13 +60,15 @@ export function InspectorPane({ route }: { route: HashRoute }) {
     );
   }
 
-  // route.view === 'object'
+  // route.view === 'object' or 'objectByPath' (the path form addresses the id-less rules; the
+  // full inspector lands with the GC1B rewrite of this pane).
   const isModel = route.kind === 'model';
   const modelName = isModel ? outline?.model?.name : undefined;
+  const label = route.view === 'object' ? route.id : route.path;
   return (
     <div className={styles.inspectorEmpty} data-testid="inspector">
       <h2 className={styles.inspectorTitle}>
-        Selected: <span className={styles.mono}>{route.id}</span>
+        Selected: <span className={styles.mono}>{label}</span>
       </h2>
       <p>
         kind <span className={styles.mono}>{route.kind}</span>

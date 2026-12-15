@@ -22,7 +22,8 @@ export type HashRoute =
   | { view: 'welcome' }
   | { view: 'overview' }
   | { view: 'group'; js: string }
-  | { view: 'object'; kind: string; id: string };
+  | { view: 'object'; kind: string; id: string }
+  | { view: 'objectByPath'; kind: string; path: string };
 
 /** Parses a `location.hash` into a route. An unparseable hash is the welcome route (the caller
  *  decides whether an open document promotes it to `#/overview`). */
@@ -44,7 +45,14 @@ export function parseHash(hash: string): HashRoute {
     parts[1] !== undefined &&
     parts[2] !== undefined
   ) {
-    return { view: 'object', kind: safeDecode(parts[1]), id: safeDecode(parts[2]) };
+    const last = safeDecode(parts[2]);
+    if (last.startsWith('@')) {
+      // The path form (task C1B, an extension of decision D8): objects without an `id` — the
+      // rules, API-FINDINGS C1-4 — are addressed by their structural path, URI-encoded into one
+      // segment. `@` is the marker; an id can never start with it (SId syntax).
+      return { view: 'objectByPath', kind: safeDecode(parts[1]), path: last.slice(1) };
+    }
+    return { view: 'object', kind: safeDecode(parts[1]), id: last };
   }
   return { view: 'welcome' };
 }
@@ -68,6 +76,9 @@ export function formatHash(route: HashRoute): string {
       return `#/group/${encodeURIComponent(route.js)}`;
     case 'object':
       return `#/object/${encodeURIComponent(route.kind)}/${encodeURIComponent(route.id)}`;
+    case 'objectByPath':
+      // The `@` marker survives encoding (unreserved character); the path's slashes do not.
+      return `#/object/${encodeURIComponent(route.kind)}/@${encodeURIComponent(route.path)}`;
   }
 }
 
