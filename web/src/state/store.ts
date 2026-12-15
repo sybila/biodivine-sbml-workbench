@@ -321,6 +321,12 @@ interface WorkbenchState {
    *  `read.unmodelledPackage`, spec section 8 F-PKG render/spatial, section 1.2): the
    *  declaration, the root's package attributes and every element in the package's namespace. */
   fetchUnmodelled(pkg: 'render' | 'spatial'): Promise<ParseResult<'read.unmodelledPackage'>>;
+  /** The document comparison (task C10.1.1, spec section 8 F-DIFF, P2): the STATELESS
+   *  `diff.compare` request — the worker parses `text` into a temporary document, diffs it
+   *  against a read-only index of the open document and drops the temporary one (decision D56).
+   *  The open document never moves (no revision, no history entry, no autosave); a malformed
+   *  comparison text answers a typed `parseError` carrying the parse message. */
+  compareWith(text: string): Promise<ParseResult<'diff.compare'>>;
   /** Declares one of the ten typed packages on the document (task C8 part 2; spec section 8
    *  F-EDIT "Enable package"): ONE transaction; the declaration scan re-runs afterwards (the
    *  navigator's package sections and the tables' column gating follow the document's
@@ -1360,6 +1366,10 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
 
     async fetchUnmodelled(pkg) {
       return supervisor.request({ requestId: '', type: 'read.unmodelledPackage', pkg });
+    },
+
+    async compareWith(text) {
+      return supervisor.request({ requestId: '', type: 'diff.compare', text });
     },
 
     async enablePackage(pkg, required) {

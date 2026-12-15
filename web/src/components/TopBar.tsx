@@ -200,6 +200,23 @@ export function TopBar({
             >
               Open from BioModels…
             </button>
+            <button
+              type="button"
+              role="menuitem"
+              disabled={!hasDocument}
+              data-testid="compare-document-item"
+              title={
+                hasDocument
+                  ? 'Compare the open document with a second one (spec section 8, F-DIFF) — the second document is parsed in a temporary copy; the open document is not changed'
+                  : 'Open a document to compare it with another one'
+              }
+              onClick={() => {
+                setMenuOpen(false);
+                navigate({ view: 'diff' });
+              }}
+            >
+              Compare with… <span className={styles.menuHint}>a second document, side by side</span>
+            </button>
             <hr className={styles.menuSeparator} />
             {/* The recent-files list (task C9, F-PERSIST: up to 10 entries — name, size, date,
                 snapshot — that the user can clear). An entry without a stored snapshot (a file

@@ -94,7 +94,13 @@ export function toWorkerError(error: unknown, requestType: string): WorkerError 
   }
   if (isValueError(error)) {
     const info = parseSbmlError(error);
-    const kind: WorkerErrorKind = requestType === 'session.open' ? 'parseError' : 'valueError';
+    // `session.open` and `diff.compare` both parse a document from text: a failure there is a
+    // parse error of THAT text (task C10.1.1 — the comparison document's parse message, as
+    // reported). A broken value elsewhere is a value error.
+    const kind: WorkerErrorKind =
+      requestType === 'session.open' || requestType === 'diff.compare'
+        ? 'parseError'
+        : 'valueError';
     // The A4 bridge's rename refusal marker (task C6): `{ rename: { kind, value, message } }` on
     // the thrown value. The dialog branches on the marker ALONE — it never parses the message —
     // so the marker rides the protocol's `detail` verbatim (its shape is validated here: an

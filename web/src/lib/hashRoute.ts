@@ -44,6 +44,11 @@ export type HashRoute =
    *  needs NO open document (the version and the rule table come from the wasm module, not from
    *  a document), so the shell renders it even on the welcome screen. */
   | { view: 'about' }
+  /** The document comparison view (task C10.1.1, spec section 8 F-DIFF, P2): `#/diff`. It
+   *  compares the OPEN document against a second document loaded in the view; like the other
+   *  document views it needs an open document (the shell falls back to the welcome route
+   *  without one). The view is a lazy boundary (D34's accounting). */
+  | { view: 'diff' }
   /** A dedicated package view (task C8, spec section 8 F-PKG): `#/package/qual`,
    *  `#/package/fbc`, `#/package/groups`, `#/package/comp`. The route always parses; the VIEW
    *  gates on the document's declaration scan (a route for an undeclared package shows the
@@ -75,6 +80,9 @@ export function parseHash(hash: string): HashRoute {
   }
   if (parts[0] === 'about' && parts.length === 1) {
     return { view: 'about' };
+  }
+  if (parts[0] === 'diff' && parts.length === 1) {
+    return { view: 'diff' };
   }
   if (parts[0] === 'package' && parts.length === 2 && parts[1] !== undefined) {
     const name = safeDecode(parts[1]);
@@ -137,6 +145,8 @@ export function formatHash(route: HashRoute): string {
       return '#/layout';
     case 'about':
       return '#/about';
+    case 'diff':
+      return '#/diff';
     case 'package':
       return `#/package/${route.name}`;
     case 'untypedPackage':

@@ -62,6 +62,7 @@ describe('workerRequestSchema', () => {
       'read.groups': {},
       'read.outline': {},
       'read.search': { query: 's1' },
+      'diff.compare': { text: '' },
       validate: {},
       'edit.setAttribute': { handle: HANDLE, name: 'name', value: 'x' },
       'edit.clearAttribute': { handle: HANDLE, name: 'name' },

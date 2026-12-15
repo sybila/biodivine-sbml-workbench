@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sbml xmlns="http://www.sbml.org/sbml/level3/version2/core" level="3" version="2">
+  <model id="diffBaseline" name="Diff comparison (test)">
+    <listOfCompartments>
+      <compartment id="c1" size="1"/>
+    </listOfCompartments>
+    <listOfSpecies>
+      <species id="s1" name="Sugar" compartment="c1" initialAmount="oops"/>
+      <species id="s_new" compartment="c1" initialAmount="7"/>
+    </listOfSpecies>
+    <listOfParameters>
+      <parameter id="p1" value="4"/>
+    </listOfParameters>
+  </model>
+</sbml>

@@ -157,6 +157,10 @@ biodivine-sbml-workbench/
 │   │   │   ├── geneAssociations.ts the C8 fbc association parser/printer (§4i, D39): the XML
 │   │   │   │                      tree → AST → the readable boolean expression (the one
 │   │   │   │                      parenthesis rule); unreadable forms answer null (raw fallback)
+│   │   │   ├── docDiff.ts         the C10.1.1 pure document-comparison logic (§4n, D56/D57):
+│   │   │                          two indexed sides → added/removed/changed with attribute-
+│   │   │                          level differences; matching by id/metaid/path, duplicate ids
+│   │   │                          positional + reported (tsconfig.worker.json include list)
 │   │   │   └── qualGraph.ts       the C8 qual regulatory-graph builder (§4i, D39): the pure
 │   │   │                          circle layout + the edge geometry (D37 precedent: plain SVG,
 │   │   │                          never Cytoscape)
@@ -180,7 +184,9 @@ biodivine-sbml-workbench/
 │   │   │                          NetworkView + LayoutDrawingView (the C7 view routes §4h,
 │   │   │                          both lazy boundaries), PackageView (Qual/Fbc/Groups/Comp —
 │   │   │                          §4i/§4j) + RawPackageView (the untyped render/spatial
-│   │   │                          sections, §4j; both lazy boundaries)
+│   │   │                          sections, §4j; both lazy boundaries),
+│   │   │                          DiffView (the C10.1.1 document comparison, §4n, D56;
+│   │   │                          a lazy boundary — the diff logic is worker-side)
 │   │   ├── types/                 cytoscape-fcose.d.ts (the fcose package ships no types)
 │   │   ├── math/                  the F-MATH display layer (task C3): renderMath.ts (MathNode
 │   │   │                          JSON → presentation MathML, DOM-built — injection-free),
@@ -211,7 +217,9 @@ biodivine-sbml-workbench/
 │                                   dirty marker + beforeunload, the inline SId refusal),
 │                                   formulaEditing.spec.ts (the C5 suite: the deferred-C4A
 │                                   kinetic-law-from-infix AC, the non-lossless refusal, the
-│                                   underline + autocomplete)
+│                                   underline + autocomplete), diff.spec.ts (the C10.1.1 F-DIFF
+│                                   suite: the diff table, the paste path, the malformed
+│                                   comparison's parse error, the browser-side invariant)
 └── docs/                          SPEC.md, ARCHITECTURE.md (this file), DECISIONS.md,
                                    API-FINDINGS.md, PROGRESS.md
 ```
@@ -1156,6 +1164,46 @@ warning). The section renders inside `ObjectDetails` — no dialog moves the rou
 bite. After every transaction the revision moves and the sides, the equation column and the issue
 badges refresh through the store's revision-tagged discipline (the e2e asserts the equation text
 changes).
+
+## 4n. The document comparison (SPEC §8 F-DIFF, P2 — as built at C10.1.1)
+
+The comparison is a **stateless worker request** (`diff.compare`, decision D56) and a **pure
+diff function** (`lib/docDiff.ts`, decision D57) behind a **lazy view** (`views/DiffView.tsx`,
+route `#/diff`, the D34 accounting — the lazy chunk is 2.6 KB gz; the diff logic rides the
+worker chunk, +1.2 KB).
+
+- **The request.** `diff.compare(text)` parses the comparison text into a TEMPORARY
+  `SbmlDocument` (`SbmlDocument.read`), extracts one structured index per side —
+  `DocumentSession.diffSideOf`: the document facts (model id/name, level/version) plus every
+  object of `buildObjectIndex` with its attributes, each carrying its typed read (the
+  ok/malformed/untyped states — a malformed value crosses as its raw text and the parse error),
+  runs the pure `diffDocuments` and frees the temporary document (read-convert-drop, SPEC §5.1
+  rule 6). It is NOT a transaction: it is absent from the worker's `TRANSACTIONAL_EDITS`, so no
+  snapshot notification fires, the revision/registry/outline-cache never move, and no history
+  entry is made. The live document is only read (its object index walk and typed getters). The
+  invariant is pinned at the worker level (`tests/workerDiff.test.ts`: serialisation
+  byte-identical, revision unchanged, history depth and cursor unchanged — through the success
+  AND the error path) and in the browser (`e2e/diff.spec.ts`, through the
+  `window.sbmlWorkbench` oracle). The comparison document structurally cannot reach the
+  IndexedDB autosave or the recent-files list (it never goes through the store's open path) nor
+  the console handle (the handle exposes no comparison surface).
+- **The malformed comparison text.** `SbmlDocument.read` throws the binding layer's parse
+  error; `toWorkerError` maps it to the protocol's `parseError` kind for `diff.compare` exactly
+  as for `session.open` — the message as reported, shown in the view's error panel with the
+  kind badge; the app stays usable (the e2e asserts the navigator still works afterwards and
+  the strict zero-console-error assertion holds).
+- **The matching rules** (decision D57): within a component group (`comp` definition path +
+  `listOf*` name + kind), by `id`, else `metaid`, else the structural path (the D15 `@path`
+  form — with its documented mispairing cost for id-less insertions, pinned in
+  `tests/docDiff.test.ts`); duplicate ids pair positionally and are reported (`duplicateIds`).
+  Attribute differences are keyed by (namespace URI, local name) and compared on the STORED
+  text AND the typed state — a malformed → ok transition is a change even when the texts match.
+- **The UI.** The File menu's "Compare with…" entry navigates to `#/diff`; the view loads the
+  second document by its own file input or by paste, shows the two sides' facts, the duplicate
+  warnings and the added/removed/changed tables (changed rows carry one line per attribute
+  difference, the malformed marker the C1B pattern). The view copy states the invariant instead
+  of implying otherwise ("the open document is not changed, gets no history entry and is not
+  autosaved").
 
 ## 5. Build and gates
 

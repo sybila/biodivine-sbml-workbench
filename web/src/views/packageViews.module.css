@@ -163,3 +163,30 @@
   font: inherit;
   text-align: left;
 }
+
+/* The document comparison view (task C10.1.1; spec section 8 F-DIFF). */
+.diffControls {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  margin: 0.4rem 0;
+}
+
+.diffPaste {
+  width: 100%;
+  box-sizing: border-box;
+  font-family: var(--mono, monospace);
+  font-size: 0.8rem;
+  background: var(--bg-sunken, rgba(127, 127, 127, 0.12));
+  color: inherit;
+  border: 1px solid var(--border, #d0d0d0);
+  border-radius: 6px;
+  padding: 0.4rem 0.6rem;
+}
+
+/* The view's own hidden file input (the App's copy serves the document open path; this one
+ * serves the comparison document only — decision D56: it never goes through the open path). */
+.hiddenFileInput {
+  display: none;
+}
