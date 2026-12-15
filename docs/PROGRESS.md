@@ -53,7 +53,7 @@ used (§10.1); library tasks branch from `integration/workbench`.
 
 ## Latest gate results
 
-### GHGAPS — `scripts/verify.sh` run (2026-12-15, this machine; full logs `/sandbox/verify-ghgaps.log` on the feature branch's tip and `/sandbox/verify-ghgaps-main.log` on the merged `main` — both failed: 0, skipped: 0)
+### GHGAPS — `scripts/verify.sh` run (2026-12-15, this machine; full logs `/sandbox/verify-ghgaps.log` on the feature branch's tip, `/sandbox/verify-ghgaps-main.log` on the merged `main` and `/sandbox/verify-ghgaps-final.log` after the modifier-e2e addendum — all three failed: 0, skipped: 0)
 
 | Gate | Result |
 | --- | --- |
@@ -64,7 +64,7 @@ used (§10.1); library tasks branch from `integration/workbench`.
 | 4. Vitest | pass — **417 tests / 48 files** (the 17 new: `tests/ruleFormula.test.ts` 8, `tests/rateLawInfix.test.ts` 4, `tests/workerReactionSides.test.ts` 4, + the `tests/tableExport.test.ts` infix-export test; the open-everything sweep re-run leaves `docs/m1-sweep-results.md` byte-identical) |
 | 5. build + budgets | pass — initial JS **373.0/400 KB gz** (entry 294.8 + worker 78.2; +2.8 KB from C9B's 370.2), lazy 196.6 (7 chunks), wasm **776.8/900 KB gz** unchanged |
 | 5b. perf budgets | pass — TTI median **84 ms** of 2500; cholesterol open+validate median **506 ms** of 1000 |
-| 6. Playwright | pass — **137 tests** (the 4 new `e2e/reactionEditing.spec.ts`; the updated `e2e/tables.spec.ts` rate-law-infix assertion) |
+| 6. Playwright | pass — **138 tests** (the 5 new `e2e/reactionEditing.spec.ts`; the updated `e2e/tables.spec.ts` rate-law-infix assertion). The addendum run after the modifier e2e landed: `/sandbox/verify-ghgaps-final.log` (failed: 0, skipped: 0; row-build median 3.71 ms that run) |
 
 The row-build timing the advisor asked for is measured inside gate 4 (`tests/rateLawInfix.test.ts`
 logs it): the cholesterol reactions page (52 rows, all with kinetic laws) rebuilds in a median
@@ -1091,7 +1091,7 @@ nothing is descoped and `docs/SPEC.md` is untouched). Unit tests live in `web/te
 | Delete confirmation lists dangling references (P1, B2) | done | `e2e/references.spec.ts`: "deleting a referenced species lists its dangling references in the confirmation" |
 | Duplicate = deep clone with fresh ids | done | `tests/workerEdits.test.ts`; `e2e/editing.spec.ts` (the cycle above) |
 | Reorder within a list (P2) | worker done, UI is C10 | the worker `move` op is implemented and unit-tested (`tests/workerEdits.test.ts`); the drag/reorder UI is a P2 item for C10 (recorded in the C4 row) |
-| **Reaction editor (P1): add/remove reactants, products, modifiers with species pickers and stoichiometry** | done (GHGAPS closed GAP-3) | D55; `tests/workerReactionSides.test.ts`: "the reaction reference sides (task GHGAPS gap GAP-3)" — the sides read, add/remove = ONE undoable transaction each (history +1, undo restores byte-identical serialisation), `constant="false"` asserted in the serialised output (rule 21116; API-FINDINGS C4-2); `e2e/reactionEditing.spec.ts`: the four tests on cholesterol's `reaction_1` (the species picker + stoichiometry add with the equation column updating, the product removal, the stoichiometry edit, each with the history/serialisation oracle and zero console errors) |
+| **Reaction editor (P1): add/remove reactants, products, modifiers with species pickers and stoichiometry** | done (GHGAPS closed GAP-3) | D55; `tests/workerReactionSides.test.ts`: "the reaction reference sides (task GHGAPS gap GAP-3)" — the sides read, add/remove = ONE undoable transaction each (history +1, undo restores byte-identical serialisation), `constant="false"` asserted in the serialised output (rule 21116; API-FINDINGS C4-2); `e2e/reactionEditing.spec.ts`: the five tests on cholesterol's `reaction_1` (the species picker + stoichiometry add with the equation column updating, the product removal, the MODIFIER side add via the picker — the equation shows it as `[E]` — and remove, the stoichiometry edit, each with the history/serialisation oracle and zero console errors) |
 | Edit notes (P1) — the spec's lighter allowed shape | done (deviation 11) | D45; `tests/workerSetNotes.test.ts`: "the notes editing (task C9, F-EDIT 'Edit notes')"; `e2e/notesEditing.spec.ts`: "the notes editor replaces the notes in one transaction, sanitised, and undo restores them" |
 | Edit annotations (P2) | C10 | not built; the raw annotation view exists (F-INSPECT) |
 | New model = blank L3V2 with model + compartment | done | D25-era C4A helper; `e2e/smoke.spec.ts` (the blank document) + the overview's honest em dash before it (M1 deviation 15) |
