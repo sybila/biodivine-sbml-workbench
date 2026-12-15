@@ -59,8 +59,10 @@ is their primary consumer. New entries from C0 onward are appended at the bottom
 15. **No source line/column numbers on elements** — needs `biodivine-lib-xml-dom` changes in
     another repository; out of scope (§6.4). The workbench locates issues in the object tree and
     the element's raw XML instead. Follow-up for the xml-dom maintainers.
-16. **No infix formula text, in either direction** — fixed by B1 (task pending); until then the
-    app shows formulas as XML or as a rendered MathML tree (C3).
+16. **No infix formula text, in either direction** — fixed by B1 (`math::infix`, merged into the
+    library's `integration/workbench` as `7b50834`) and reachable from JS through the A3 bridge
+    (`MathNode.toInfix` / `MathNode.parseInfix`, merged as `7aad549`); the workbench's formula
+    editor (C5) consumes it. Library-side findings that surfaced along the way: B1-1…B1-3 below.
 17. **No way to list the users of an identifier or rename everywhere** — fixed by B2 (pending);
     "Used by" and rename refactoring (C6) wait for it.
 
@@ -247,6 +249,61 @@ of the section 5.5 manifest the workbench already loads — so the renderer's ex
 but a future consumer that wants the closed sets has to know two entry points. Proposed (only if
 C5/C6 need it): carry the closed operator/constant/csymbol sets in `sbmlManifest()`. Priority:
 low.
+
+## Findings from library tasks B1 and A3 (the infix formula layer — LIBRARY-side, for the maintainer)
+
+These three arose in the **library** repository during B1 (`src/math/infix/`) and A3 (the
+`biodivine-lib-sbml-wasm-sys` bridge), on the `integration/workbench` chain (B1 merged `7b50834`,
+A3 merged `7aad549`); the run's task log (GB1/GA3 blocks) relayed them here, per SPEC §10.4,
+because they are library-side findings for the maintainer's API-friction review rather than
+workbench workarounds. They are listed here so the maintainer reads the whole friction log in one
+place; the C4/C5 sections below remain the workbench-side findings.
+
+### B1-1. The `multi` package puts attributes on `ci` elements; the text form cannot carry them and `Ci` has no accessor
+
+What was needed (B1's printer): a faithful text form of every formula. What exists: the `multi`
+package decorates `<ci>` elements with `multi:speciesReference` / `multi:representationType`
+attributes inside formulas (`test-inputs/multi/multi_example4.xml` carries two such formulas);
+the infix text syntax has no spelling for element attributes, and the library's `Ci` exposes no
+accessor for these multi attributes (`Ci::units` documents the same read-by-local-name pattern).
+Workaround: the printer flags those formulas not-losslessly-editable (they are 2 of the census's
+9 flagged formulas) and the A3 bridge reports them as verbatim-but-lossy offenders
+(`opaque: false`, raw `xml` attached); the workbench's formula editor (C5) therefore opens the
+raw-XML view for them — the correct behaviour, now pinned e2e. C8's multi views should read the
+attributes off the raw element. Proposed: either `Ci`-level accessors for the multi attributes
+(they are the multi package's domain, so this may belong in the multi module rather than the core
+`Ci`), or a documented note that attribute-carrying `ci` elements are outside any text round trip.
+Priority: low (the flag is honest and the fallback works; the gap only bites attribute-carrying
+formulas).
+
+### B1-2. The faithful readings (`cn` `sep` position, `sbml:units`) live behind the raw element, not the public accessors
+
+What was needed (B1's printer and parser): the exact payload of a two-token `cn` including the
+`<sep/>` position, and the `sbml:units` value of a `cn`. What exists: `Cn::payload()`
+concatenates the text content (`1<sep/>2` reads as `"12"` — the separator position is lost), and
+the A1 wasm wrapper had no units accessor at all (the C3 work hit both walls: API findings C3-1
+and C3-2). Workaround (library-side): inside the crate, `math::infix` reads both off the element's
+children/attributes directly — the printer parses children, not `text_content`. **A3 went further
+and resolved the wrapper gap**: the bridge calls `infix::print`/`infix::parse` directly (the
+faithful path) and adds `MathNode.cnUnits()` (the `sbml:units` value by local name), so a JS
+consumer no longer needs the raw-element scan for units. Residual gap: a public payload reader
+that keeps the `sep` position (or `cnTokens()`, as C3-2 proposed) is still absent — the infix
+layer does not need it any more, but an independent renderer still does. Proposed: land C3-2's
+reader, or document `infix` as the only faithful formula reading. Priority: low (workarounds are
+pinned; the construct is rare).
+
+### B1-3. `Cn::type_().get()` panics on a malformed `type`
+
+What was needed (B1's printer): a non-panicking reading of a `cn`'s type attribute so the census
+sweep could classify EVERY formula without a trap. What exists: the library documents (rule
+10207) that a malformed `type` is a validation issue, and the typed getter `get()` panics on it —
+the same shape as the `SId`/property panics the binding layer already guards everywhere.
+Workaround: the infix layer uses `get_checked()` and flags the formula (the A2 generator had
+already deferred the same member for the same reason). Proposed: nothing beyond what the binding
+layer does — keep the `get`/`get_checked` split and let generated wrappers expose only the
+checked semantics (already the py-sys and wasm-sys rule); worth knowing that `Cn::type_` is a
+second instance of the pattern beyond identifiers. Priority: low (guarded in every consumer;
+the trap cannot reach the app).
 
 ## Findings from task C4 part 1 (the editing surface — GC4A)
 

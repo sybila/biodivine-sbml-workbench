@@ -22,10 +22,10 @@ used (§10.1); library tasks branch from `integration/workbench`.
 | 4   | **C1** opening, overview, navigator, tables, inspector (read-only)                               | workbench  | `feat/c1a-shell` → merged `888ab1d`; `feat/c1b-tables-inspector` (kept; tip `f952da6`) → merged `5ce6514` (`--no-ff` each)             | **done**                   | advisor-accepted — goals GC1A and GC1B closed _done_; conditions recorded in the TASK-LOG GC1A/GC1B blocks                            | C1A: shell, F-OPEN open paths, navigator, overview, hash routing (D8). C1B: virtualised F-TABLES (one request per page, worker-side filter/sort, equation + rate-law columns, column picker), read-only F-INSPECT, the 5 000-species scroll budget (D14), the inspector sweep                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | 5   | **C2** validation panel, badges, issue navigation                                                | workbench  | `feat/c2-validation-panel` → merged `bdbe47f` (`--no-ff`)                                                                              | **done**                   | advisor-accepted — goal GC2 closed _done_; conditions recorded in the TASK-LOG GC2 block                                              | F-VALIDATE as built: debounced auto-validation with revision-tagged, stale-discarded results; the issues drawer (grouping + filters on all three axes, kind marking, notValidated/unmodelled explanations, CSV/JSON export); status bar; navigator + table badges; F8/Esc; D16 object-route → owning table; raw-XML gutter markers with the documented §6.4 limitation; count-parity test (recorded + live)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | 6   | **C3** math display from the `MathNode` tree                                                     | workbench  | `feat/c3-math-display` (kept; tip `4f3319a`) → merged `d2ae427` (`--no-ff`)                                                            | **done**                   | advisor-accepted — goal GC3 closed _done_; conditions recorded in the TASK-LOG GC3 block                                              | F-MATH display half as built: `read.math` + the representability verdict (D21); the DOM-built presentation MathML renderer with the three-way operator-exhaustiveness gate (D20); the inspector's maths fields, the label-mode toggle (D19); failure isolation pinned on a self-authored fixture                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| 7   | **B1** `math::infix` printer and parser                                                          | lib        | —                                                                                                                                      | planned                    | —                                                                                                                                     | n/a dependencies                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| 8   | **A3** infix bridge in the sys crate                                                             | lib        | —                                                                                                                                      | planned                    | —                                                                                                                                     | depends on B1, A1                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| 7   | **B1** `math::infix` printer and parser                                                          | lib        | `feat/math-infix` (kept; tip `1811787`) → merged `integration/workbench` as `7b50834` (`--no-ff`)                                       | **done**                   | advisor-accepted — goal GB1 closed _done_; conditions recorded in the TASK-LOG GB1 block                                              | The libSBML-L3 formula subset: printer + parser (48 public items), UTF-8 byte-span errors, the pinned census **235/226/9** (226 lossless of 235; 9 flagged — arrays 2, distrib 5, multi 2), the ~70-pair precedence table, the property test, the grammar module page and decisions D20; `make verify` green (skips: libpython3.11, `SPEC=` checkout, `./syntactic` — all pre-existing); the pre-existing rustdoc 1.99→1.100 py-sys drift absorbed by the regeneration; all 48 items classified NOT BOUND in py-sys (WASM owns the text surface). Library-side friction: API-FINDINGS B1-1…B1-3                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| 8   | **A3** infix bridge in the sys crate                                                             | lib        | `feat/wasm-sys-a3` (kept; tip `c34d022`) → merged `integration/workbench` as `7aad549` (`--no-ff`)                                      | **done**                   | advisor-accepted — goal GA3 closed _done_; conditions recorded in the TASK-LOG GA3 block                                             | `MathNode.toInfix()` (text + lossless verdict + marker + offender subtrees with raw XML) and the STATIC `MathNode.parseInfix(doc, text)` throwing `SbmlValueError` with `errors: [{start, end, message}]` in **UTF-16 code-unit offsets** (the byte→UTF-16 conversion at the boundary); `MathNode.cnUnits()` resolves C3-1 at the node; the bridge calls `math::infix` directly (B1-2's faithful path); the wasm census test pins 235/226/9 through the bridge; `make verify` green post-merge (34 wasm tests)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | 9   | **C4** attribute editing, create, delete, duplicate, undo/redo, new model, save                  | workbench  | `feat/c4a-editing` (kept; tip `35aa659`) → merged `24f6961`; `feat/c4b-save` (kept; tip `d130937`) → merged `008ec10` (`--no-ff` each) | **done** (part 1 + part 2) | advisor-accepted — goals GC4A and GC4B (see the TASK-LOG GC4A/GC4B blocks for the gate records)                                       | Part 1: the edit family (`setAttribute`/`clearAttribute`/`create`/`remove`/`duplicate`/`move`) + the snapshot history (§4.6, D24) + the inspector's editable form (D23) + create/delete/duplicate dialogs + new model + dirty marker/beforeunload + the F-OPEN read-only gate (D25) + the read-only `window.sbmlWorkbench` handle (D26). Part 2 (GC4B): **F-SAVE** — save as `.xml` with the original filename (or `model.xml`), the once-per-session formatting notice (sessionStorage, D27), the File System Access write path + the download fallback (call-time feature detection), the round-trip guarantee (byte-identical re-serialisation, two fixtures), and the single Export menu (validation report CSV/JSON wired from C2, current-table CSV with filter/sort + the 10 000-row cap and honest truncation D28, graph SVG/PNG disabled naming C7). Saving is not a transaction (no history/revision/validation; dirty clears). **Deferred (recorded):** dangling-reference listing on delete → C6/B2; infix kinetic law → C5; reference pickers → C6; rename-with-preview → C6/B2; reorder UI → C10; package-object creation + namespaced-attribute editing → C8/B3; notes editing → C8/C9 (P1); graph SVG/PNG export → C7 |
-| 10  | **C5** formula editing                                                                           | workbench  | `feat/c5-formula-editing` (kept; tip `8fc52a8`) → merged `75b2d7f` (`--no-ff`)                                                                      | **done**                   | advisor verification pending — goal GC5; the gate record and the design decisions are in the TASK-LOG GC5 block and decisions D29/D30 | F-MATH editing half as built: the CodeMirror 6 infix editor (`math/FormulaEditor.tsx`) with debounced parse-on-keystroke (`edit.checkMath`, stateless — errors are data, spans in UTF-16 offsets underlined at their exact positions), `read.mathScope` autocomplete (the object index + the kinetic law's own local parameters; data-driven), the live typeset preview, and Apply = EXACTLY ONE transaction (`edit.setMath`, field-aware op in `wasm/src/edit.rs` — `math`/`kineticLaw.math`/`trigger.math`, the kinetic-law container created when missing); the non-lossless refusal (raw-XML mode with the A3 explanation); the A3 verdict rides `read.math`; the reaction-without-a-law editor completes the deferred C4A create AC (species + reaction + kinetic law from infix → zero issues, e2e). The exhaustive sweep (`tests/formulaSweep.test.ts`) applies all 226 lossless formulas of the pinned 235/226/9 census (67 `test-inputs/` fixtures) through `DocumentSession.setMath` and re-reads them structurally equal. CSP `style-src` widened for CodeMirror's runtime styles (D29).                                                                                                                                   |
+| 10  | **C5** formula editing                                                                           | workbench  | `feat/c5-formula-editing` (kept; tip `8fc52a8`) → merged `75b2d7f` (`--no-ff`)                                                                      | **done**                   | advisor-accepted — goal GC5 closed _done_; the gate record and the design decisions are in the TASK-LOG GC5 block and decisions D29/D30 | F-MATH editing half as built: the CodeMirror 6 infix editor (`math/FormulaEditor.tsx`) with debounced parse-on-keystroke (`edit.checkMath`, stateless — errors are data, spans in UTF-16 offsets underlined at their exact positions), `read.mathScope` autocomplete (the object index + the kinetic law's own local parameters; data-driven), the live typeset preview, and Apply = EXACTLY ONE transaction (`edit.setMath`, field-aware op in `wasm/src/edit.rs` — `math`/`kineticLaw.math`/`trigger.math`, the kinetic-law container created when missing); the non-lossless refusal (raw-XML mode with the A3 explanation); the A3 verdict rides `read.math`; the reaction-without-a-law editor completes the deferred C4A create AC (species + reaction + kinetic law from infix → zero issues, e2e). The exhaustive sweep (`tests/formulaSweep.test.ts`) applies all 226 lossless formulas of the pinned 235/226/9 census (67 `test-inputs/` fixtures) through `DocumentSession.setMath` and re-reads them structurally equal. CSP `style-src` widened for CodeMirror's runtime styles (D29).                                                                                                                                   |
 | 11  | **B2** identifier reference table, `references_to`, `rename_sid`                                 | lib        | —                                                                                                                                      | planned                    | —                                                                                                                                     | n/a dependencies                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | 12  | **A4** references bridge + `refTargets` in the manifest                                          | lib        | —                                                                                                                                      | planned                    | —                                                                                                                                     | depends on B2, A2; must update the A2 manifest test that asserts `refTargets` appears nowhere                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | 13  | **B3** helpers (investigate, then implement or record)                                           | lib        | —                                                                                                                                      | planned                    | —                                                                                                                                     | n/a dependencies                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
@@ -45,9 +45,32 @@ used (§10.1); library tasks branch from `integration/workbench`.
   blockquote is kept verbatim in `docs/SPEC.md` (the advisor required diff-identity); it is stale
   history, not a spec change, so no §14 changelog entry applies.
 - Library task branches (reviewed by the maintainer): `feat/wasm-sys-a1`, `feat/wasm-sys-a2`,
-  merged into `integration/workbench` (tip `282f557` as of C0). `main` untouched; nothing pushed.
+  `feat/math-infix` (B1) and `feat/wasm-sys-a3` (A3), each merged `--no-ff` into
+  `integration/workbench` — chain tip `7aad549` as of M2 (A1 `d0bdeeb` → A2 `282f557` → B1
+  `7b50834` → A3 `7aad549`). `main` untouched; nothing pushed.
 
 ## Latest gate results
+
+### GM2 — `scripts/verify.sh` run (2026-12-15, this machine; full log `/sandbox/verify-gm2.log`)
+
+The M2 milestone run, after the M2 report, the six new screenshots (and the refreshed M1 set —
+the app's UI evolved under C4/C5, so the re-captured shots show the current app) and the
+`take-screenshots.mjs` extension landed. **failed: 0, skipped: 0.**
+
+| Gate                                                                                             | Result                                                                                                                                                                   |
+| ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1. `cargo fmt -- --check` + `cargo clippy --target wasm32-unknown-unknown -D warnings` (`wasm/`) | **pass** (no Rust change in GM2; the library checkout stays on `integration/workbench` @ `7aad549`, `git status --porcelain` empty before and after)                      |
+| 2. `scripts/build-wasm.sh` (wasm-pack 0.15.1, `--target web --release`)                          | **pass**                                                                                                                                                                 |
+| 3. `npm run lint` / `npm run typecheck` / `npm run format:check`                                  | **pass**                                                                                                                                                                 |
+| 3b. honest UI copy audit                                                                         | **pass** (62 UI-copy files)                                                                                                                                               |
+| 4. `npm test` (Vitest)                                                                           | **pass — 248 tests / 24 files**, including the **open-everything sweep re-run** (`openEverythingSweep.test.ts`: 70 fixtures — 67 test-inputs + 3 bundled examples — **70 pass, 0 wasm traps, 0 findings**; `docs/m1-sweep-results.md` rewritten byte-identically: `git status` shows it unmodified) |
+| 5. `npm run build` + `scripts/check-budgets.mjs`                                                 | **pass** — JS **270.5 KB gz** initial chunk / **342.9 KB gz** all-JS of 400 KB; wasm **759.0 KB gz** of 900 KB                                                            |
+| 6. `npx playwright test` against `vite preview`                                                  | **pass — 60 tests** (incl. the gallery sweep with its strict console-error assertion)                                                                                    |
+| summary                                                                                          | **failed: 0, skipped: 0**                                                                                                                                                 |
+
+Byte-identity guard (the advisor's condition): `git status --porcelain` + `git diff` before the
+GM2 commit show **`docs/SPEC.md` and `docs/m1-sweep-results.md` unmodified** — no formatter ever
+ran over `docs/` (the prettier scope stays `src tests e2e scripts` from `web/`).
 
 ### C5 (GC5) — `scripts/verify.sh` run (2026-12-15, this machine; full log `/sandbox/verify-c5.log`)
 
@@ -472,3 +495,206 @@ milestone, unless the human has said to continue. Deliverable summary for the re
   `docs/m1-sweep-results.md`.
 - **Next (not started):** M2 — B1 (`math::infix`), A3 (the infix bridge), C4 (editing), C5
   (formula editing), per the task table above.
+
+---
+
+### M2 — Editor (tasks 7–10: B1, A3, C4, C5) — COMPLETE; review gate WAIVED by the human's standing instruction
+
+**Date:** 2026-12-15. **Status:** all four M2 tasks implemented, tested, reviewed (advisor
+acceptance recorded in the run-level task log and cited in the task table above) and merged;
+`scripts/verify.sh` green at every task boundary and for the milestone as a whole — the milestone
+run (GM2) is recorded under "Latest gate results" above with its log path
+(`/sandbox/verify-gm2.log`). The library chain is `integration/workbench` @ `7aad549`
+(A1 `d0bdeeb` → A2 `282f557` → B1 `7b50834` → A3 `7aad549`), untouched by the workbench tasks;
+the workbench app is on `main` (no remote, nothing pushed).
+
+#### What works (the M2 promise: edit, formulas, undo, save)
+
+- **B1 — `math::infix`, the libSBML Level 3 formula text layer (library).** A printer
+  (`infix::print` → text + the lossless verdict, the opaque marker `«unsupported»` at every
+  subtree the text cannot carry) and a recursive-descent parser (`infix::parse` → a `MathNode`
+  tree, or errors with UTF-8 byte spans; it never panics and refuses nesting past 256). The
+  subset is documented as an EBNF grammar on the module page: the full operator ladder (implies <
+  and/or/xor < relational < additive < multiplicative < unary < power < postfix `!` < atoms),
+  functions, `piecewise`/`lambda`, the six constants, the four csymbols, e-notation and rationals,
+  `3 mole`-style units. **The pinned census: 235 formulas across the 67 `test-inputs/` fixtures —
+  226 lossless round trips, 9 flagged** (arrays 2 `selector` applies, distrib 5 distribution
+  csymbols, multi 2 attribute-carrying `ci` elements), zero silent skips; cholesterol is 107/107.
+  A ~70-pair hand-written precedence/associativity table, the error-span table and the
+  `parse(print(m)) ≡ m` property test (which joins the `./syntactic` corpus automatically when it
+  is present) pin the behaviour. 48 public items, all classified NOT BOUND in py-sys with the
+  written reason (the WASM layer owns the text surface). Library-side friction: API-FINDINGS
+  B1-1…B1-3.
+- **A3 — the infix bridge in `biodivine-lib-sbml-wasm-sys` (library).** `MathNode.toInfix()` →
+  `{ text, losslesslyEditable, marker, offenders }` with the offender subtrees carrying their raw
+  XML (the raw-XML offer needs no second parse) and `opaque` distinguishing marker-replaced from
+  verbatim-but-lossy; the STATIC `MathNode.parseInfix(doc, text)` throws an `SbmlValueError`
+  carrying `errors: [{start, end, message}]` in **UTF-16 code-unit offsets** — the byte→UTF-16
+  conversion happens at the binding boundary, proven by tests that slice JS strings with the
+  exposed offsets (including `α` and an astral character). `MathNode.cnUnits()` resolves the
+  C3-1 units gap at the node the editor already holds. The bridge calls `math::infix` directly
+  (the faithful path for `sep` positions and units — B1-2), and the wasm census test pins
+  235/226/9 through the bridge itself.
+- **C4 part 1 — F-EDIT (P0 half) + history (workbench).** The edit family in the worker
+  (`setAttribute`, `clearAttribute`, `create`, `remove`, `duplicate`, `move` — one request = one
+  transaction = one history entry), implemented as text→text helpers in the workbench's own
+  `wasm/` crate (D22, because the binding layer defers every constructor — API-FINDINGS C4-1);
+  snapshot-based undo/redo bounded at 100 entries / 64 MB whichever comes first, in one
+  configurable place (D24), with the stale-handle path fallback; the inspector's form editable
+  with type-appropriate widgets and the malformed-value repair path, committing on blur/Enter/
+  toggle — never per keystroke (D23); create dialogs (manifest-driven required attributes,
+  unique-id suggestions `s1`, `s2`, …) and delete with a confirmation; duplicate = deep clone
+  with fresh ids; **new model** = blank L3V2 WITH model + compartment, validating at 0 issues;
+  the dirty marker in the title/tab + the `beforeunload` guard; Ctrl/Cmd+Z / Shift+Z / Ctrl+Y.
+  The F-EDIT acceptance cycles are pinned: edit → validate → undo → redo restores byte-identical
+  serialisations for four edit kinds (unit), the 20517 README-example repair through the form
+  clears the issue (e2e), and the 121-transaction cap test.
+- **C4 part 2 — F-SAVE (workbench).** Save as `.xml` with the original filename (or `model.xml`);
+  the first-save-per-session formatting notice (sessionStorage, acknowledged-on-confirm so a
+  cancel shows it again — D27); the File System Access write path with the download fallback
+  (call-time feature detection) and save-back name continuity; the **round-trip guarantee** —
+  downloaded file re-opened re-serialises byte-identically, proven e2e on two fixtures (one with
+  notes + annotations + MathML); the single Export menu: validation report CSV/JSON (C2's shared
+  implementation), current-table CSV (WYSIWYG columns incl. the issues badge, the 10 000-row cap
+  with honest truncation — D28), graph SVG/PNG disabled naming C7. Saving is not a transaction:
+  no history entry, no revision move, no re-validation; the dirty marker clears.
+- **C5 — F-MATH editing (workbench).** The CodeMirror 6 infix editor replaces the raw-MathML view
+  for every formula site the library models. Parse-on-keystroke (debounced 250 ms) runs through
+  the STATELESS `edit.checkMath` (a probe document — the document never moves on a keystroke,
+  D30); parser errors are DATA underlined at their exact UTF-16 spans (the gutter marker and the
+  underline decoration are painted in the browser and asserted e2e); autocomplete offers the
+  in-scope identifiers (`read.mathScope` = the object index + the kinetic law's OWN local
+  parameters, data-driven with a pinned negative case); a live typeset preview rides the C3
+  renderer; **Apply commits exactly ONE transaction** (`edit.setMath`, field-aware, creating the
+  `<kineticLaw>` container when the reaction has none — which completes the deferred-C4A clause:
+  species + reaction + kinetic law from infix text → the whole document reports "no issues found
+  by the checks this library implements", pinned e2e). A non-lossless formula's Infix control
+  routes to the raw-XML view with the A3 explanation (e2e-pinned on a `<semantics>` rule). The
+  exhaustive census sweep (`tests/formulaSweep.test.ts`) applies all 226 lossless formulas of the
+  235/226/9 corpus through the REAL editor path (`DocumentSession.setMath`) and re-reads them
+  structurally equal under the A3/B1 criterion.
+
+#### The open-everything sweep re-run (the M3 DoD sweep's early evidence)
+
+Re-run as part of the GM2 `scripts/verify.sh` run (gate 4, `openEverythingSweep.test.ts`):
+**70 fixtures (67 `test-inputs/` + 3 bundled examples), 70 pass, 0 wasm traps, 0 findings**;
+cholesterol's 300-issue parity holds. The artifact `docs/m1-sweep-results.md` was rewritten
+byte-identically (the run's `git status` shows it unmodified — the recorded evidence that the
+sweep is deterministic across the M2 code drop). The UI-side half (the e2e gallery sweep with the
+strict console-error assertion) is green inside the same run.
+
+#### Deviations from the spec, with reasons
+
+The full ADR-style records are in `docs/DECISIONS.md` (D22–D30 for M2; the library-side D20 is
+the library's own `decisions.md`); the milestone-level list:
+
+1. **B1's subset spellings** — `rational(a, b)`, `quotient(a, b)`, `rem(a, b)`, `otherwise(v)`
+   inside `piecewise` and the single-word units reading are the corners least certain against
+   libSBML; they are flagged as such on the module page. The §13 Q4 "strict subset" claim is a
+   DESIGN property verified against libSBML's *documented* L3 syntax, not machine-checked (no
+   libSBML on this machine); the module page states what a reference run would need.
+2. **A3 converts byte spans to UTF-16 code-unit offsets at the binding boundary.** The library
+   parser reports UTF-8 byte spans; the JS/CodeMirror consumer needs UTF-16, so the bridge
+   converts (widened to whole characters). Documented in the crate's BINDINGS.md and proven by
+   non-ASCII tests.
+3. **All 48 infix items stay NOT BOUND in py-sys** — one ownership decision per family: the WASM
+   layer owns the text surface via the hand-written bridge (the py-sys rule's reason says so).
+   The py-sys generated wrappers are byte-identical after regeneration.
+4. **B1's contract regeneration absorbed the pre-existing rustdoc 1.99→1.100 py-sys drift**
+   (6735 → 6787 items = +4 toolchain drift +48 this change; bound count unchanged at 3349). The
+   drift predated the branch (the A1/A2 blocks record the failing gate); regeneration was
+   required anyway, and the commit keeps the two kinds of change apart.
+5. **The C4 edit helpers are text→text functions in the workbench's own `wasm/` crate** (D22,
+   option b) — the sys crate defers every constructor (API-FINDINGS C4-1), and plumbing a
+   cross-crate document handle is exactly that deferred work. The worker re-parses the answer, so
+   one boundary serves transactions, history and undo alike.
+6. **C4 deferrals, each recorded with its owner:** dangling-reference listing on delete → C6/B2
+   (the dialog copy says so); reference pickers for `SIdRef` → C6/A4; rename-with-preview →
+   C6/B2; reorder UI → C10 (the worker `move` is implemented and unit-tested); package-object
+   creation + namespaced-attribute editing → C8/B3 (the helpers refuse with an honest message);
+   notes editing → C8/C9; graph SVG/PNG export → C7.
+7. **"New model" is a workbench helper** (blank L3V2 with model + compartment) — the library's
+   `SbmlDocument.createBlank()` yields no `<model>` (the M1 report's deviation 15); B3 may make
+   this a library helper later (its investigation list already carries the pattern).
+8. **True save-back needs `showOpenFilePicker`** — recorded as a follow-up in D27, not implemented
+   (an `<input type=file>` yields a `File`, not a handle); the FS-Access path writes to the
+   remembered/picked location and keeps name continuity for subsequent saves.
+9. **The CSV newline-escaping case is unit-tested with synthetic rows** — a newline cannot appear
+   in an XML attribute value (the parser normalises it to a space), so the e2e exercises
+   commas/quotes on a self-authored fixture and the unit test covers the RFC 4180 newline path.
+10. **The CSP `style-src` carries `'unsafe-inline'`** for CodeMirror's runtime style modules
+    (D29) — style-only widening; `script-src` stays strict (`'self' 'wasm-unsafe-eval'`). Without
+    it the editor renders unstyled AND the strict console assertion fails; hardening it back
+    needs a build-time CSS extraction plan.
+11. **CodeMirror 6 is bundled statically** (initial chunk 270.5 KB gz of the 400 KB budget —
+    D30); the `React.lazy` fallback boundary exists as a documented option but was not needed.
+12. **The `setMath` op serves the library's FULL formula-site set**, wider than the spec's F-MATH
+    list (API-FINDINGS C5-2) — recorded so the mismatch is not read as an invention; it is what
+    makes the 235-formula census sweep possible through the one editing path.
+13. **The whole M1 screenshot set was re-captured with GM2** — the C4/C5 drops changed the
+    inspector (editable form, the Infix control), so the regenerated shots show the current app;
+    a re-run of `scripts/take-screenshots.mjs` reproduces them (two shots differ by a single
+    antialiasing pixel across runs).
+
+#### Open API findings
+
+The full log is **`docs/API-FINDINGS.md`** — now **43 entries**: the 17 seeded from A1/A2 and the
+spec's known gaps (entry 16 updated: the infix text gap is FIXED by B1 + the A3 bridge), plus
+C0-1…3, C1-1…4, C1B-1…3, C2-1…3, C3-1…3, and the three groups M2 added:
+
+- **B1-1…B1-3 (NEW — library-side, for the maintainer):** the `multi` package's attribute-carrying
+  `ci` elements have no text form and no `Ci` accessor (the formulas are flagged, the editor opens
+  raw XML — correct); the faithful `cn` readings (`sep` position, `sbml:units`) live behind the
+  raw element, which A3 resolved inside the crate (`cnUnits()` landed; the residual is a public
+  `sep`-preserving payload reader, low priority); `Cn::type_().get()` panics on a malformed `type`
+  (a second instance of the guarded `get`/`get_checked` pattern).
+- **C4-1…C4-4 (landed with the C4 tasks):** the deferred constructors (the workbench brings its
+  own Rust helpers); the typed constructors not producing L3V2-clean documents (the create dialog
+  supplies the defaults); the missing detach/child-creation/deep-clone on the generic wrapper;
+  the structural-path colon gap (C6/C7 will meet it — the D15 `@path` selection form fails for
+  package objects until the TS parser is extended).
+- **C5-1…C5-3 (landed with C5):** the untrimmed `cnValue` payload vs the documented normalisation
+  (the sweep trims; the library could too); the wider-than-spec formula-site set (no change
+  proposed); the list-hosted formula fields (workbench-side fix, recorded for completeness).
+
+What M3 already carries: **B2** addresses entry 17 (no reference listing/rename) + C1-4 (rules
+carry no `id`) and feeds C6; **A4** upgrades the manifest's `SId` attributes to `SIdRef` +
+`refTargets` (the A2 convention; the manifest test that asserts `refTargets` appears nowhere must
+be updated deliberately); **C6/C7** must pick up C4-4 (the path parser's colons). No sweep
+failure produced a new API finding: the M2 sweep re-run found no breakage to attribute.
+
+#### Screenshots (milestone evidence)
+
+`docs/screenshots/`, captured by `scripts/take-screenshots.mjs` (reproducible; serves `web/dist`
+with `vite preview` and the pinned Chromium). The six M2 shots are new; the twelve M1 shots were
+re-captured in the same run and now show the post-M2 UI (deviation 13):
+
+| Shot                       | Light                          | Dark                         | Shows                                                                                                                                                                              |
+| -------------------------- | ------------------------------ | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Formula editor **(M2)**    | `formula-editor-light.png`     | `formula-editor-dark.png`    | the inspector of cholesterol's `reaction_1` with the C5 infix editor OPEN — the stored `k1 * species_1` in CodeMirror, the "parses" status and the live typeset preview              |
+| Save notice **(M2)**       | `save-notice-light.png`        | `save-notice-dark.png`       | the F-SAVE first-save formatting notice (File → Save) — the once-per-session dialog that explains the in-tag formatting change while the content is preserved                       |
+| Export menu **(M2)**       | `export-menu-light.png`        | `export-menu-dark.png`       | the single Export menu over cholesterol — the validation-report items enabled by the model's 300 issues, the graph items honestly disabled naming C7                                 |
+| (M1 set, re-captured)      | `overview/table/inspector/issues/network-state-*.png`, `welcome-light.png`, `navigator-search-dark.png` | — | the M1 report's table, now showing the post-C4/C5 app (the editable inspector form, the Infix control on formula fields)                                                          |
+
+#### Gate status at the milestone
+
+The last per-task run before this report is the C5 run (248 Vitest / 60 Playwright, wasm
+759.0 KB gz of 900 KB, JS 270.5 KB gz initial / 342.9 KB gz all-JS of 400 KB). The GM2 milestone
+run — after the screenshots, the script extension and this report — is recorded under "Latest
+gate results" above: **failed: 0, skipped: 0**, with the open-everything sweep re-run inside it.
+
+#### The M2 review gate — WAIVED by the human's standing instruction (no pause)
+
+SPEC §9.4 says: "Then stop and wait for human review before starting the next milestone,
+**unless the human has said to continue**." The human HAS said to continue. The standing
+instruction, conveyed to this run on 2026-12-15, reads verbatim:
+
+> "The human has explicitly instructed (2026-12-15): continue working through the whole plan
+> without confirmation pauses in the middle."
+
+Basis: the §9.4 "unless the human has said to continue" clause. Therefore **no pause happened at
+the M2 boundary and M3 (B2, A4, B3, C6, C7, C8, C9) proceeds** under the same instruction. The
+deliverable summary a reviewer would have seen at a pause is this section: what works (above),
+the deviations with reasons, the open API findings (43 entries in `docs/API-FINDINGS.md`), the
+sweep re-run (70/70) and the screenshots. The library branches (B1 `7b50834`, A3 `7aad549` on
+`integration/workbench`) remain local, ready for the maintainer to review; nothing was pushed.

@@ -25,6 +25,15 @@
  *                                the shot accordingly.
  *
  * Plus two extras kept from C1A: welcome-light (the landing state) and navigator-search-dark.
+ *
+ * The M2 milestone shots (task GM2 — the editor milestone, SPEC §9.4), light and dark:
+ *
+ *   formula-editor-light/dark   — the inspector of cholesterol's reaction_1 with the C5 infix
+ *                                 formula editor OPEN (CodeMirror, the stored `k1 * species_1`,
+ *                                 the "parses" status and the live preview);
+ *   save-notice-light/dark      — the F-SAVE first-save formatting notice (File → Save);
+ *   export-menu-light/dark      — the single Export menu over cholesterol (the validation-report
+ *                                 items enabled by the model's 300 issues).
  */
 
 import { spawn } from 'node:child_process';
@@ -99,6 +108,104 @@ async function openFirstMathField(page) {
   await page.waitForSelector('[data-testid="math-rendered"], [data-testid="math-fallback"], [data-testid="math-error"]', {
     timeout: 20_000,
   });
+}
+
+/** Pins the theme through the toggle (the button cycles system → light → dark) and verifies the
+ *  document's `data-theme` attribute — the shots must not depend on the OS preference. */
+async function setTheme(page, name) {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const current = await page.evaluate(() => document.documentElement.getAttribute('data-theme'));
+    if (current === name) {
+      return;
+    }
+    await page.getByTestId('theme-toggle').click();
+    await page.waitForTimeout(150);
+  }
+  throw new Error(`could not pin the theme to ${name}`);
+}
+
+/** M2 shot: the inspector of cholesterol's reaction_1 with the C5 formula editor open — the
+ *  same driving pattern as `e2e/formulaEditing.spec.ts` test 3 (the object route, the closed
+ *  `<details>`, the Infix button), stopping at the fully-open editor: the stored text loaded,
+ *  the status reading "parses" (the debounced worker parse answered) and the preview rendered.
+ *  The route selection retries: opening a document resets the route to `#/overview` AFTER its
+ *  await resolves (the store's history-replace), which can bounce an earlier hash assignment —
+ *  re-assigning after the reset lands on the object route. */
+async function shootFormulaEditor(page, name) {
+  const details = page.getByTestId('inspector-math-kineticLaw.math');
+  let opened = false;
+  for (let attempt = 0; attempt < 4 && !opened; attempt += 1) {
+    await page.evaluate(() => {
+      window.location.hash = '#/object/reaction/reaction_1';
+    });
+    try {
+      await details.waitFor({ timeout: 10_000 });
+      opened = true;
+    } catch {
+      await page.waitForTimeout(500); // bounced by a document-open route reset; retry
+    }
+  }
+  if (!opened) {
+    throw new Error('the reaction_1 kinetic-law field never appeared in the inspector');
+  }
+  const open = await details.evaluate((node) => node.open);
+  if (!open) {
+    await details.locator('summary').click();
+  }
+  await details.getByTestId('math-infix-button').click();
+  await page.waitForSelector('[data-testid="formula-editor"] .cm-content', { timeout: 20_000 });
+  // The opening text is the A3 verdict's; then the debounced parse must have answered.
+  await page.waitForFunction(
+    () => document.querySelector('[data-testid="formula-editor"] .cm-content')?.textContent?.includes('k1 * species_1'),
+    undefined,
+    { timeout: 20_000 },
+  );
+  await page.waitForFunction(
+    () => /parses/.test(document.querySelector('[data-testid="formula-status"]')?.textContent ?? ''),
+    undefined,
+    { timeout: 20_000 },
+  );
+  // The live typeset preview must be rendered in the shot (the C3 renderer's output).
+  await page.waitForSelector('[data-testid="formula-preview"] math, [data-testid="formula-preview"] svg, [data-testid="formula-preview-note"]', {
+    timeout: 10_000,
+  });
+  await page.waitForTimeout(300); // let the fonts and the preview settle
+  await shoot(page, name);
+  // Close the editor so the next shot starts from a clean inspector.
+  await details.getByTestId('formula-cancel').click();
+  await page.waitForSelector('[data-testid="formula-editor"]', { state: 'detached', timeout: 10_000 });
+}
+
+/** M2 shot: the F-SAVE first-save formatting notice (File → Save; the notice shows before the
+ *  first save of the tab session — the CANCEL keeps the flag unset, so every phase sees it). */
+async function shootSaveNotice(page, name) {
+  await page.getByTestId('file-menu').click();
+  await page.getByTestId('save-document').click();
+  await page.waitForSelector('[data-testid="save-notice-dialog"]', { timeout: 10_000 });
+  await page.waitForTimeout(300);
+  await shoot(page, name);
+  await page.getByTestId('save-notice-cancel').click();
+  await page.waitForSelector('[data-testid="save-notice-dialog"]', { state: 'detached', timeout: 10_000 });
+}
+
+/** M2 shot: the single Export menu over cholesterol — the menu's items render only while it is
+ *  open, so: open, wait for the validation-report items to become enabled (the auto-validation
+ *  must have landed its 300 issues), shoot the menu's honest enabled/disabled states, close. */
+async function shootExportMenu(page, name) {
+  await page.getByTestId('export-menu').click();
+  await page.waitForSelector('[aria-label="Export menu"]', { timeout: 10_000 });
+  await page.waitForFunction(
+    () => {
+      const button = document.querySelector('[data-testid="export-issues-csv"]');
+      return button !== null && !button.disabled;
+    },
+    undefined,
+    { timeout: 30_000 },
+  );
+  await page.waitForTimeout(300);
+  await shoot(page, name);
+  await page.getByTestId('export-menu').click(); // toggle closed again
+  await page.waitForSelector('[aria-label="Export menu"]', { state: 'detached', timeout: 10_000 });
 }
 
 async function shoot(page, name) {
@@ -190,6 +297,26 @@ try {
   await page.getByTestId('object-search').fill('COPASI');
   await page.waitForSelector('[data-testid="search-result"]');
   await shoot(page, 'navigator-search-dark');
+
+  // --- M2 milestone shots (task GM2): the editor milestone's evidence ---------------------------
+  // The document is ALREADY the open cholesterol model (the navigator-search shot above), so the
+  // M2 block does NOT reopen it: `openDocument` resets the route to `#/overview` after its await
+  // resolves, which races a following hash assignment (the store's history-replace). Clear the
+  // search, pin the theme explicitly (the toggle cycles system → light → dark, and the previous
+  // phase left it on dark), and drive the three shots on the open document.
+  await page.getByTestId('object-search').fill('');
+  await setTheme(page, 'light');
+
+  await shootFormulaEditor(page, 'formula-editor-light');
+  await shootSaveNotice(page, 'save-notice-light');
+  await shootExportMenu(page, 'export-menu-light');
+
+  // Dark phase: the same three shots on the same document and states.
+  await setTheme(page, 'dark');
+  await page.waitForTimeout(200);
+  await shootFormulaEditor(page, 'formula-editor-dark');
+  await shootSaveNotice(page, 'save-notice-dark');
+  await shootExportMenu(page, 'export-menu-dark');
 
   await browser.close();
   console.log(`screenshots written to ${SHOTS}`);
