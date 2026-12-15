@@ -15,7 +15,8 @@
  *     store discipline), and the history depth grows by exactly one;
  *  2. **undo** restores the byte-identical serialisation and the equation column follows back;
  *  3. **remove** — an existing product reference leaves via `edit.remove` (by path): one
- *     transaction, undoable;
+ *     transaction, undoable; and the MODIFIER side is exercised end to end too (add via the
+ *     picker — the equation shows it as `[E]` — remove, undo back through both states);
  *  4. **stoichiometry** — an existing reference's stoichiometry edits through the inspector's
  *     own `EditableAttribute` (the manifest's double widget), one transaction.
  *
@@ -181,6 +182,44 @@ test.describe('the reaction editor (task GHGAPS gap GAP-3; spec section 8 F-EDIT
 
     await page.getByTestId('undo-button').click();
     await expect(productRows(page)).toHaveCount(1, { timeout: 20_000 });
+    expect(await serialize(page)).toBe(baseline);
+    expect(errors).toEqual([]);
+  });
+
+  test('the modifier side: add via the species picker (the equation shows it as [E]) and remove it', async ({
+    page,
+  }) => {
+    const errors = collectErrors(page);
+    await openReaction1(page);
+    const baseline = await serialize(page);
+    const depthBefore = await historyDepth(page);
+    await expect(page.getByTestId('reaction-side-modifiers')).toContainText('species_1');
+
+    // Add a modifier: the picker offers the document's species; the new reference carries
+    // constant="false" (rule 21116) and lands in listOfModifiers as modifierSpeciesReference.
+    await page.getByTestId('reaction-add-picker-modifiers').selectOption('species_3');
+    await page.getByTestId('reaction-add-submit-modifiers').click();
+    await expect(
+      page.getByTestId('reaction-side-modifiers').getByTestId('reaction-ref-row'),
+    ).toHaveCount(2, { timeout: 20_000 });
+    expect(await historyDepth(page)).toBe(depthBefore + 1);
+    const xml = await serialize(page);
+    expect(xml).toMatch(/<modifierSpeciesReference[^>]*species="species_3"[^>]*>/);
+    const created = xml.match(/<modifierSpeciesReference[^>]*species="species_3"[^>]*>/)?.[0] ?? '';
+    expect(created).toContain('constant="false"');
+    // The equation column shows the modifier after the arrow as [E] (F-TABLES).
+    await expect(equationCell(page)).toContainText('[species_3]', { timeout: 20_000 });
+
+    // Remove it again: one transaction, the equation back, undo restores the baseline.
+    const rows = page.getByTestId('reaction-side-modifiers').getByTestId('reaction-ref-row');
+    await rows.nth(1).getByTestId('reaction-ref-remove').click();
+    await expect(rows).toHaveCount(1, { timeout: 20_000 });
+    await expect(equationCell(page)).not.toContainText('[species_3]', { timeout: 20_000 });
+    await page.getByTestId('undo-button').click();
+    await expect(rows).toHaveCount(2, { timeout: 20_000 });
+    expect(await serialize(page)).toBe(xml);
+    // And the pre-add baseline is one more undo away.
+    await page.getByTestId('undo-button').click();
     expect(await serialize(page)).toBe(baseline);
     expect(errors).toEqual([]);
   });
