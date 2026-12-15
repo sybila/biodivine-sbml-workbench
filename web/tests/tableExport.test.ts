@@ -109,6 +109,31 @@ describe('tableCellText (what a cell exports)', () => {
     expect(tableCellText(r, 'gone', NO_COUNTS)).toBe('');
   });
 
+  it('exports the FULL infix text of the rate law when the bridge verdict rides the row (GAP-1)', () => {
+    // The on-screen column shows the infix text (task GHGAPS, gap GAP-1); the export mirrors it
+    // in full — no truncation — and falls back to the stored XML when no text form exists.
+    const text = `k1 * ${'species_'.repeat(20)}x`;
+    const r = row({
+      kind: 'reaction',
+      rateLawXml: '<math xmlns="http://www.w3.org/1998/Math/MathML"><apply><times/></apply></math>',
+      rateLawInfix: { text, losslesslyEditable: true, marker: '«unsupported»', offenders: [] },
+    });
+    expect(tableCellText(r, 'rateLaw', NO_COUNTS)).toBe(text);
+    // A flagged formula exports its text as-is (the marker is part of it); the raw column keeps
+    // the source.
+    const flagged = row({
+      kind: 'reaction',
+      rateLawXml: '<math><ci multi:speciesReference="x">k</ci></math>',
+      rateLawInfix: {
+        text: '«unsupported»',
+        losslesslyEditable: false,
+        marker: '«unsupported»',
+        offenders: [{ xml: '<ci multi:speciesReference="x">k</ci>', opaque: true }],
+      },
+    });
+    expect(tableCellText(flagged, 'rateLaw', NO_COUNTS)).toBe('«unsupported»');
+  });
+
   it('carries the FULL rate-law XML (not the on-screen 64-character truncation)', () => {
     const xml = `<math xmlns="http://www.w3.org/1998/Math/MathML"><apply><times/><ci>${'k'.repeat(
       100,

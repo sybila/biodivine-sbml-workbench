@@ -33,6 +33,7 @@ used (§10.1); library tasks branch from `integration/workbench`.
 | 15  | **C7** network view, layout drawing                                                              | workbench  | `feat/c7-network` (kept; tip `670789d`) → merged `3d6063a` (`--no-ff`)                                                          | **done**                   | advisor-accepted — goal GC7 closed _done_; the gate record is the TASK-LOG GC7 block                                                  | F-NET (P1) + the F-PKG layout item as built: the reaction network (`#/network` — Cytoscape.js + fcose behind a React.lazy boundary, D30/D34: species/reaction nodes, compartment compounds, modifier edges dashed, issue overlay, search highlight, hide-species + editable currency-metabolite filters (persisted list, D36), "Use model layout" from the stored glyph positions (pure, exact-match-tested mapping — D37), two-way selection sync, SVG/PNG exports — the app's own serializer + rasterisation, D38 — wiring C4 part 2's Export-menu entries); the layout drawing (`#/layout` — faithful plain-SVG rendering of the stored glyphs and curves, D37); the `read.layout` protocol read (structural walk, D36). The graph counting convention is documented in ARCHITECTURE §4h and pinned by a sweep test that derives the expected counts from `read.list` (no hardcoded numbers). Also fixes the C1B `speciesRefsOf` bug (modifier references were silently dropped — the F-TABLES `[E]` column never fired). Budget gate re-accounted per SPEC §10.3 (D34): initial **351.4 KB gz** of 400, lazy **184.0 KB gz** reported, all-JS **535.3 KB gz** reported; wasm unchanged at **772.9 KB gz** of 900. Library untouched at `72b15a7`. |
 | 16  | **C8** package views                                                                             | workbench  | `feat/c8a-package-views` (kept; tip `e5ba778`) → merged `45fb44b` (`--no-ff`); `feat/c8b-comp-enable` (kept; tip `83601f4`) → merged `bd56c39` (`--no-ff`); `feat/c8b-addendum` (kept; tip `b7eb580`) → merged `9cf3065` (`--no-ff`)     | **done** (parts 1 + 2)     | advisor-accepted — goals GC8A and GC8B closed _done_; the gate records are the TASK-LOG GC8A/GC8B blocks                                                 | Part 1 (GC8A): the qual/fbc/groups dedicated views (F-PKG) — `#/package/qual` (the regulatory graph as plain SVG, D39/D37 precedent; the species table with initial/maximum levels; the transition table with each functionTerm rendered through the C3 pipeline), `#/package/fbc` (flux bounds RESOLVED to the bound parameters' values worker-side; the active objective with coefficients; gene products; the gene-product associations as readable boolean expressions — the pure `geneAssociations` parser/printer, the one parenthesis rule, raw-XML fallback for out-of-grammar forms; the species charge/formula columns join the component species table's defaults when fbc is declared), `#/package/groups` (one card per group, members resolved worker-side against the object index — the sid form, the @path form for id-less rules, unclickable list containers; the membership-badge column joins every table when groups is declared, and the CSV export reads the same walk). Visibility: the navigator offers a view ONLY for a declared package (the declaration scan — API-FINDINGS C1-2); the route stays total and answers an undeclared package with the honest not-declared state (D40). The three new reads (`read.qual`/`read.fbc`/`read.groups`) are structural walks (D39, extending D36); every value crosses as the STORED text (the malformed-fixture resilience is structural). Part 2 (GC8B): the comp dedicated view (`#/package/comp` — the definition tree with ports, the external definitions, the submodels, the replacement sites with the references resolved structurally and linked through the D15 @path/sid forms, the "not flattened" note; D41), the render/spatial raw-XML sections (`#/untyped/<name>` — the library's unmodelled-package explanation + the library's own lint + every element in the package's namespace as raw XML; D43), `edit.enablePackage` (the GB3 sequence, corrected by the three-way required policy derived from the library's value rules — groups-20103/req-10103 demand "false"; API-FINDINGS C8B-1; D42) + the overview's "Enable package…" dialog, namespaced-attribute editing (the edit.rs C8 promise: `ns` on setAttribute/clearAttribute) and package-object creation (D44), and the verified generic package tables for distrib/arrays/dyn/req/multi (the C8-1 sweep discipline; multi's ci-attribute formulas answer the not-lossless verdict). REMAINING (P2, C10): the multi dedicated view (species types/features/binding sites); the layout drawing already lives at `#/layout` (C7). |
 | 17  | **C9** showcase features, persistence, settings, polish                                          | workbench  | `feat/c9a-persistence-settings` (kept; tip `4606a86`) → merged into `main` as `d7fa11f`; `feat/c9b-showcase` (kept; tip `241cf04`) → merged into `main` as `764f78b` (`--no-ff`)                                                          | **done** (part 1 + part 2) | part 1: advisor-accepted (GC9A closed _done_). Part 2: advisor-accepted — goal GC9B closed _done_; the gate records are the TASK-LOG GC9B block and the C9 part 2 section above | Part 1 (GC9A) — persistence, settings, accessibility and performance polish: **F-PERSIST** (the autosave record = the last good serialisation, debounced 2 s, IndexedDB; the restore prompt on start; the recent-files list — 10 entries, name/size/date/snapshot, clearable, over-cap snapshots recorded without their text and the honest reason, D45; "clear all local data" wipes both stores + every `sbml-workbench:` key, D46); **F-SETTINGS** (the settings dialog: theme persisted + system-follows-`prefers-color-scheme`, label mode, validation on/off — OFF never hides the Validate button, debounce clamped [100, 2000] ms, currency-metabolite list, clear local data; all live + persisted, D48); **F-EDIT "Edit notes (P1)"** — the last protocol stub (`edit.setNotes`, the protocol is now TOTAL) + the inspector's textarea-with-sanitised-live-preview editor (the spec's lighter allowed shape, D45) + the byte-stable round trip; **polish** — the keyboard-only navigation e2e (all panes + dialogs + focus management), the responsive single-column e2e (< 900 px), axe over the C9 surfaces in light AND dark (zero serious), the TTI/fixture-timing budgets wired as gate 5b (`scripts/check-perf-budgets.mjs`, methodology D47); the screenshot set refreshed (22 shots, the settings dialog + the restore prompt added). Budgets: initial JS **362.8 KB gz** of 400 (entry 285.2 + worker 77.7), wasm **776.7 KB gz** of 900, TTI median **84 ms** of 2500, cholesterol open+validate median **492 ms** of 1000. Part 2 (GC9B) — the library showcase and the P1 opening extras: **F-SHOWCASE** — the "About this library" page (`#/about`, a lazy chunk: the version compiled into the app FROM THE BUILD (wasm/build.rs reads Cargo.lock → `libraryVersion()` → `read.libraryInfo`; the tests compare against cargo's metadata), the rule-table coverage numbers at RUNTIME, docs.rs (rel noopener noreferrer) and the real Rust/JS usage snippets; the API peek — the inspector's `</>` toggle generating Rust + JS snippets from the manifest and the object's structural path (golden strings cross-checked against the built `.d.ts` AND the library's sources; subtype attributes get the Rust downcast + an honest JS note, API-FINDINGS C9B-1); the repair walkthrough — the self-authored "Fix a broken model" example (three planted rules 20517/20618/10215, verified: repairing all three leaves the report EMPTY) with a rule-id-driven side panel (a fourth grid column / tab) whose completion criterion is the planted rule ids resolved; the e2e follows the panel through the real editors to the clean end state. **F-OPEN P1** — Open from URL (CORS fetch, the clear blocked message, no proxy) and Open from BioModels (implemented because the API's `Access-Control-Allow-Origin: *` was VERIFIED against the live service first — D50's curl evidence + the manual Chromium run on BIOMD0000000010); the CSP `connect-src` widening recorded (D49) and the privacy audit (`e2e/privacy.spec.ts`) gates the same-origin-only rule. Budgets: initial JS **370.2 KB gz** of 400, wasm **776.8 KB gz** of 900, TTI median **84 ms**, fixture open+validate median **506 ms**. NOT built here (P2, C10): the `window.sbmlWorkbench` console-handle expansion (the read-only serialize/historyState handle already exists, D26). |
+| 17+ | **GHGAPS** close the §8 P0/P1 gaps: GAP-1/2 (table math columns) + GAP-3 (reaction editor) | workbench | `feat/gh-gaps` (kept) → merged into `main` (`--no-ff`) | **done** | advisor-accepted — goal GHGAPS; the gate record is the GHGAPS section below and the TASK-LOG GHGAPS block | The three GAPS the M3 report listed, IMPLEMENTED (nothing descoped; `docs/SPEC.md` untouched): GAP-1 — the rate-law column shows the A3 bridge's infix text (worker-side, inside the one-request-per-page batch; flagged formulas keep the honest marker; the stored MathML stays reachable through the new `math (stored)` column; D54 closes D21's deferral; row-build measured: median 3.44 ms for cholesterol's 52-reaction page, ~9 µs per kinetic law — no cache needed); GAP-2 — the `mathFormula` column renders `x = f(...)` / `d(x)/dt = f(...)` (`lib/ruleFormula.ts`, the pure formatter; the no-left-hand-side kinds answer the honest empty state; coverage pinned against the real manifest); GAP-3 — the inspector's reaction-reference section (D55): `read.object`'s reaction-only `reactionSides` field, add/remove through the generic `edit.create`/`edit.remove` (ONE undoable transaction each; new references carry `constant="false"` — rule 21116, API-FINDINGS C4-2), stoichiometry through the inspector's `EditableAttribute`, the C6 manifest-driven species picker; the equation column and issue badges refresh through the revision-tagged discipline. Tests: `tests/ruleFormula.test.ts`, `tests/rateLawInfix.test.ts`, `tests/workerReactionSides.test.ts`, `e2e/reactionEditing.spec.ts`, the updated `e2e/tables.spec.ts` + `tests/tableExport.test.ts`. Budgets: initial JS 373.0/400 KB gz, wasm 776.8/900, TTI 84 ms, fixture open+validate 506 ms — all green. Library untouched at `72b15a7`. |
 | 18  | **C10** P2 items                                                                                 | workbench  | —                                                                                                                                      | planned                    | —                                                                                                                                     | depends on everything above                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 
 ## Notes on the plan
@@ -51,6 +52,31 @@ used (§10.1); library tasks branch from `integration/workbench`.
   A4 `3ffabf2` → B3 `72b15a7`). `main` untouched; nothing pushed.
 
 ## Latest gate results
+
+### GHGAPS — `scripts/verify.sh` run (2026-12-15, this machine; full log `/sandbox/verify-ghgaps.log` on the feature branch's tip — failed: 0, skipped: 0)
+
+| Gate | Result |
+| --- | --- |
+| 1. cargo fmt + clippy (`wasm/`) | pass (no Rust change) |
+| 2. build-wasm.sh | pass |
+| 3. lint / typecheck / format:check | pass |
+| 3b. honest-copy audit | pass |
+| 4. Vitest | pass — **417 tests / 48 files** (the 17 new: `tests/ruleFormula.test.ts` 8, `tests/rateLawInfix.test.ts` 4, `tests/workerReactionSides.test.ts` 4, + the `tests/tableExport.test.ts` infix-export test; the open-everything sweep re-run leaves `docs/m1-sweep-results.md` byte-identical) |
+| 5. build + budgets | pass — initial JS **373.0/400 KB gz** (entry 294.8 + worker 78.2; +2.8 KB from C9B's 370.2), lazy 196.6 (7 chunks), wasm **776.8/900 KB gz** unchanged |
+| 5b. perf budgets | pass — TTI median **84 ms** of 2500; cholesterol open+validate median **506 ms** of 1000 |
+| 6. Playwright | pass — **137 tests** (the 4 new `e2e/reactionEditing.spec.ts`; the updated `e2e/tables.spec.ts` rate-law-infix assertion) |
+
+The row-build timing the advisor asked for is measured inside gate 4 (`tests/rateLawInfix.test.ts`
+logs it): the cholesterol reactions page (52 rows, all with kinetic laws) rebuilds in a median
+**3.44 ms** (5 runs, 3.10–5.31); a scratch 2 000-reaction model with a kinetic law on every
+reaction (`/sandbox/scratch-ghgaps/measure.mjs`) measures a median **18.5 ms** for all 2 000 laws
+(~9 µs each) — a full 200-row page of reactions adds ~2 ms. No per-(revision, reaction) cache was
+needed; the C1B scroll test, the budgets and the open+validate budget stay green.
+
+One new API finding: **GH-1** (low; `docs/API-FINDINGS.md`) — a `<math>` with bare-text content
+(an implicit `cn`) is invisible to the formula tree AND prints as empty text; the table's cells
+degrade honestly, the inspector typesets empty math for that shape (a pre-existing C3 gap for a
+document shape no fixture uses). The consolidated findings count moves 56 → **57** (GFINAL's input).
 
 ### GM3 — `scripts/verify.sh` run (2026-12-16, this machine; full log `/sandbox/verify-gm3.log` on the milestone tree — failed: 0, skipped: 0)
 
@@ -983,9 +1009,11 @@ The full ADR-style records are in `docs/DECISIONS.md` (D31–D53 for M3); the mi
 #### The §8 feature-by-feature checklist (P0/P1) — the §12 product-DoD input
 
 Status per bullet of SPEC §8: **done** (with a test that EXISTS in the tree and passes in the
-recorded GM3 run), **deviation** (a recorded D-entry), or **GAP** (the spec bullet is not fully
-shipped — listed for the orchestrator to resolve before GFINAL; no item is descoped here and
-`docs/SPEC.md` is untouched). Unit tests live in `web/tests/`, e2e in `web/e2e/`.
+recorded run — the GM3 run for the M3 report's own rows, the GHGAPS run for the three bullets
+task GHGAPS closed), **deviation** (a recorded D-entry), or — historically — **GAP** (a spec bullet
+that was not fully shipped when the M3 report was written; task GHGAPS IMPLEMENTED all three,
+nothing is descoped and `docs/SPEC.md` is untouched). Unit tests live in `web/tests/`, e2e in
+`web/e2e/`.
 
 **F-OPEN (P0) — complete.**
 
@@ -1008,15 +1036,15 @@ shipped — listed for the orchestrator to resolve before GFINAL; no item is des
 | Validation summary, rendered notes, creators/dates | done | `src/views/OverviewView.tsx` (`model-creators`; Dublin Core reads in `lib/outline.ts`); sanitised notes `tests/sanitize.test.ts`; `e2e/inspectSweep.spec.ts`: "malicious notes are neutralised…" |
 | "What the validator checked" box + the honest not-performed note | done | C1A's coverage box over the 733-rule table; the GB3 buckets (`core:138` + ten packages + `lint:5`) checked by `tests/aboutCoverage.test.ts`: "the buckets sum to the rule total" (shared with the About page) |
 
-**F-TABLES (P0) — complete except two bullets (GAP-1, GAP-2 below).**
+**F-TABLES (P0) — complete (the two math bullets closed by task GHGAPS; D54).**
 
 | Bullet | Status | Evidence |
 | --- | --- | --- |
 | One virtualised table per component type; package types when declared | done | `e2e/tables.spec.ts` (6 tests); `tests/packageTablesC8b.test.ts` (multi/distrib/arrays/dyn/req); `e2e/packageViewsC8b.spec.ts`: "multi: the speciesTypes table renders the library's four species types", "distrib, arrays, dyn, req: their fixtures render with the package sections and no errors" |
 | Columns from the manifest; defaults + column picker; sort/filter over id and name | done | `e2e/tables.spec.ts`: "a declared package shows its attributes; an undeclared one does not", "a filter change issues exactly one bounded request; the rows follow", "a sort toggle issues one worker-side request with the sort" |
 | Reactions: equation column `2 A + B ⇌ C`, modifiers `[E]` | done | `tests/reactionEquation.test.ts` (4 describes; the spec example and the four cases); the C1B modifier-drop bug fixed in C7 (deviation 15) |
-| Reactions: a **rate law column in infix** | **GAP-1** | see the gaps below |
-| Rules and assignments show `x = f(...)` / `d(x)/dt = f(...)` | **GAP-2** | see the gaps below |
+| Reactions: a **rate law column in infix** | done (GHGAPS closed GAP-1) | D54; `tests/rateLawInfix.test.ts`: "cholesterol: every reaction row carries the A3 verdict; reaction_1 is `k1 * species_1`" + "an ACTUAL flagged formula (the census's multi ci-attribute case) drops the verdict honestly" (the honest raw fallback against a real flagged kinetic law, `test-inputs/multi/multi_example4.xml`); `e2e/tables.spec.ts`: "a reaction page — equation column included — arrives in exactly one request" (the infix cell on cholesterol's `reaction_1`); the row-build timing is measured and bounded (median 3.44 ms for the 52-reaction page — the GHGAPS TASK-LOG block) |
+| Rules and assignments show `x = f(...)` / `d(x)/dt = f(...)` | done (GHGAPS closed GAP-2) | D54; `tests/ruleFormula.test.ts`: "formatRuleFormula (spec section 8 F-TABLES; task GHGAPS gap GAP-2)" — every kind the manifest exposes (the completeness walk over the real manifest; the no-lhs kinds — algebraicRule, constraint, delay, localParameter — answer the honest empty state, stated in a test); `tests/rateLawInfix.test.ts`: "every rule kind renders its honest form; the constraint (no lhs) answers absent; mathXml stays reachable" |
 | AC: 5 000-species scroll at 60 fps | done | `e2e/speciesScroll.spec.ts`: "scrolls the species table within the 60 fps frame budget" (median 16.7 ms/frame vs the D14 thresholds) |
 | AC: the equation formatter covers stoichiometry 1, non-integer, missing, reversible/irreversible | done | `tests/reactionEquation.test.ts`: "formatStoichiometry (the four spec cases start here)", "formatReactionEquation (the spec example and the four cases)" |
 
@@ -1052,7 +1080,7 @@ shipped — listed for the orchestrator to resolve before GFINAL; no item is des
 | AC: cholesterol shows the library's native issue count | done | `tests/issueCountParity.test.ts`: "the cholesterol fixture: library-direct == worker conversion == recorded constant" (300; the severity/kind/per-rule distribution too); `e2e/issues.spec.ts`: "the status bar shows exactly the recorded issue counts (recorded AND live-checked)" |
 | AC: clicking an issue selects the element and scrolls the table | done | `e2e/issues.spec.ts`: "clicking an issue selects the element: inspector AND the table scrolled to the row" |
 
-**F-EDIT (P0 core; P1 reference half) — complete except the Reaction-editor bullet (GAP-3).**
+**F-EDIT (P0 core; P1 reference half) — complete (the Reaction-editor bullet closed by task GHGAPS; D55).**
 
 | Bullet | Status | Evidence |
 | --- | --- | --- |
@@ -1061,7 +1089,7 @@ shipped — listed for the orchestrator to resolve before GFINAL; no item is des
 | Delete confirmation lists dangling references (P1, B2) | done | `e2e/references.spec.ts`: "deleting a referenced species lists its dangling references in the confirmation" |
 | Duplicate = deep clone with fresh ids | done | `tests/workerEdits.test.ts`; `e2e/editing.spec.ts` (the cycle above) |
 | Reorder within a list (P2) | worker done, UI is C10 | the worker `move` op is implemented and unit-tested (`tests/workerEdits.test.ts`); the drag/reorder UI is a P2 item for C10 (recorded in the C4 row) |
-| **Reaction editor (P1): add/remove reactants, products, modifiers with species pickers and stoichiometry** | **GAP-3** | see the gaps below |
+| **Reaction editor (P1): add/remove reactants, products, modifiers with species pickers and stoichiometry** | done (GHGAPS closed GAP-3) | D55; `tests/workerReactionSides.test.ts`: "the reaction reference sides (task GHGAPS gap GAP-3)" — the sides read, add/remove = ONE undoable transaction each (history +1, undo restores byte-identical serialisation), `constant="false"` asserted in the serialised output (rule 21116; API-FINDINGS C4-2); `e2e/reactionEditing.spec.ts`: the four tests on cholesterol's `reaction_1` (the species picker + stoichiometry add with the equation column updating, the product removal, the stoichiometry edit, each with the history/serialisation oracle and zero console errors) |
 | Edit notes (P1) — the spec's lighter allowed shape | done (deviation 11) | D45; `tests/workerSetNotes.test.ts`: "the notes editing (task C9, F-EDIT 'Edit notes')"; `e2e/notesEditing.spec.ts`: "the notes editor replaces the notes in one transaction, sanitised, and undo restores them" |
 | Edit annotations (P2) | C10 | not built; the raw annotation view exists (F-INSPECT) |
 | New model = blank L3V2 with model + compartment | done | D25-era C4A helper; `e2e/smoke.spec.ts` (the blank document) + the overview's honest em dash before it (M1 deviation 15) |
@@ -1149,7 +1177,15 @@ shipped — listed for the orchestrator to resolve before GFINAL; no item is des
 (document comparison), the multi dedicated view, layout-position saving, the annotation editor,
 the reorder UI, the console-handle expansion, the self-contained HTML report.
 
-#### The three GAPS — for the orchestrator to resolve before GFINAL
+#### The three GAPS — RESOLVED by task GHGAPS (2026-12-15): all three implemented, none descoped
+
+> **Resolution (GHGAPS).** The orchestrator chose "implement" for all three (the human's standing
+> instruction: complete everything; no §14 descope was recorded and `docs/SPEC.md` stays
+> byte-identical). GAP-1 + GAP-2 share the worker-side A3-bridge path (decision D54, D21's
+> deferral closed); GAP-3 is the inspector's reaction-reference section (decision D55). The
+> §8 checklist rows above carry the test references; the gate record is the GHGAPS section under
+> "Latest gate results" and the GHGAPS block of `/sandbox/TASK-LOG.md`. The audit text below is
+> kept unchanged as the historical record.
 
 No P0/P1 item was descoped by this report and `docs/SPEC.md` is byte-identical (verified with
 `git diff` before the commit). The three bullets below are NOT fully shipped; each needs either
@@ -1196,10 +1232,11 @@ not this report's):
 
 #### The §12 product-DoD checklist — started here, closed by GFINAL
 
-- [~] **Every P0/P1 feature implemented with its ACs covered, or marked descoped in SPEC.md's
-  changelog with a reason.** M3 status: every P0/P1 bullet of §8 is done with a passing test
-  EXCEPT the three GAPS above (awaiting the orchestrator's implement-or-descope decision); no
-  descope has been recorded (no §14 entries were made — `docs/SPEC.md` untouched).
+- [x] **Every P0/P1 feature implemented with its ACs covered, or marked descoped in SPEC.md's
+  changelog with a reason.** Status (GHGAPS, 2026-12-15): every P0/P1 bullet of §8 is done with a
+  passing test — the three GAPS the M3 report listed are IMPLEMENTED (not descoped; `docs/SPEC.md`
+  untouched, no §14 entries): GAP-1/GAP-2 by task GHGAPS (D54) and GAP-3 by the same task (D55);
+  see the §8 checklist rows above for the test references. Nothing remains open.
 - [x] **The app opens, validates, edits and saves every model in `public/examples/` and every
   `test-inputs/` fixture without a wasm trap.** The e2e "open everything" sweep =
   `tests/openEverythingSweep.test.ts`: 71/71 fixtures, 0 traps, 0 findings, the artifact

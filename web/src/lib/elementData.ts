@@ -158,20 +158,88 @@ export function isReactionItem(listName: string, itemKind: string): boolean {
   return listName === 'listOfReactions' || itemKind === 'reaction';
 }
 
-/** The `<math>` subtree of the reaction's kinetic law, as XML text, or `null` (no kinetic law, or
- *  a kinetic law with no math — a broken document shows nothing rather than a guess). */
-export function kineticLawMathXml(reaction: OutlineElement): string | null {
+/** The `<kineticLaw>`'s `<math>` element of a reaction, or `null` (no kinetic law, or a kinetic
+ *  law with no math — a broken document shows nothing rather than a guess). The rate-law column's
+ *  two renderings start here: the infix text goes through the A3 bridge on this element
+ *  (`worker/document.ts`, task GHGAPS gap GAP-1), the stored source is its `toXmlString()`. */
+export function kineticLawMathElement(reaction: OutlineElement): OutlineElement | null {
   for (const child of reaction.childElements()) {
     if (child.localName() !== 'kineticLaw') {
       continue;
     }
     for (const grand of child.childElements()) {
       if (grand.localName() === 'math') {
-        return grand.toXmlString();
+        return grand;
       }
     }
   }
   return null;
+}
+
+/** The `<math>` subtree of the reaction's kinetic law, as XML text, or `null` (no kinetic law, or
+ *  a kinetic law with no math — a broken document shows nothing rather than a guess). */
+export function kineticLawMathXml(reaction: OutlineElement): string | null {
+  const math = kineticLawMathElement(reaction);
+  return math === null ? null : math.toXmlString();
+}
+
+/* -------------------------------------------------------------------------------------------- */
+/* Reaction reference sides (spec section 8 F-EDIT "Reaction editor"; task GHGAPS gap GAP-3)     */
+/* -------------------------------------------------------------------------------------------- */
+
+/** One reactant/product/modifier reference of a reaction, with the STORED attribute text and the
+ *  structural path the edit surface addresses it by (a `speciesReference` carries no id and
+ *  appears in no component table). */
+export interface ReactionRefInfo {
+  listName: string;
+  path: string;
+  species: string | null;
+  stoichiometry: string | null;
+  constant: string | null;
+}
+
+/** The three reference sides of a reaction element (the `read.object` `reactionSides` field). */
+export interface ReactionSidesData {
+  reactants: ReactionRefInfo[];
+  products: ReactionRefInfo[];
+  modifiers: ReactionRefInfo[];
+}
+
+const REACTION_SIDE_FIELDS: ReadonlyArray<[string, keyof ReactionSidesData]> = [
+  ['listOfReactants', 'reactants'],
+  ['listOfProducts', 'products'],
+  ['listOfModifiers', 'modifiers'],
+];
+
+/** The reaction's reference sides, read off the raw element tree. Every reaction answers the
+ *  three sides (a reaction with no reference containers yet gets empty sides — the add controls
+ *  of the inspector's section are what fill them, one transaction each). Non-reference elements
+ *  inside the containers are skipped (the containers hold `speciesReference` /
+ *  `modifierSpeciesReference` items; an `annotation` or a broken-document stray is not a
+ *  reference). Pure; `tests/workerReactionSides.test.ts` pins it against the built wasm module. */
+export function reactionSidesOf(reaction: OutlineElement): ReactionSidesData {
+  const sides: ReactionSidesData = { reactants: [], products: [], modifiers: [] };
+  for (const child of reaction.childElements()) {
+    const name = child.localName();
+    const field = REACTION_SIDE_FIELDS.find(([listName]) => listName === name);
+    if (field === undefined) {
+      continue;
+    }
+    for (const ref of child.childElements()) {
+      const refName = ref.localName();
+      if (refName !== 'speciesReference' && refName !== 'modifierSpeciesReference') {
+        continue;
+      }
+      sides[field[1]].push({
+        listName: name,
+        path: ref.path(),
+        species: ref.attribute('species') ?? null,
+        stoichiometry: ref.attribute('stoichiometry') ?? null,
+        constant: ref.attribute('constant') ?? null,
+      });
+    }
+  }
+  return sides;
 }
 
 /* -------------------------------------------------------------------------------------------- */
@@ -214,21 +282,28 @@ export function mathFieldsOf(element: OutlineElement): Array<{ field: string; xm
   return fields;
 }
 
-/** The first `<math>` element at or below the element (the table's `mathXml` column for rules,
- *  constraints and initial assignments), or `null`. */
-export function firstMathXml(element: OutlineElement): string | null {
+/** The first `<math>` element at or below the element (the tree node the worker's bridge walks),
+ *  or `null`. */
+export function firstMathElement(element: OutlineElement): OutlineElement | null {
   if (element.localName() === 'math') {
-    return element.toXmlString();
+    return element;
   }
   const stack: OutlineElement[] = [...element.childElements()];
   while (stack.length > 0) {
     const child = stack.pop() as OutlineElement;
     if (child.localName() === 'math') {
-      return child.toXmlString();
+      return child;
     }
     stack.push(...child.childElements());
   }
   return null;
+}
+
+/** The first `<math>` element at or below the element (the table's `mathXml` column for rules,
+ *  constraints and initial assignments), or `null`. */
+export function firstMathXml(element: OutlineElement): string | null {
+  const math = firstMathElement(element);
+  return math === null ? null : math.toXmlString();
 }
 
 /** The element's `<notes>` child as XML text, or `null` (the inspector sanitises it with

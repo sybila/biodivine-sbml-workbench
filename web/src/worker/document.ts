@@ -87,15 +87,18 @@ import {
 } from '../lib/manifest';
 import {
   childListsOf,
+  firstMathElement,
   firstMathXml,
   isReactionItem,
-  kineticLawMathXml,
+  kineticLawMathElement,
   mathFieldsOf,
   notesXmlOf,
   reactionEquationOf,
+  reactionSidesOf,
   typedAttributeRead,
   type TypedContext,
 } from '../lib/elementData';
+import { formatRuleFormula, ruleFormulaLhs } from '../lib/ruleFormula';
 import { queryEntries } from '../lib/listQuery';
 import { HandleNotFound, InvalidRequest, NoDocument, rethrowEditError } from './errors';
 import { SnapshotHistory, type HistoryLimits } from './history';
@@ -623,24 +626,60 @@ export class DocumentSession {
         handle,
       };
       if (columns.length > 0) {
-        row.values = this.readColumnValues(entry.element, columns, attributeByName);
+        row.values = this.readColumnValues(entry.element, entry.kind, columns, attributeByName);
       }
       if (isReaction) {
-        // The equation column's data and the read-only rate-law column ride along in the same
-        // page request (the advisor's one-request-per-page invariant, equations included).
+        // The equation column's data and the rate-law column ride along in the same page request
+        // (the advisor's one-request-per-page invariant, equations included). The rate law ships
+        // BOTH renderings (task GHGAPS, gap GAP-1): the stored MathML source (`rateLawXml`) and
+        // the A3 bridge's infix verdict (`rateLawInfix`) the column shows by default. The bridge
+        // walk is read-convert-drop like `math()`'s (spec section 5.1 rule 6); the row-build cost
+        // is measured and recorded in the GHGAPS block of /sandbox/TASK-LOG.md.
         row.equation = reactionEquationOf(entry.element);
-        row.rateLawXml = kineticLawMathXml(entry.element);
+        const mathElement = kineticLawMathElement(entry.element);
+        row.rateLawXml = mathElement === null ? null : mathElement.toXmlString();
+        row.rateLawInfix = this.infixVerdictOf(mathElement);
       }
       items.push(row);
     }
     return { revision: this.revision, listName, total, items };
   }
 
+  /** The A3 bridge's infix verdict on one `<math>` element (task GHGAPS, gaps GAP-1/GAP-2), or
+   *  `null` when there is no element or it sits outside the subset the library models (then
+   *  `MathNode.fromElement` answers nothing and no honest text form exists). Read-convert-drop:
+   *  the wrapper the walk creates is freed before the method returns (spec section 5.1 rule 6),
+   *  exactly like `math()`'s bridge use. */
+  private infixVerdictOf(mathElement: OutlineElement | null): InfixVerdict | null {
+    if (mathElement === null) {
+      return null;
+    }
+    // `OutlineElement` is the structural subset the wasm `XmlElement` satisfies (lib/outline.ts);
+    // the binding's `fromElement` takes the concrete type.
+    const node = sbml.MathNode.fromElement(mathElement as sbml.XmlElement);
+    if (node === undefined || node === null) {
+      return null;
+    }
+    try {
+      return toInfixVerdict(node.toInfix());
+    } finally {
+      try {
+        node.free();
+      } catch {
+        // A wrapper the garbage collector already finalised; nothing to drop.
+      }
+    }
+  }
+
   /** The typed values of the requested columns of one element (the table cells). The special
-   *  `mathXml` column reads the first `<math>` descendant; `equation`/`rateLaw` are reaction row
-   *  fields and are ignored here. Unknown column names answer `untyped` with the raw text. */
+   *  `mathXml` column reads the first `<math>` descendant; `mathFormula` renders the
+   *  `x = f(...)` / `d(x)/dt = f(...)` form of the MathML-carrying kinds (task GHGAPS, gap GAP-2;
+   *  `lib/ruleFormula.ts` decides the left-hand side per kind, the A3 bridge the right-hand
+   *  side); `equation`/`rateLaw` are reaction row fields and are ignored here. Unknown column
+   *  names answer `untyped` with the raw text. */
   private readColumnValues(
     element: OutlineElement,
+    itemKind: string,
     columns: readonly string[],
     attributeByName: ReadonlyMap<string, ManifestAttribute>,
   ): Record<string, AttributeValueRead> {
@@ -650,6 +689,10 @@ export class DocumentSession {
       for (const column of columns) {
         if (column === 'equation' || column === 'rateLaw') {
           continue; // reaction row fields
+        }
+        if (column === 'mathFormula') {
+          values[column] = this.mathFormulaRead(element, itemKind);
+          continue;
         }
         if (column === 'mathXml') {
           const xml = firstMathXml(element);
@@ -671,6 +714,27 @@ export class DocumentSession {
       this.releaseTyped(context);
     }
     return values;
+  }
+
+  /** The `mathFormula` cell of one row (task GHGAPS, gap GAP-2; spec section 8 F-TABLES:
+   *  "Rules and assignments show `x = f(...)` or `d(x)/dt = f(...)`"). The left-hand side comes
+   *  from the kind and the raw attribute (`lib/ruleFormula.ts`); the right-hand side is the A3
+   *  bridge's infix text of the first `<math>` descendant. The honest empty state (`absent`) is
+   *  answered when there is nothing to show: a kind with no left-hand side (algebraic rule,
+   *  constraint, delay, local parameter), an absent left-hand-side attribute, no `<math>`, or a
+   *  `<math>` outside the subset the library models. The stored source stays reachable through
+   *  the `mathXml` column either way — never a silent gap. */
+  private mathFormulaRead(element: OutlineElement, itemKind: string): AttributeValueRead {
+    const lhs = ruleFormulaLhs(itemKind, (name) => rawAttributeOf(element, name));
+    if (lhs === null) {
+      return { state: 'absent' };
+    }
+    const verdict = this.infixVerdictOf(firstMathElement(element));
+    if (verdict === null) {
+      return { state: 'absent' };
+    }
+    const formula = formatRuleFormula(lhs, verdict.text);
+    return formula === null ? { state: 'absent' } : { state: 'ok', value: formula };
   }
 
   /* ------------------------------------------------------------------------------------------ */
@@ -751,6 +815,11 @@ export class DocumentSession {
         rawXml: annotationXml,
       },
       childLists: childListsOf(element, listJsName),
+      // The reaction reference sides (task GHGAPS, gap GAP-3; spec section 8 F-EDIT "Reaction
+      // editor"): present for reactions only; the inspector's section renders them and every
+      // add/remove/stoichiometry edit goes through the generic edit surface by each reference's
+      // path, one transaction each.
+      reactionSides: kind === 'reaction' ? reactionSidesOf(element) : undefined,
     };
   }
 

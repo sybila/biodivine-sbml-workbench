@@ -1098,6 +1098,65 @@ the absent-attribute "set" control, the malformed-value repair path, the infix f
 **The protocol gained one message**: `read.libraryInfo` → `{ libraryVersion }` (the worker reads
 the module's build-time constant; no document involved).
 
+## 4m. The table math columns and the reaction reference editor (SPEC §8 F-TABLES / F-EDIT — as built at GHGAPS)
+
+The two gaps the M3 report flagged (GAP-1, GAP-2 — the spec's F-TABLES bullets the tables had not
+shipped) and the third (GAP-3 — the F-EDIT "Reaction editor" for an EXISTING reaction), closed in
+one task. Decisions: D21 (closed), D54, D55.
+
+**The rate-law column is infix (GAP-1).** The worker's reaction row builder computes the A3
+bridge's verdict for every kinetic law INSIDE the one-request-per-page batch
+(`DocumentSession.infixVerdictOf`: `MathNode.fromElement` → `toInfix` → validate at the boundary →
+`free`, read-convert-drop like `math()`), and the row carries BOTH `rateLawXml` (the stored
+source) and `rateLawInfix` (the verdict: `text`, `losslesslyEditable`, `marker`, `offenders`).
+The cell shows the infix text; a flagged (non-lossless) formula keeps the honest marker — the
+text carries the printer's `«unsupported»` where a construct has no text form, and the cell's
+tooltip says the loss is real and where the stored source lives. A `<math>` outside the subset
+the library models has no text form (`rateLawInfix: null`): the cell falls back to the stored
+source, labelled as such. The raw MathML stays reachable through the `math (stored)` column the
+reaction table now offers (the column picker). The CSV export mirrors the column: the infix text
+in full, the stored XML as the fallback.
+
+**Row-build timing (the advisor's condition).** The bridge walk costs ~9 µs per kinetic law: the
+cholesterol reactions page (52 rows, all with laws) rebuilds in a median 3.44 ms (5-run, under
+verify); a scratch 2 000-reaction model (every reaction with a kinetic law,
+`/sandbox/scratch-ghgaps/measure.mjs`) measures a median 18.5 ms for all 2 000 laws — a full
+200-row page of reactions adds ~2 ms. No per-(revision, reaction) cache was needed; the
+measurement is the escape-valve trigger if a future fixture makes it bind.
+
+**The `x = f(...)` / `d(x)/dt = f(...)` column (GAP-2).** `lib/ruleFormula.ts` is the PURE
+formatter: the left-hand side per kind (`assignmentRule`/`rateRule` read `variable`,
+`initialAssignment` reads `symbol`; the rate form is `d(x)/dt`), the right-hand side is the same
+bridge's infix text of the first `<math>` descendant; the worker computes the cell
+(`mathFormulaRead`) and the row's `values` record carries it like any requested column. The kinds
+with NO left-hand side — `algebraicRule`, `constraint`, `delay`, `localParameter` — answer the
+honest empty state (an em dash whose tooltip says why; the stored source stays in the `math`
+column): never an invented `x = …`, never a silent gap. The column's default set: the rules and
+initial assignments default to `formula`; the no-lhs kinds keep the raw `math` as their default.
+`tests/ruleFormula.test.ts` walks the REAL manifest (every class carrying a `<math>` child) and
+pins the coverage — the table kinds are formatted, the nine exceptions (kineticLaw, eventAssignment,
+trigger, functionDefinition, functionTerm, index, priority, uncertParameter, uncertSpan) are each
+documented as rendering where they belong.
+
+**The reaction reference editor (GAP-3).** `read.object` gained a reaction-only field,
+`reactionSides`: the three sides with each reference's STORED text (`species`, `stoichiometry`,
+`constant`) and the structural `path` the edit surface addresses it by (a `speciesReference`
+carries no id and appears in no component table — the path is the only honest address). The
+inspector's `ReactionReferencesSection` (between Structure and the math fields) renders the sides
+and performs every change through the GENERIC edit surface — `edit.create` (parent = the reaction,
+`listName` = the side's container; the new reference carries `constant="false"`, L3V2 rule 21116,
+because the library's typed constructors do not set it — API-FINDINGS C4-2), `edit.remove` by
+path, and the stoichiometry through the inspector's own `EditableAttribute` (the manifest's
+`double` widget). ONE transaction each (history +1, undo restores byte-identical serialisation —
+`tests/workerReactionSides.test.ts` pins the cycle at the worker level;
+`e2e/reactionEditing.spec.ts` drives it on cholesterol's `reaction_1`). The species picker is the
+C6 manifest-driven one (`lib/referencePickers.ts`: the A4 `refTargets` for
+`speciesReference.species`, candidates from one bounded `read.list`, free text with the C6
+warning). The section renders inside `ObjectDetails` — no dialog moves the route, so D31 does not
+bite. After every transaction the revision moves and the sides, the equation column and the issue
+badges refresh through the store's revision-tagged discipline (the e2e asserts the equation text
+changes).
+
 ## 5. Build and gates
 
 - `scripts/build-wasm.sh` → `web/src/wasm-pkg` (gitignored build artifact; `--target web`, release

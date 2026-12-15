@@ -263,6 +263,27 @@ export const reactionEquationSchema = z.object({
 });
 export type ReactionEquationData = z.infer<typeof reactionEquationSchema>;
 
+/** The A3 bridge's verdict on a formula's lossless editability as text (task A3,
+ *  `MathNode.toInfix`): `text` is the libSBML Level 3 formula syntax rendering;
+ *  `losslesslyEditable` says whether parsing `text` back rebuilds a tree structurally equal to
+ *  the stored one; `marker` is the opaque marker the printer substitutes for a construct with no
+ *  text form; `offenders` are the minimal subtrees the loss lives in, each the subtree's raw XML
+ *  (`xml` — ready for the raw-XML view) and whether the printer replaced it with the marker
+ *  (`opaque`). The workbench's infix editor opens exactly when `losslesslyEditable` is true;
+ *  otherwise it offers the raw-XML view with the explanation (spec section 8 F-MATH). */
+export const infixVerdictSchema = z.object({
+  text: z.string(),
+  losslesslyEditable: z.boolean(),
+  marker: z.string(),
+  offenders: z.array(
+    z.object({
+      xml: z.string(),
+      opaque: z.boolean(),
+    }),
+  ),
+});
+export type InfixVerdict = z.infer<typeof infixVerdictSchema>;
+
 /** One row of a component group: an item element with its identity and a handle (spec section
  *  4.4). `tables` (task C1B) pages through these; the navigator's search returns the same shape. */
 export const listRowSchema = z.object({
@@ -283,11 +304,21 @@ export const listRowSchema = z.object({
   /** The equation data of a reaction row (spec section 8 F-TABLES: the equation column). Only
    *  present for rows of a reaction list; the UI renders it with `lib/reactionEquation.ts`. */
   equation: reactionEquationSchema.optional(),
-  /** The `<math>` subtree of the reaction's kinetic law, as XML text. The table's rate-law column
-   *  shows this source text (task C3 typesets formulas in the inspector, spec section 8 F-MATH;
-   *  an infix/rate-law column is task C5's); `null` when the reaction has no kinetic law. Only
-   *  present for rows of a reaction list. */
+  /** The `<math>` subtree of the reaction's kinetic law, as XML text: the stored source. The
+   *  table's rate-law column shows the INFIX rendering (`rateLawInfix` below) by default and
+   *  keeps this source reachable through the `math (stored)` column and the raw-XML views
+   *  (task GHGAPS, gap GAP-1); `null` when the reaction has no kinetic law. Only present for
+   *  rows of a reaction list. */
   rateLawXml: z.string().nullable().optional(),
+  /** The A3 bridge's verdict on the kinetic law's formula (task GHGAPS, gap GAP-1; spec section
+   *  8 F-TABLES: "a rate law column in infix"): `text` is the libSBML Level 3 formula-syntax
+   *  rendering the rate-law column shows; `losslesslyEditable: false` marks a formula the column
+   *  flags honestly (the text carries the printer's opaque marker, and the offenders name the
+   *  lossy subtrees — the stored MathML stays reachable). `null` when the reaction has no
+   *  kinetic law OR its `<math>` is outside the subset the library models (no text form exists;
+   *  the cell falls back to the stored `rateLawXml`). Computed WORKER-SIDE inside the same
+   *  one-request-per-page batch (spec section 4.4). Only present for rows of a reaction list. */
+  rateLawInfix: infixVerdictSchema.nullable().optional(),
 });
 export type ListRow = z.infer<typeof listRowSchema>;
 
@@ -383,27 +414,6 @@ export const mathNodeJsonSchema: z.ZodType<MathJsonNode> = z.lazy(() =>
   }),
 );
 
-/** The A3 bridge's verdict on a formula's lossless editability as text (task A3,
- *  `MathNode.toInfix`): `text` is the libSBML Level 3 formula syntax rendering;
- *  `losslesslyEditable` says whether parsing `text` back rebuilds a tree structurally equal to
- *  the stored one; `marker` is the opaque marker the printer substitutes for a construct with no
- *  text form; `offenders` are the minimal subtrees the loss lives in, each the subtree's raw XML
- *  (`xml` — ready for the raw-XML view) and whether the printer replaced it with the marker
- *  (`opaque`). The workbench's infix editor opens exactly when `losslesslyEditable` is true;
- *  otherwise it offers the raw-XML view with the explanation (spec section 8 F-MATH). */
-export const infixVerdictSchema = z.object({
-  text: z.string(),
-  losslesslyEditable: z.boolean(),
-  marker: z.string(),
-  offenders: z.array(
-    z.object({
-      xml: z.string(),
-      opaque: z.boolean(),
-    }),
-  ),
-});
-export type InfixVerdict = z.infer<typeof infixVerdictSchema>;
-
 /** The result of `edit.checkMath` (task C5): the formula-syntax check behind the infix editor's
  *  parse-on-keystroke. `errors` are the parser's findings — `{start, end, message}` with the
  *  spans in UTF-16 code-unit offsets into the checked text (the A3 bridge's conversion, so they
@@ -493,6 +503,31 @@ export type ObjectAnnotation = z.infer<typeof objectAnnotationSchema>;
 
 /** The result of `read.object`: the inspector's single-request source (spec section 8
  *  F-INSPECT). */
+/** One reference row of a reaction's reactant/product/modifier side (task GHGAPS, gap GAP-3;
+ *  workbench spec section 8 F-EDIT: "Reaction editor (P1): add and remove reactants, products and
+ *  modifiers with species pickers and stoichiometry"). Every value is the STORED document text:
+ *  `species` and `stoichiometry` as written (a missing `stoichiometry` is SBML's default of 1,
+ *  `constant` is required by L3V2 rule 21116 and the create path writes `false`), and `path`
+ *  addresses the reference element for the edit surface (`edit.setAttribute` / `edit.remove` by
+ *  path — a `speciesReference` carries no id and appears in no component table). */
+export const reactionRefSchema = z.object({
+  listName: z.string(),
+  path: z.string(),
+  species: z.string().nullable(),
+  stoichiometry: z.string().nullable(),
+  constant: z.string().nullable(),
+});
+export type ReactionRefInfo = z.infer<typeof reactionRefSchema>;
+
+/** The three reference sides of a reaction element, as `read.object` carries them for reactions
+ *  (task GHGAPS, gap GAP-3). A side's items are in document order. */
+export const reactionSidesSchema = z.object({
+  reactants: z.array(reactionRefSchema),
+  products: z.array(reactionRefSchema),
+  modifiers: z.array(reactionRefSchema),
+});
+export type ReactionSidesData = z.infer<typeof reactionSidesSchema>;
+
 export const objectResultSchema = z.object({
   revision: z.number().int().nonnegative(),
   /** The element's local name (`species`, `rateRule`, ...). */
@@ -512,6 +547,12 @@ export const objectResultSchema = z.object({
   notesXml: z.string().nullable(),
   annotation: objectAnnotationSchema,
   childLists: z.array(objectChildListSchema),
+  /** The reaction's reactant/product/modifier reference sides (task GHGAPS, gap GAP-3; spec
+   *  section 8 F-EDIT "Reaction editor"). Present ONLY for elements of kind `reaction`: the
+   *  inspector's reaction-reference section renders it (the typed form, the pickers and the
+   *  stoichiometry editing go through the generic edit surface addressed by each reference's
+   *  `path`). Absent for every other kind. */
+  reactionSides: reactionSidesSchema.optional(),
 });
 export type ObjectResult = z.infer<typeof objectResultSchema>;
 

@@ -3,7 +3,8 @@
  * component group, its columns generated from the section 5.5 manifest with a per-class default
  * set plus a column picker, sorting and free-text filtering that run WORKER-SIDE through
  * `read.list` (the UI never pulls a whole list into memory — spec section 4.4), and one worker
- * request per page, equation data and rate-law MathML included.
+ * request per page, equation data, the infix rate law and the `x = f(...)` formula column
+ * included (task GHGAPS; spec section 8 F-TABLES).
  *
  * The column and row models are TanStack Table's; the virtualiser is TanStack Virtual (decision
  * D13). The grid uses ARIA grid semantics (the D12 lesson: roles must be the ones ARIA actually
@@ -24,6 +25,7 @@ import {
   availableColumns,
   defaultVisibleColumns,
   EQUATION_COLUMN,
+  MATH_FORMULA_COLUMN,
   MATH_XML_COLUMN,
   RATE_LAW_COLUMN,
   type TableColumn,
@@ -76,6 +78,7 @@ export const GROUPS_COLUMN = 'groups';
 const UNSORTABLE_KEYS = new Set([
   EQUATION_COLUMN,
   RATE_LAW_COLUMN,
+  MATH_FORMULA_COLUMN,
   MATH_XML_COLUMN,
   'issues',
   GROUPS_COLUMN,
@@ -149,20 +152,86 @@ function CellContent({
     if (row.equation === undefined) {
       return <span className={styles.emDash}>—</span>;
     }
-    return <code className={styles.equation}>{formatReactionEquation(row.equation)}</code>;
+    return (
+      <code className={styles.equation} data-testid="equation-cell">
+        {formatReactionEquation(row.equation)}
+      </code>
+    );
   }
   if (column.key === RATE_LAW_COLUMN) {
+    // The rate law column (spec section 8 F-TABLES: "a rate law column in infix"; task GHGAPS,
+    // gap GAP-1). The default rendering is the A3 bridge's infix text; a flagged (non-lossless)
+    // formula keeps the honest marker — the text carries the printer's opaque marker where a
+    // construct has no text form, and the cell says the loss is real and where the stored
+    // source lives. A formula outside the subset the library models has no text form at all
+    // (`rateLawInfix` is null): the stored source is shown, labelled as such.
+    const infix = row.rateLawInfix ?? null;
     const xml = row.rateLawXml;
-    if (xml === null || xml === undefined) {
+    if (infix === null) {
+      if (xml === null || xml === undefined) {
+        return (
+          <span className={styles.emDash} title="no kinetic law">
+            —
+          </span>
+        );
+      }
       return (
-        <span className={styles.emDash} title="no kinetic law">
+        <code
+          className={styles.codeCell}
+          title={`No text form exists for this formula (it is outside the subset the library models). The stored MathML source:\n${xml}`}
+        >
+          {truncate(xml.replace(/\s+/g, ' '), 64)}
+        </code>
+      );
+    }
+    if (infix.losslesslyEditable) {
+      return (
+        <code className={styles.codeCell} title={infix.text} data-testid="rate-law-infix">
+          {truncate(infix.text.replace(/\s+/g, ' '), 96)}
+        </code>
+      );
+    }
+    return (
+      <span
+        data-testid="rate-law-flagged"
+        title={`This formula is not losslessly editable as text: the printer wrote ${infix.marker} for a construct with no text form (or kept a construct verbatim but lossily). The text below is therefore approximate; the stored MathML source is reachable through the "math (stored)" column (column picker) and the inspector's raw view.`}
+      >
+        <code className={styles.codeCell}>{truncate(infix.text.replace(/\s+/g, ' '), 88)}</code>{' '}
+        <span
+          aria-label="formula not losslessly editable as text"
+          title="part of this formula has no exact text form — see the tooltip and the 'math (stored)' column"
+        >
+          ⚠
+        </span>
+      </span>
+    );
+  }
+  if (column.key === MATH_FORMULA_COLUMN) {
+    // The `x = f(...)` / `d(x)/dt = f(...)` column (spec section 8 F-TABLES; task GHGAPS,
+    // gap GAP-2). The honest empty state gets the explanation: a kind with no left-hand side,
+    // an absent left-hand-side attribute, or a formula outside the text subset — the stored
+    // source stays reachable through the `math` column.
+    const read = row.values?.[column.key];
+    if (read === undefined || read.state === 'absent') {
+      return (
+        <span
+          className={styles.emDash}
+          title="No `x = f(...)` form exists for this row: the rule kind has no left-hand-side variable (or its attribute is absent, or its formula is outside the subset the library models). The stored math is in the 'math' column."
+        >
           —
         </span>
       );
     }
     return (
-      <code className={styles.codeCell} title={xml}>
-        {truncate(xml.replace(/\s+/g, ' '), 64)}
+      <code className={styles.codeCell} data-testid="math-formula-cell">
+        {read.state === 'ok'
+          ? truncate(
+              typeof read.value === 'string'
+                ? read.value.replace(/\s+/g, ' ')
+                : formatTypedValue(read.value),
+              96,
+            )
+          : (read.raw ?? '—')}
       </code>
     );
   }
@@ -209,6 +278,8 @@ function gridTemplate(columns: readonly TableColumn[]): string {
         case RATE_LAW_COLUMN:
         case MATH_XML_COLUMN:
           return 'minmax(150px, 1.6fr)';
+        case MATH_FORMULA_COLUMN:
+          return 'minmax(180px, 1.8fr)';
         case 'issues':
           return '84px';
         case GROUPS_COLUMN:

@@ -17,6 +17,12 @@
  * linking to the nearest indexed object above it), the issues on this element (the basic list of
  * F-INSPECT; the full issues panel is C2), and the collapsible raw XML view.
  *
+ * For a REACTION, the inspector also carries the reference editor of task GHGAPS (gap GAP-3;
+ * spec section 8 F-EDIT "Reaction editor"): the reactant/product/modifier sides from
+ * `read.object`'s `reactionSides`, with the manifest-driven species pickers, stoichiometry
+ * editing and add/remove through the generic edit surface — every change ONE undoable
+ * transaction (`components/ReactionReferencesSection.tsx`).
+ *
  * The object actions (task C4 part 1 + C6) are Duplicate, Rename… (the rename refactoring — the
  * dialog lives in `InspectorPane`, outside the route branching: a successful rename remounts the
  * object inspector, and the dialog must survive it — decision D31) and Delete… (the safe delete:
@@ -42,6 +48,7 @@ import { severityIcon } from '../lib/issues';
 import { MathFieldView } from '../math/MathFieldView';
 import { FormulaEditor } from '../math/FormulaEditor';
 import { EditableAttribute } from '../components/EditableAttribute';
+import { ReactionReferencesSection } from '../components/ReactionReferencesSection';
 import { ApiPeekPanel } from '../components/ApiPeekPanel';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { NotesEditor } from '../components/NotesEditor';
@@ -636,6 +643,14 @@ function ObjectDetails({
           </ul>
         </section>
       ) : null}
+
+      {/* The reaction reference editor (task GHGAPS, gap GAP-3; spec section 8 F-EDIT "Reaction
+          editor"): the reactant/product/modifier sides of an EXISTING reaction, with the species
+          pickers, stoichiometry editing and add/remove — every change one undoable transaction
+          through the generic edit surface. The section answers `null` for every non-reaction
+          (`reactionSides` is a reaction-only field of `read.object`). No dialog here moves the
+          route, so the D31 lesson does not force it above the route branching. */}
+      <ReactionReferencesSection data={data} manifest={manifest} readOnly={readOnly} />
 
       {data.mathFields.length > 0 ? (
         <section aria-label="Mathematical fields">

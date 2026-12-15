@@ -767,3 +767,41 @@ inspector's raw-value path already does). The golden test pins both halves
 method per subtype pair (the generator already knows the `XmlSubtype` relationships — A2 reads
 them for dispatch), or a generic `asPackageClass(name)` escape. Priority: low — the Rust path
 covers library consumers, the raw-text path covers the UI, and the subtype attributes are few.
+
+## Findings from task GHGAPS (the table math columns and the reaction editor — F-TABLES/F-EDIT)
+
+### GH-1. A `<math>` with bare-text content (an implicit `cn`) is invisible to the formula tree AND prints as empty text — the whole subtree is flagged
+
+**Found by:** task GHGAPS (the `mathFormula` column's test fixture: `<math>3</math>` — valid
+MathML, the text promoted to an implicit `<cn>` — answered an EMPTY infix text).
+
+**What the app needed:** the F-TABLES formula column renders the right-hand side of every rule
+kind through the A3 bridge; a document whose rule math is `<math>3</math>` (bare text, no
+`<cn>` element) should show `x = 3` like any other constant.
+
+**What exists:** `MathNode.fromElement` ACCEPTS the element (it is in the MathML subset), but
+the typed tree models no text payload: the worker's `read.math` walk iterates `childElements()`
+and sees NOTHING (the text `3` is not an element), so the JSON tree is an empty `math` node —
+and `toInfix` flags the WHOLE `<math>` subtree as an offender (`opaque: false`, verbatim-but-
+lossy) with `text: ""`. Both readings are honest about the loss, but the loss is total: the
+construct has no typed form at all.
+
+**The workbench's handling:** the table's consumers degrade honestly — the formula cell answers
+the absent state (the formatter refuses an empty right-hand side rather than printing `x = `),
+and a flagged rate-law cell shows the marker with the tooltip pointing at the stored source. The
+inspector does NOT degrade: `read.math` answers `representable: true` with an EMPTY tree (the
+verified shape above — the walk sees no element children), so the inspector typesets empty math
+for this document shape. That is a pre-existing C3 gap for the bare-text shape (the tree model
+has no text payload to lose), NOT something GHGAPS introduced; the raw-XML view still shows the
+document as it is. No bundled example and no `test-inputs/` fixture uses the shape (the census's
+235 formulas all carry expression children), so this is an edge case of broken-or-loose
+documents — which is exactly where the workbench's honesty rails matter.
+
+**Proposed change (low, two halves):** (1) the library's `MathNode` could model the implicit
+`cn` (a text-only `math`/operator subtree as a `cn` node with the text payload — the MathML
+promotion rule), which would give the tree walk AND the infix printer a faithful form; priority
+low — the construct is rare, and the fix touches the library's MathML subset model (B1's grammar
+page documents the subset). (2) Workbench-side, the C3 walk could treat a `<math>` (or operator)
+node WITH a non-empty text payload and no element children as not-representable (the fallback
+then shows the stored XML instead of empty math) — a small `MathFieldView`/worker-walk change for
+a later task; recorded here so it is not lost.
