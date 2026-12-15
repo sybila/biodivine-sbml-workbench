@@ -13,7 +13,7 @@ workbench tasks commit to this repository.
 | --- | --- | --- | --- | --- | --- |
 | 1 | **A1** sys crate skeleton, generator, document/issue/rule/list/element/`MathNode` classes, gates | lib | done | see `TASK-LOG` A1 block (run-level) | merged into `integration/workbench` (`d0bdeeb`, tip `e324a39`); 19 wasm tests; gates green except the pre-existing py-sys rustdoc-1.100 toolchain failure |
 | 2 | **A2** manifest (without `refTargets`), dispatch table, attribute types | lib | done | see `TASK-LOG` A2 block (run-level) | merged (`282f557`); 26 wasm tests; `SIdRef` convention: plain `SId` + no `refTargets` until A4 |
-| 3 | **C0** workbench scaffold, `verify.sh`, wasm build, worker supervisor + protocol | workbench | in progress | this document + `TASK-LOG` GC0 block | repo created; wasm cdylib crate, web app, protocol, supervisor, gates, smoke e2e |
+| 3 | **C0** workbench scaffold, `verify.sh`, wasm build, worker supervisor + protocol | workbench | **done** | advisor conditions in the run-level task log | repo created (`main`, 4 commits, no remote); `scripts/verify.sh` green: 0 failed, 0 skipped; smoke e2e pins the worker round trip and zero main-thread wasm |
 | 4 | **C1** opening, overview, navigator, tables, inspector (read-only) | workbench | planned | — | depends on C0 |
 | 5 | **C2** validation panel, badges, issue navigation | workbench | planned | — | depends on C1 |
 | 6 | **C3** math display from the `MathNode` tree | workbench | planned | — | depends on C1 |
