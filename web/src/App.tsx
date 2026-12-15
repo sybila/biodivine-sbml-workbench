@@ -13,6 +13,8 @@ import { ErrorBanner } from './components/ErrorBanner';
 import { ErrorDialog } from './components/ErrorDialog';
 import { SaveNoticeDialog } from './components/SaveNoticeDialog';
 import { ShortcutsDialog } from './components/ShortcutsDialog';
+import { RestorePromptDialog } from './components/RestorePromptDialog';
+import { SettingsDialog } from './components/SettingsDialog';
 import { Navigator } from './components/Navigator';
 import { StatusBar } from './components/StatusBar';
 import { IssuesPanel } from './components/IssuesPanel';
@@ -72,6 +74,14 @@ export function App() {
   const saveNoticeOpen = useWorkbench((state) => state.saveNoticeOpen);
   const confirmSaveNotice = useWorkbench((state) => state.confirmSaveNotice);
   const cancelSaveNotice = useWorkbench((state) => state.cancelSaveNotice);
+  // Persistence and settings (task C9; spec sections 4.6, 8 F-PERSIST and F-SETTINGS).
+  const checkForRestore = useWorkbench((state) => state.checkForRestore);
+  const restoreCandidate = useWorkbench((state) => state.restoreCandidate);
+  const restoreAutosave = useWorkbench((state) => state.restoreAutosave);
+  const discardRestore = useWorkbench((state) => state.discardRestore);
+  const dismissRestore = useWorkbench((state) => state.dismissRestore);
+  const settingsOpen = useWorkbench((state) => state.settingsOpen);
+  const setSettingsOpen = useWorkbench((state) => state.setSettingsOpen);
 
   const [galleryOpen, setGalleryOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -87,7 +97,10 @@ export function App() {
   useEffect(() => {
     supervisor.warmUp();
     void loadManifest();
-  }, [loadManifest]);
+    // The restore offer (spec section 4.6: "On start the app offers to restore unsaved work",
+    // task C9): read the autosave record from IndexedDB; the prompt renders when one exists.
+    void checkForRestore();
+  }, [loadManifest, checkForRestore]);
 
   // The theme (spec section 7.2: dark mode required). `system` defers to the OS preference via
   // the CSS media query; the other two pin the document element.
@@ -423,6 +436,15 @@ export function App() {
         <SaveNoticeDialog onConfirm={confirmSaveNotice} onCancel={cancelSaveNotice} />
       ) : null}
       {shortcutsOpen ? <ShortcutsDialog onClose={() => setShortcutsOpen(false)} /> : null}
+      {restoreCandidate !== null ? (
+        <RestorePromptDialog
+          record={restoreCandidate}
+          onRestore={() => void restoreAutosave()}
+          onDiscard={() => void discardRestore()}
+          onDismiss={dismissRestore}
+        />
+      ) : null}
+      {settingsOpen ? <SettingsDialog onClose={() => setSettingsOpen(false)} /> : null}
       <ProgressOverlay busy={busy} />
     </div>
   );
