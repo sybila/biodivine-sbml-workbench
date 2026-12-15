@@ -36,4 +36,16 @@ export default tseslint.config(
       '@typescript-eslint/no-non-null-assertion': 'off',
     },
   },
+  {
+    // The Node tooling scripts (`scripts/`): `console` and `process` are defined there; the
+    // rest of the recommended rules still apply (the task-C3 exhaustiveness demonstration and
+    // its source parser live here).
+    files: ['scripts/**/*.mjs', 'scripts/**/*.ts'],
+    languageOptions: {
+      globals: {
+        console: 'readonly',
+        process: 'readonly',
+      },
+    },
+  },
 );

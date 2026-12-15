@@ -7,11 +7,12 @@
  * loads the wasm module; this file is the only importer of `../wasm-pkg` in the app.
  *
  * Messages whose implementing task has not landed yet (the edit and history families, and the
- * `read.math`/`read.references` reads) are answered with a typed `notImplemented` error, so the
+ * `read.references` read) are answered with a typed `notImplemented` error, so the
  * protocol surface is complete from task C0 on (spec section 4.3). The navigator reads
  * (`read.list`, `read.outline`, `read.search`) landed with task C1 (GC1A); the inspector reads
  * (`read.object`, `read.children`, `read.rawXml`) and the `read.list` filter/sort/columns
- * options landed with task C1 (GC1B).
+ * options landed with task C1 (GC1B); `read.math` — the formula tree behind F-MATH — landed with
+ * task C3 (GC3).
  */
 
 import {
@@ -113,11 +114,20 @@ async function dispatch(request: WorkerRequest): Promise<unknown> {
     }
     case 'read.search':
       return await session.search(request.query, request.limit ?? 100);
+    case 'read.math': {
+      if (request.handle === undefined && request.path === undefined) {
+        throw new InvalidRequest('read.math needs at least one of handle or path');
+      }
+      return session.math({
+        handle: request.handle,
+        path: request.path,
+        field: request.field,
+      });
+    }
     case 'validate':
       return { revision: session.currentRevision, issues: session.validate() };
 
     // --- The families whose implementing task has not landed (spec section 9.1) ---------------
-    case 'read.math': // C3 (formula display)
     case 'read.references': // C6 (needs B2/A4)
     case 'edit.setAttribute': // C4
     case 'edit.clearAttribute': // C4

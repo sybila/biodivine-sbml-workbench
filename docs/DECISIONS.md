@@ -277,3 +277,47 @@ always-on (checked AND disabled) but the default column sets never included it, 
 column was invisible unless picked — an inconsistency the C2 AC ("issue badges in the tables")
 made impossible to keep. Root-level issues (no owning row) badge the navigator's Model item
 instead (`issue-badge-root`).
+
+## D19 — the label-mode setting (`name`/`id`) lands with C3, ahead of the C9 settings view
+
+**Date:** 2026-12-15 (task C3). **Status:** taken.
+
+F-MATH's "identifiers shown by name or id per the user setting" (spec section 8) needs the setting
+to exist, but the full settings view is task C9's F-SETTINGS. Decision: the store gains
+`labelMode: 'name' | 'id'` (default `name` — spec section 7.2 prefers names, with the id as
+secondary) now, persisted in `localStorage` under `sbml-workbench:label-mode`, with the toggle in
+the inspector's maths section. C9 folds it into the settings view and adds the rest of the
+settings; the key and the store action stay as they are.
+
+## D20 — the operator-exhaustiveness mechanism: three readings, no library change
+
+**Date:** 2026-12-15 (task C3). **Status:** taken.
+
+The F-MATH AC requires the TypeScript operator table to fail loudly when the library's
+`MathOperator` set changes. Options considered: (a) fetch an operator list from the worker at UI
+runtime (the renderer must not depend on a round trip; and the list would only prove agreement at
+runtime, not at build time); (b) change the library to expose the set through the manifest (the
+library is read-only for workbench tasks, and the A1 wrapper ALREADY exports
+`mathOperatorNames()`/`mathConstantNames()` — a library change would be redundant); (c) the chosen
+three-way check: the checked-in `Record<Name, Spec>` tables (compile-time), the built wasm
+module's name lists (runtime), and a source parse of the library's `operator.rs` (fires without a
+wasm rebuild). The source parser throws on zero matches — a reshaped macro fails loudly instead of
+comparing "successfully" against an empty list. The failure mode is demonstrated against a
+synthetic copy of the source (`web/scripts/demo-operator-exhaustiveness.mjs`); the sibling
+checkout is never modified. Fragility notes in ARCHITECTURE §4c.
+
+## D21 — a formula the tree cannot carry faithfully falls back; the table columns stay source text
+
+**Date:** 2026-12-15 (task C3). **Status:** taken.
+
+Two display decisions for the edges F-MATH does not spell out:
+
+1. A `cn` with a `<sep/>` child (a `rational`/`e-notation` literal) answers
+   `representable: false`: the tree API's `cnValue` concatenates the two tokens without the
+   separator's position (`1<sep/>2` reads back as `12`), so typesetting it would render wrong
+   math — exactly what the fallback exists for (API-FINDINGS C3-2). No fixture in `test-inputs/`
+   or the bundled examples uses the construct; the self-authored fallback fixture pins it.
+2. The tables' rate-law/`mathXml` columns keep showing the stored source text. The typeset
+   rendering of a formula lives in the inspector (one `read.math` per selected object); a table
+   page must not fetch one formula tree per row, and an infix/rate-law COLUMN is task C5's
+   (it needs the B1/A3 infix bridge).

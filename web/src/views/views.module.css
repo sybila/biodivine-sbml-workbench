@@ -342,3 +342,24 @@
 .xmlGutterMarker {
   margin-right: 0.35em;
 }
+
+/* The maths section's label-mode toggle (task C3, spec section 7.2: names or ids). */
+.labelToggle {
+  font: inherit;
+  font-size: 0.78rem;
+  padding: 0.15rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-raised);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.labelToggle:hover {
+  border-color: var(--accent);
+}
+
+.labelToggleActive {
+  border-color: var(--accent);
+  background: var(--bg-sunken);
+}

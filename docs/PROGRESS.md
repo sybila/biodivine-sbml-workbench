@@ -16,7 +16,7 @@ workbench tasks commit to this repository.
 | 3 | **C0** workbench scaffold, `verify.sh`, wasm build, worker supervisor + protocol | workbench | **done** | advisor conditions in the run-level task log | repo created (`main`, 4 commits, no remote); `scripts/verify.sh` green: 0 failed, 0 skipped; smoke e2e pins the worker round trip and zero main-thread wasm |
 | 4 | **C1** opening, overview, navigator, tables, inspector (read-only) | workbench | **done** | parts GC1A + GC1B done; advisor conditions in the run-level task log | C1A: shell, F-OPEN open paths, navigator, overview, hash routing. C1B: virtualised F-TABLES (one request per page, worker-side filter/sort, equation + rate-law columns, column picker), read-only F-INSPECT (manifest-driven form, malformed-value resilience, sanitised notes, RDF annotations, SBO labels, issues-on-element, raw XML), the 5 000-species scroll budget, the inspector sweep |
 | 5 | **C2** validation panel, badges, issue navigation | workbench | **done** | advisor conditions in the run-level task log | F-VALIDATE as built: debounced auto-validation (400 ms) with revision-tagged, stale-discarded results; the issues drawer (grouping + filters on all three axes, kind marking, notValidated explanations, unmodelled explanations, CSV/JSON export of the visible list); status bar with the severity summary; navigator + table issue badges; F8/Esc navigation; object routes resolve to the owning group's table scrolled to the row (D16); raw-XML gutter markers with the documented §6.4 limitation; count-parity test (recorded + live) |
-| 6 | **C3** math display from the `MathNode` tree | workbench | planned | — | depends on C1 |
+| 6 | **C3** math display from the `MathNode` tree | workbench | **done** | advisor conditions in the run-level task log | F-MATH display half as built: `read.math` (the worker walks the A1 `MathNode` wrapper to a JSON tree, read-convert-drop, with the representability verdict — `semantics`/out-of-subset/`cn`-with-`sep` fall back to the stored XML with an explanation); the TS renderer (DOM-built presentation MathML — injection-free: fractions, superscripts, roots, `piecewise` cases, upright function names, ci-operator function calls, distinct csymbols `t`/`N_A`, `cn` with units in L3 style, the six constants, presentation precedence parentheses); the operator-exhaustiveness gate (checked-in `Record` tables + the wasm layer's name lists + a source parse of the library's `operator.rs`, demonstrated failing against a synthetic variant); the inspector's maths fields wired (typeset/raw views, the C5 infix placeholder, the label-mode toggle, D19); failure isolation pinned on a self-authored fixture |
 | 7 | **B1** `math::infix` printer and parser | lib | planned | — | n/a dependencies |
 | 8 | **A3** infix bridge in the sys crate | lib | planned | — | depends on B1, A1 |
 | 9 | **C4** attribute editing, create, delete, duplicate, undo/redo, new model, save | workbench | planned | — | depends on C1 |
@@ -142,6 +142,47 @@ Notes on C1A's shape of work:
 | 5. `npm run build` + `scripts/check-budgets.mjs` | **pass** — JS **214.4 KB gz** (entry 145.6, worker 68.8), budget 400 KB; wasm **714.3 KB gz**, budget 900 KB |
 | 6. `npx playwright test` against `vite preview` | **pass — 33 tests** (the C1B suite + the 8-test C2 issues suite + the axe gate extended to the open drawer and the gutter-marker state) |
 | summary | **failed: 0, skipped: 0** |
+
+### C3 — `scripts/verify.sh` run (2026-12-15, this machine; full log `/sandbox/verify-c3.log`)
+
+| Gate | Result |
+| --- | --- |
+| 1. `cargo fmt -- --check` + `cargo clippy --target wasm32-unknown-unknown -D warnings` (`wasm/`) | **pass** (the Rust crate is untouched by C3; the library checkout stays on `integration/workbench` @ `282f557`, `git status` clean) |
+| 2. `scripts/build-wasm.sh` (wasm-pack, `--target web --release`) | **pass** (`web/src/wasm-pkg` produced) |
+| 3. `npm run lint` / `npm run typecheck` (app + worker) / `npm run format:check` | **pass** |
+| 3b. honest UI copy audit | **pass** |
+| 4. `npm test` (Vitest) | **pass — 180 tests / 16 files** (the C2 143 + 37 new: 23 renderer tests incl. the 52-operator sweep and the injection-safety suite, 7 operator-coverage tests, 7 `read.math` worker-path tests) |
+| 5. `npm run build` + `scripts/check-budgets.mjs` | **pass** — JS **218.5 KB gz** (entry 149.0, worker 69.6), budget 400 KB; wasm **714.3 KB gz**, budget 900 KB |
+| 6. `npx playwright test` against `vite preview` | **pass — 39 tests** (the C2 33 + the 6-test C3 formula suite) |
+| summary | **failed: 0, skipped: 0** |
+
+Notes on C3's shape of work:
+
+- **The exhaustiveness mechanism** (decision D20) is three readings forced to agree by
+  `tests/operatorCoverage.test.ts`: the checked-in `Record<Name, Spec>` tables (compile-time),
+  the built wasm module's `mathOperatorNames()`/`mathConstantNames()` (the A1 wrapper's exports
+  of `MathOperator::ALL`/`MathConstant::ALL`), and a source parse of the library's
+  `src/math/operator.rs` (fires without a wasm rebuild). The source parser throws on zero
+  matches — a reshaped macro fails loudly instead of comparing against an empty list. The
+  failure mode is demonstrated against a SYNTHETIC copy of the library source with an invented
+  variant by `web/scripts/demo-operator-exhaustiveness.mjs` (temp file; the sibling checkout is
+  never modified); its output is recorded in the run-level TASK-LOG.
+- **Representability** (ARCHITECTURE §4c): a formula is not representable when the `<math>` is
+  outside the library's subset, when the subtree contains `semantics`/`annotation`/
+  `annotation-xml`, when a raw child is outside the subset (`MathNode::children` skips those
+  SILENTLY — the walk checks the raw children), or when a `cn` carries a `<sep/>` (the tree API's
+  `cnValue` concatenates the tokens without the separator's position — API-FINDINGS C3-2). The
+  fallback shows the stored XML with the explanation; `e2e/math.spec.ts` pins the failure
+  isolation (the rest of the object's form keeps working) on the self-authored
+  `math_fallbacks_selfauthored.xml` fixture.
+- **The label-mode setting** (decision D19) lands with C3 ahead of the C9 settings view: the
+  store carries `labelMode: 'name' | 'id'` (persisted), the inspector's maths section carries the
+  toggle, and both modes are pinned by unit test and e2e. The worker's `read.math` resolves each
+  `ci` to the object's `name` through the per-revision object index (the Mukandavire e2e proves
+  the chain in the browser: the `Rate_Law_for_reaction` call renders as "Rate Law for reaction").
+- **The tables' rate-law/`mathXml` columns stay source text** (decision D21): typeset rendering
+  lives in the inspector; an infix/rate-law column is C5's (it needs the B1/A3 bridge).
+- C3 completes the M1 task list (rows 1–6); the milestone report is the orchestrator's.
 
 Notes on C2's shape of work:
 

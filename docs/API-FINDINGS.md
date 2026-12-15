@@ -213,3 +213,36 @@ therefore mark the lines of the LIBRARY'S RE-SERIALISATION of an element's subtr
 the markers and `docs/ARCHITECTURE.md` §4b records the limitation. No new library change is
 proposed here — this entry exists so a reader of the findings log understands what the markers
 are and are not. Priority: informational.
+
+## Findings from task C3 (formula display — F-MATH, display half)
+
+### C3-1. The `MathNode` wrapper has no units accessor; the worker reads `sbml:units` off the raw element
+
+The library's `Cn::units()` exists and reads the attribute by local name (the spec-required
+spelling is `sbml:units`), but the A1 `MathNode` wrapper exposes `cnValue`/`cnType` only — no
+units. The workbench's F-MATH display needs the units (the L3 style renders `3 mole`), so the
+worker scans the node's raw element attributes for the local name `units`
+(`DocumentSession.math`). Proposed: a `cnUnits()` on the wrapper (one line over `Cn::units`, or
+the `SbmlUnits` reader), next to `cnType`. Priority: low (the workaround is pinned by unit and e2e
+tests; the construct is rare — no bundled example or `test-inputs/` fixture uses it).
+
+### C3-2. `cnValue` concatenates a `rational`/`e-notation` payload without the `<sep/>` position
+
+`Cn::payload()` is the element's text content; for `<cn type="rational">1<sep/>2</cn>` it answers
+`"12"` — the two tokens with the separator's position lost (the `sep` element is not text). A
+renderer that printed the payload would show wrong math (`12` instead of ½), so the worker marks
+any `cn` carrying a `sep` child `representable: false` and the UI falls back to the stored XML
+(decision D21). No fixture in `test-inputs/` or the bundled examples uses the construct; the
+self-authored `math_fallbacks_selfauthored.xml` pins the behaviour. Proposed: either a payload
+reader that keeps the separator (e.g. answering the token pair, or the text with the separator
+spelled), or a `cnTokens()` on the wrapper. Priority: low-medium (the fallback is honest, but a
+formula editor — C5 — will hit the same wall and need a faithful reading).
+
+### C3-3. (cross-reference) The operator-set exports live outside the manifest
+
+`mathOperatorNames()`/`mathConstantNames()` are top-level wasm exports of the sys crate, not part
+of the section 5.5 manifest the workbench already loads — so the renderer's exhaustiveness gate
+(the C3 AC) reaches for them directly (`tests/operatorCoverage.test.ts`). That is fine for a test,
+but a future consumer that wants the closed sets has to know two entry points. Proposed (only if
+C5/C6 need it): carry the closed operator/constant/csymbol sets in `sbmlManifest()`. Priority:
+low.

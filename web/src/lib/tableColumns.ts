@@ -36,8 +36,10 @@ export const EQUATION_COLUMN = 'equation';
 export const RATE_LAW_COLUMN = 'rateLaw';
 export const MATH_XML_COLUMN = 'mathXml';
 
-/** The item kinds whose objects carry MathML the table shows as the `mathXml` column (raw XML
- *  until task C3 renders it typeset). */
+/** The item kinds whose objects carry MathML the table shows as the `mathXml` column. The column
+ *  stays the stored source text: the typeset rendering of a formula lives in the inspector's
+ *  maths section (task C3, spec section 8 F-MATH), and an infix column is task C5's — a table
+ *  page must not fetch one formula tree per row. */
 export const MATH_COLUMN_KINDS: ReadonlySet<string> = new Set([
   'assignmentRule',
   'rateRule',
