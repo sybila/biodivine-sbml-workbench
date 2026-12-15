@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Self-authored fixture (task C1B): a well-formed SBML document whose species carries MALICIOUS
+  XHTML notes and RDF annotations. It exists for the F-INSPECT acceptance criteria:
+    * the DOMPurify sanitising must neutralise the notes (no script element, no event-handler
+      attribute, no `javascript:` URL, no external resource is ever inserted — spec section
+      10.3). The e2e asserts the injected script never ran (`window.__xssFired` stays unset)
+      and the rendered DOM carries none of the payloads;
+    * the annotation section renders the `bqbiol:`/`bqmodel:` statements as qualifier → URI
+      lists with identifiers.org links;
+    * species `s2` carries an SBO term so the inspector's bundled label table is exercised.
+  Provenance: written for this repository; see web/e2e/fixtures/README.md.
+-->
+<sbml xmlns="http://www.sbml.org/sbml/level3/version2/core"
+      xmlns:qual="http://www.sbml.org/sbml/level3/version2/qual/version1"
+      xmlns:bqbiol="http://biomodels.net/biology-terms#"
+      xmlns:bqmodel="http://biomodels.net/model-qualifiers#"
+      xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+      xmlns:dc="http://purl.org/dc/elements/1.1/"
+      level="3" version="2">
+  <model id="maliciousNotes">
+    <annotation>
+      <rdf:RDF>
+        <rdf:Description rdf:about="#maliciousNotes">
+          <dc:title>Malicious notes fixture (task C1B)</dc:title>
+        </rdf:Description>
+      </rdf:RDF>
+    </annotation>
+    <listOfCompartments>
+      <compartment id="c1" name="compartment one" size="1.0" constant="true"/>
+    </listOfCompartments>
+    <listOfSpecies>
+      <species id="s1" name="species one" compartment="c1" initialAmount="1.0"
+               boundaryCondition="false" constant="false" hasOnlySubstanceUnits="false"
+               sboTerm="SBO:0000247">
+        <notes xmlns="http://www.w3.org/1999/xhtml">
+          <p>Legitimate note with <b>bold</b> text.</p>
+          <script>window.__xssFired = 1;</script>
+          <img src="http://example.invalid/pixel.png" onerror="window.__xssFired = 2;" alt="tracking pixel"/>
+          <a href="javascript:window.__xssFired = 3;">click me</a>
+          <p onclick="window.__xssFired = 4;">event handler paragraph</p>
+        </notes>
+        <annotation>
+          <bqbiol:isDescribedBy rdf:resource="http://purl.obolibrary.org/obo/CHEBI_17234"/>
+          <bqmodel:isDescribedBy rdf:resource="https://www.ebi.ac.uk/chebi/chebiEntry.do?chebiId=CHEBI:17234"/>
+        </annotation>
+      </species>
+      <species id="s2" name="species two" compartment="c1" initialAmount="2.0"
+               boundaryCondition="false" constant="false" hasOnlySubstanceUnits="false"/>
+    </listOfSpecies>
+  </model>
+</sbml>

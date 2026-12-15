@@ -50,7 +50,11 @@ async function installRequestCounter(page: Page): Promise<void> {
           typeof (message as { type?: unknown }).type === 'string'
         ) {
           const record = message as CountedRequest;
-          scope.__sbmlRequests.push({ type: record.type, kind: record.kind, options: record.options });
+          scope.__sbmlRequests.push({
+            type: record.type,
+            kind: record.kind,
+            options: record.options,
+          });
         }
       } catch {
         // counting must never break the app
@@ -129,12 +133,9 @@ test.describe('F-TABLES: the component tables (spec section 8)', () => {
     await resetRequestCounter(page);
     await page.getByTestId('table-filter').fill('Ingestion');
     // The debounce is 250 ms; one request, worker-side, carrying the filter.
-    await expect
-      .poll(async () => (await listRequests(page)).length, { timeout: 5_000 })
-      .toBe(1);
+    await expect.poll(async () => (await listRequests(page)).length, { timeout: 5_000 }).toBe(1);
     const options = (await listRequests(page))[0]?.options as
-      | { filter?: string; limit?: number }
-      | undefined;
+      { filter?: string; limit?: number } | undefined;
     expect(options?.filter).toBe('Ingestion');
     expect(options?.limit).toBeLessThanOrEqual(200);
     // The rows follow: the filtered table shows only matching rows (the reaction's name).
@@ -151,12 +152,9 @@ test.describe('F-TABLES: the component tables (spec section 8)', () => {
 
     await resetRequestCounter(page);
     await page.getByTestId('header-id').getByRole('button').click();
-    await expect
-      .poll(async () => (await listRequests(page)).length, { timeout: 5_000 })
-      .toBe(1);
+    await expect.poll(async () => (await listRequests(page)).length, { timeout: 5_000 }).toBe(1);
     const options = (await listRequests(page))[0]?.options as
-      | { sort?: { by: string; direction: string } }
-      | undefined;
+      { sort?: { by: string; direction: string } } | undefined;
     expect(options?.sort?.by).toBe('id');
     expect(options?.sort?.direction).toBe('asc');
     await expect(page.getByTestId('header-id')).toHaveAttribute('aria-sort', 'ascending');

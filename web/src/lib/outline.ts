@@ -225,10 +225,13 @@ export function extractNotesXml(model: OutlineElement | null): string | null {
   return null;
 }
 
-/** RDF structural elements: not qualifiers themselves. */
+/** RDF structural elements: not qualifiers themselves. `annotation` is the container element the
+ *  workbench looks for; when a document writes its qualifiers directly under it (no `rdf:RDF`
+ *  wrapper), the container must not become the qualifier (task C1B). */
 const RDF_STRUCTURAL = new Set([
   'RDF',
   'Description',
+  'annotation',
   'li',
   'Bag',
   'Seq',
@@ -267,9 +270,29 @@ export function extractAnnotation(model: OutlineElement | null): {
     return { rdfStatements, annotationTexts };
   }
 
-  const walk = (element: OutlineElement, about: string | null, qualifier: string | null): void => {
+  /** An attribute read by LOCAL name, namespaced or not: `rdf:resource` and `rdf:about` are
+   *  qualified attributes, and the unqualified read answers `undefined` for them (task C1B). */
+  const attributeByLocalName = (element: OutlineElement, localName: string): string | undefined => {
+    const direct = element.attribute(localName);
+    if (direct !== undefined) {
+      return direct;
+    }
+    for (const attr of element.attributes()) {
+      if (attr.name === localName) {
+        return attr.value;
+      }
+    }
+    return undefined;
+  };
+
+  const walk = (
+    element: OutlineElement,
+    about: string | null,
+    qualifier: string | null,
+    qualifierNamespace: string | null,
+  ): void => {
     const name = element.localName();
-    const aboutHere = element.attribute('about') ?? about;
+    const aboutHere = attributeByLocalName(element, 'about') ?? about;
 
     // A text-valued Dublin Core term directly under a structural element.
     if (
@@ -285,21 +308,30 @@ export function extractAnnotation(model: OutlineElement | null): {
     }
 
     let nextQualifier = qualifier;
+    let nextNamespace = qualifierNamespace;
     if (nextQualifier === null && !RDF_STRUCTURAL.has(name)) {
       nextQualifier = name;
+      // The qualifier element's own namespace is what tells `bqbiol:isDescribedBy` from
+      // `bqmodel:isAbout` and plain RDF apart (task C1B's annotation parsing).
+      nextNamespace = element.namespaceUri();
     }
 
     // A resource-bearing leaf (`rdf:Resource`, `rdf:li`, ...) closes a statement.
-    const resource = element.attribute('resource');
+    const resource = attributeByLocalName(element, 'resource');
     if (resource !== undefined && resource.length > 0 && nextQualifier !== null) {
-      rdfStatements.push({ qualifier: nextQualifier, resource, about: aboutHere });
+      rdfStatements.push({
+        qualifier: nextQualifier,
+        namespaceUri: nextNamespace ?? '',
+        resource,
+        about: aboutHere,
+      });
     }
 
     for (const child of element.childElements()) {
-      walk(child, aboutHere, nextQualifier);
+      walk(child, aboutHere, nextQualifier, nextNamespace);
     }
   };
-  walk(annotation, null, null);
+  walk(annotation, null, null, null);
   return { rdfStatements, annotationTexts };
 }
 

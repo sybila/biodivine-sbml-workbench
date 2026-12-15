@@ -34,7 +34,9 @@ export function GroupView({ route }: { route: HashRoute }) {
   }
   return (
     <div className={styles.views}>
-      <GroupTableView group={group} />
+      {/* The key re-mounts the table on a group switch: the previous group's rows must not be
+          readable under the new group's route (the sweep and the user both benefit). */}
+      <GroupTableView key={group.listName} group={group} />
     </div>
   );
 }

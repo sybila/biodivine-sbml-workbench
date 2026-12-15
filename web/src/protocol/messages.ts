@@ -167,6 +167,9 @@ export type NamespaceDecl = z.infer<typeof namespaceDeclSchema>;
  *  is one. The UI turns these into the qualifier → URI lists of spec section 8 F-INSPECT. */
 export const rdfStatementSchema = z.object({
   qualifier: z.string(),
+  /** The namespace URI of the qualifier element — what tells `bqbiol:isDescribedBy` from
+   *  `bqmodel:isAbout` and plain RDF apart (task C1B). */
+  namespaceUri: z.string(),
   resource: z.string(),
   about: z.string().nullable(),
 });
@@ -486,10 +489,13 @@ export const readChildrenSchema = z.object({
   type: z.literal('read.children'),
   handle: handleSchema,
 });
+/** `read.rawXml`: the element's subtree as XML text. Addressed by handle or by structural path
+ *  (the inspector's raw view fetches it lazily for the object the hash names). */
 export const readRawXmlSchema = z.object({
   requestId,
   type: z.literal('read.rawXml'),
-  handle: handleSchema,
+  handle: handleSchema.optional(),
+  path: z.string().optional(),
 });
 export const readMathSchema = z.object({
   requestId,

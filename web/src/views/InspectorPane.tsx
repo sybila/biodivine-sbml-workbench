@@ -1,21 +1,34 @@
 /**
- * The inspector pane (workbench spec, section 7.1, pane 3) — the C1 placeholder.
+ * The inspector pane (workbench spec, section 7.1 pane 3, section 8 F-INSPECT — the read-only
+ * part; task C1B).
  *
- * The typed form, the formulae, the notes, the references and the issues of the selected object
- * are task C1B's (spec section 8 F-INSPECT). What C1 owes the pane is the *selection contract*:
- * the URL hash names what is selected (decision D8: `#/object/<kind>/<id>`, `#/group/<js>`,
- * `#/overview`), and the pane renders that selection honestly — including when the document does
- * not have the object the hash names, which happens after a reload into a stale URL or a
- * document switch.
+ * For the selected object: a manifest-driven typed form (attributes of the declared packages
+ * only, "Show all attributes" revealing the rest plus the unknown raw attributes), malformed
+ * values shown raw with a red marker and the parse error, the MathML fields as raw XML with a
+ * typeset placeholder (task C3 renders them), the notes sanitised with DOMPurify (section 10.3),
+ * the RDF annotations (`bqbiol:*`, `bqmodel:*`) as qualifier → URI lists with readable namespace
+ * names and identifiers.org links (`rel="noopener noreferrer"`), the SBO term with its bundled
+ * label, the issues on this element (the basic list of F-INSPECT; the full issues panel is C2),
+ * and the collapsible raw XML view.
+ *
+ * Everything comes from ONE `read.object` request (plus the raw XML, fetched when the raw view
+ * is opened); the form's field list is generated from the section 5.5 manifest, so a new library
+ * class needs no UI change. The selection contract is the URL hash (decision D8), including the
+ * `@path` form for the objects that carry no `id` — the rules (API-FINDINGS C1-4).
  */
 
+import { useEffect, useMemo, useState } from 'react';
 import styles from './views.module.css';
 import { useWorkbench } from '../state/store';
+import { buildClassIndex, classesForElement, unifiedAttributes } from '../lib/manifest';
+import { sanitizeNotes } from '../lib/sanitize';
+import { sboLabel } from '../lib/sbo';
+import { renderStatement } from '../lib/annotations';
 import type { HashRoute } from '../lib/hashRoute';
+import type { ManifestClass } from '../lib/manifest';
+import type { ObjectAttribute, ObjectResult, OutlineResult } from '../protocol/messages';
 
 export function InspectorPane({ route }: { route: HashRoute }) {
-  const outline = useWorkbench((state) => state.outline);
-
   if (route.view === 'welcome') {
     return (
       <div className={styles.inspectorEmpty} data-testid="inspector">
@@ -39,46 +52,523 @@ export function InspectorPane({ route }: { route: HashRoute }) {
   }
 
   if (route.view === 'group') {
-    const group = outline?.groups.find((candidate) => candidate.js === route.js);
+    return <GroupSummary route={route} />;
+  }
+
+  // The object routes: `#/object/<kind>/<id>` and the `@path` form of the id-less objects.
+  return (
+    <ObjectInspector
+      key={`${route.kind}/${route.view === 'object' ? route.id : route.path}`}
+      route={route}
+    />
+  );
+}
+
+/** The group selection: the summary of the group (its table lives in the main pane). */
+function GroupSummary({ route }: { route: Extract<HashRoute, { view: 'group' }> }) {
+  const outline = useWorkbench((state) => state.outline);
+  const group = outline?.groups.find((candidate) => candidate.js === route.js);
+  return (
+    <div className={styles.inspectorEmpty} data-testid="inspector">
+      <h2 className={styles.inspectorTitle}>
+        Group: <span className={styles.mono}>{route.js}</span>
+      </h2>
+      {group !== undefined ? (
+        <p>
+          {group.count} {group.itemKind}
+          {group.count === 1 ? '' : 's'} ({group.listName}, {group.packageName} package).
+        </p>
+      ) : (
+        <p>This document has no component group named “{route.js}”.</p>
+      )}
+      <p className={styles.inspectorHint}>
+        The group&apos;s table is in the main pane — select a row to inspect the object here.
+      </p>
+    </div>
+  );
+}
+
+/** The inspector of one object: everything from `read.object`, rendered. */
+function ObjectInspector({
+  route,
+}: {
+  route: Extract<HashRoute, { view: 'object' | 'objectByPath' }>;
+}) {
+  const manifest = useWorkbench((state) => state.manifest);
+  const outline = useWorkbench((state) => state.outline);
+  const revision = useWorkbench((state) => state.document?.revision ?? -1);
+  const fetchObject = useWorkbench((state) => state.fetchObject);
+  const fetchRawXml = useWorkbench((state) => state.fetchRawXml);
+
+  const [data, setData] = useState<ObjectResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [showAll, setShowAll] = useState(false);
+  const [rawXml, setRawXml] = useState<string | null>(null);
+  const [rawXmlLoading, setRawXmlLoading] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    setData(null);
+    setError(null);
+    setRawXml(null);
+    const target = route.view === 'object' ? { sid: route.id } : { path: route.path };
+    void (async () => {
+      try {
+        const result = await fetchObject(target);
+        if (!live) {
+          return;
+        }
+        if (!result.ok) {
+          setError(result.error.message);
+          return;
+        }
+        setData(result.result);
+      } catch {
+        if (live) {
+          setError('the request failed (worker incident)');
+        }
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [route, revision, fetchObject]);
+
+  const loadRawXml = async (): Promise<void> => {
+    if (rawXml !== null || rawXmlLoading || data === null) {
+      return;
+    }
+    setRawXmlLoading(true);
+    try {
+      const result = await fetchRawXml({ path: data.path });
+      if (result.ok) {
+        setRawXml(result.result.xml);
+      }
+    } catch {
+      // the supervisor recorded the incident; the raw view stays empty
+    } finally {
+      setRawXmlLoading(false);
+    }
+  };
+
+  if (error !== null) {
     return (
-      <div className={styles.inspectorEmpty} data-testid="inspector">
+      <div className={styles.inspectorEmpty} data-testid="inspector" role="alert">
         <h2 className={styles.inspectorTitle}>
-          Group: <span className={styles.mono}>{route.js}</span>
+          Selected:{' '}
+          <span className={styles.mono}>{route.view === 'object' ? route.id : route.path}</span>
         </h2>
-        {group !== undefined ? (
-          <p>
-            {group.count} {group.itemKind}
-            {group.count === 1 ? '' : 's'} ({group.listName}, {group.packageName} package).
-          </p>
-        ) : (
-          <p>This document has no component group named “{route.js}”.</p>
-        )}
+        <p>The object could not be read: {error}</p>
         <p className={styles.inspectorHint}>
-          The group&apos;s table lands with task C1B (F-TABLES).
+          A stale URL after a document switch lands here honestly: the document does not have the
+          object this hash names.
         </p>
       </div>
     );
   }
-
-  // route.view === 'object' or 'objectByPath' (the path form addresses the id-less rules; the
-  // full inspector lands with the GC1B rewrite of this pane).
-  const isModel = route.kind === 'model';
-  const modelName = isModel ? outline?.model?.name : undefined;
-  const label = route.view === 'object' ? route.id : route.path;
+  if (data === null) {
+    return (
+      <div className={styles.inspectorEmpty} data-testid="inspector">
+        <p data-testid="inspector-loading">Reading the object…</p>
+      </div>
+    );
+  }
   return (
-    <div className={styles.inspectorEmpty} data-testid="inspector">
+    <ObjectDetails
+      data={data}
+      manifest={manifest}
+      outline={outline}
+      showAll={showAll}
+      onToggleShowAll={() => setShowAll((value) => !value)}
+      rawXml={rawXml}
+      rawXmlLoading={rawXmlLoading}
+      onLoadRawXml={() => void loadRawXml()}
+    />
+  );
+}
+
+/** The rendered object: the form, the math fields, the notes, the annotation, the issues and
+ *  the raw XML. */
+function ObjectDetails({
+  data,
+  manifest,
+  outline,
+  showAll,
+  onToggleShowAll,
+  rawXml,
+  rawXmlLoading,
+  onLoadRawXml,
+}: {
+  data: ObjectResult;
+  manifest: ManifestClass[] | null;
+  outline: OutlineResult | null;
+  showAll: boolean;
+  onToggleShowAll: () => void;
+  rawXml: string | null;
+  rawXmlLoading: boolean;
+  onLoadRawXml: () => void;
+}) {
+  const issues = useWorkbench((state) => state.issues);
+  const issuesRevision = useWorkbench((state) => state.issuesRevision);
+
+  /** The declared packages (the outline's declaration scan — API-FINDINGS C1-2). */
+  const declaredPackages = useMemo(() => {
+    const declared = new Set<string>();
+    for (const decl of outline?.declarations ?? []) {
+      if (decl.classification.kind === 'typed' && decl.classification.packageName !== null) {
+        declared.add(decl.classification.packageName);
+      }
+    }
+    return declared;
+  }, [outline]);
+
+  const classIndex = useMemo(
+    () => (manifest === null ? null : buildClassIndex(manifest)),
+    [manifest],
+  );
+  const fields = useMemo(() => {
+    if (classIndex === null) {
+      return [];
+    }
+    return unifiedAttributes(classesForElement(classIndex, data.kind));
+  }, [classIndex, data.kind]);
+
+  const rawByName = useMemo(() => {
+    const byName = new Map<string, ObjectAttribute>();
+    for (const attribute of data.attributes) {
+      if (!byName.has(attribute.name)) {
+        byName.set(attribute.name, attribute);
+      }
+    }
+    return byName;
+  }, [data.attributes]);
+
+  const knownNames = useMemo(() => new Set(fields.map((field) => field.name)), [fields]);
+  const visibleFields = fields.filter(
+    (field) => showAll || field.packageName === 'core' || declaredPackages.has(field.packageName),
+  );
+  const unknownRawAttributes = showAll
+    ? data.attributes.filter((attribute) => !knownNames.has(attribute.name))
+    : [];
+
+  const statements = data.annotation.rdfStatements.map(renderStatement);
+  const myIssues =
+    issues !== null && issuesRevision !== null
+      ? issues.filter((issue) => issue.element.path === data.path)
+      : null;
+
+  const sbo = data.sboTerm;
+  const sboText = sbo === null ? null : sboLabel(sbo);
+
+  return (
+    <div className={styles.inspectorObject} data-testid="inspector">
       <h2 className={styles.inspectorTitle}>
-        Selected: <span className={styles.mono}>{label}</span>
+        <span className={styles.mono}>{data.id ?? data.path}</span>
       </h2>
-      <p>
-        kind <span className={styles.mono}>{route.kind}</span>
-        {modelName !== null && modelName !== undefined ? ` — ${modelName}` : ''}
-      </p>
-      <p className={styles.inspectorHint}>
-        The typed form, formulae, notes, references and issues land with task C1B (F-INSPECT). The
-        search box finds an object&apos;s real entry when this URL names one the document does not
-        have.
-      </p>
+      <dl className={styles.identityList}>
+        <dt>kind</dt>
+        <dd className={styles.mono} data-testid="inspector-kind">
+          {data.kind}
+        </dd>
+        {data.name !== null ? (
+          <>
+            <dt>name</dt>
+            <dd data-testid="inspector-name">{data.name}</dd>
+          </>
+        ) : null}
+        {data.metaid !== null ? (
+          <>
+            <dt>metaid</dt>
+            <dd className={styles.mono}>{data.metaid}</dd>
+          </>
+        ) : null}
+        {data.listName !== null ? (
+          <>
+            <dt>in list</dt>
+            <dd className={styles.mono}>{data.listName}</dd>
+          </>
+        ) : null}
+        {sbo !== null ? (
+          <>
+            <dt>SBO term</dt>
+            <dd data-testid="inspector-sbo">
+              <span className={styles.mono}>{sbo}</span>
+              {sboText !== null ? ` — ${sboText}` : ' (no bundled label)'}
+            </dd>
+          </>
+        ) : null}
+      </dl>
+
+      <section aria-label="Attributes">
+        <div className={styles.sectionHeader}>
+          <h3 className={styles.sectionTitle}>Attributes</h3>
+          <button
+            type="button"
+            className={styles.showAllButton}
+            aria-pressed={showAll}
+            data-testid="show-all-attributes"
+            onClick={onToggleShowAll}
+          >
+            {showAll ? 'Show package attributes of declared packages only' : 'Show all attributes'}
+          </button>
+        </div>
+        {classIndex === null ? (
+          <p>Reading the manifest…</p>
+        ) : fields.length === 0 ? (
+          <p className={styles.inspectorHint}>
+            The manifest declares no class for <span className={styles.mono}>{data.kind}</span>; the
+            raw attributes below are all there is.
+          </p>
+        ) : (
+          <dl className={styles.formGrid} data-testid="inspector-form">
+            {visibleFields.map((field) => {
+              const raw = rawByName.get(field.name);
+              const read = raw?.typed ?? { state: 'absent' as const };
+              const gated =
+                field.packageName !== 'core' && !declaredPackages.has(field.packageName);
+              return (
+                <div key={field.name} className={styles.formRow}>
+                  <dt className={styles.formLabel}>
+                    <span className={styles.mono}>{field.name}</span>
+                    {field.packageName !== 'core' ? (
+                      <span className={styles.packageTag}>
+                        {field.packageName}
+                        {gated ? ' — not declared' : ''}
+                      </span>
+                    ) : null}
+                  </dt>
+                  <dd className={styles.formValue} data-testid={`inspector-field-${field.name}`}>
+                    <TypedValue read={read} raw={raw?.value ?? null} />
+                  </dd>
+                </div>
+              );
+            })}
+            {unknownRawAttributes.map((attribute) => (
+              <div
+                key={`raw-${attribute.name}-${attribute.namespaceUri}`}
+                className={styles.formRow}
+              >
+                <dt className={styles.formLabel}>
+                  <span className={styles.mono}>{attribute.name}</span>
+                  {attribute.namespaceUri !== '' ? (
+                    <span className={styles.packageTag} title={attribute.namespaceUri}>
+                      unknown
+                    </span>
+                  ) : (
+                    <span className={styles.packageTag}>unknown</span>
+                  )}
+                </dt>
+                <dd className={styles.formValue} data-testid={`inspector-field-${attribute.name}`}>
+                  <span className={styles.mono}>{attribute.value}</span>
+                </dd>
+              </div>
+            ))}
+          </dl>
+        )}
+      </section>
+
+      {data.childLists.length > 0 ? (
+        <section aria-label="Structure">
+          <h3 className={styles.sectionTitle}>Structure</h3>
+          <ul className={styles.childList}>
+            {data.childLists.map((list) => (
+              <li key={list.listName}>
+                <span className={styles.mono}>{list.listName}</span> — {list.count} {list.itemKind}
+                {list.count === 1 ? '' : 's'}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {data.mathFields.length > 0 ? (
+        <section aria-label="Mathematical fields">
+          <h3 className={styles.sectionTitle}>Mathematical fields</h3>
+          {data.mathFields.map((field) => (
+            <details
+              key={field.field}
+              className={styles.mathField}
+              data-testid={`inspector-math-${field.field}`}
+            >
+              <summary>
+                <span className={styles.mono}>{field.field}</span>
+              </summary>
+              <p className={styles.inspectorHint}>
+                The typeset rendering of MathML lands with task C3 (F-MATH); this is the stored
+                source, read-only.
+              </p>
+              <pre className={styles.xmlBlock}>{field.xml}</pre>
+            </details>
+          ))}
+        </section>
+      ) : null}
+
+      {data.notesXml !== null ? (
+        <section aria-label="Notes">
+          <h3 className={styles.sectionTitle}>Notes</h3>
+          {/* Sanitised with DOMPurify before insertion (spec section 10.3: no scripts, no event
+              handlers, no external resources). */}
+          <div
+            className={styles.notes}
+            data-testid="inspector-notes"
+            dangerouslySetInnerHTML={{ __html: sanitizeNotes(data.notesXml) }}
+          />
+        </section>
+      ) : null}
+
+      <section aria-label="Annotation">
+        <h3 className={styles.sectionTitle}>Annotation</h3>
+        {statements.length === 0 && data.annotation.annotationTexts.length === 0 ? (
+          <p className={styles.inspectorHint}>
+            {data.annotation.rawXml === null
+              ? 'No annotation.'
+              : 'No RDF statements; the raw annotation XML is below.'}
+          </p>
+        ) : (
+          <>
+            {statements.length > 0 ? (
+              <dl className={styles.formGrid} data-testid="inspector-rdf">
+                {statements.map((statement, index) => (
+                  <div
+                    key={`${statement.qualifier}-${statement.resource}-${index}`}
+                    className={styles.formRow}
+                  >
+                    <dt className={styles.formLabel}>
+                      <span className={styles.mono}>{statement.qualifierLabel}</span>
+                    </dt>
+                    <dd className={styles.formValue}>
+                      <a
+                        href={statement.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title={statement.resource}
+                      >
+                        <span className={styles.mono}>{statement.label}</span>
+                      </a>
+                      {statement.about !== null ? (
+                        <span className={styles.aboutTag} title={`rdf:about ${statement.about}`}>
+                          about {statement.about}
+                        </span>
+                      ) : null}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            ) : null}
+            {data.annotation.annotationTexts.length > 0 ? (
+              <dl className={styles.formGrid}>
+                {data.annotation.annotationTexts.map((entry, index) => (
+                  <div key={`${entry.term}-${index}`} className={styles.formRow}>
+                    <dt className={styles.formLabel}>
+                      <span className={styles.mono}>{entry.term}</span>
+                    </dt>
+                    <dd className={styles.formValue}>{entry.text}</dd>
+                  </div>
+                ))}
+              </dl>
+            ) : null}
+          </>
+        )}
+        {data.annotation.rawXml !== null ? (
+          <details className={styles.rawDetails} data-testid="annotation-raw">
+            <summary>Raw annotation XML</summary>
+            <pre className={styles.xmlBlock}>{data.annotation.rawXml}</pre>
+          </details>
+        ) : null}
+      </section>
+
+      <section aria-label="Issues on this element">
+        <h3 className={styles.sectionTitle}>Issues on this element</h3>
+        {myIssues === null ? (
+          <p className={styles.inspectorHint} data-testid="inspector-issues">
+            Validation has not produced results for this revision yet.
+          </p>
+        ) : myIssues.length === 0 ? (
+          <p className={styles.inspectorHint} data-testid="inspector-issues">
+            No issues found by the checks this library implements.{' '}
+            <a href="#coverage-box">See what was checked.</a>
+          </p>
+        ) : (
+          <ul className={styles.issueList} data-testid="inspector-issues">
+            {myIssues.map((issue, index) => (
+              <li key={`${issue.rule}-${index}`}>
+                <strong>
+                  {issue.severity === 'error' ? '⛔' : issue.severity === 'warning' ? '⚠️' : 'ℹ️'}
+                </strong>{' '}
+                <span className={styles.mono}>{issue.rule}</span>
+                {issue.kind === 'lint' ? <span className={styles.kindTag}>lint</span> : null}
+                {issue.notValidated ? <span className={styles.kindTag}>not validated</span> : null}
+                <div>{issue.message}</div>
+                {issue.ruleSummary !== null ? (
+                  <div className={styles.inspectorHint}>{issue.ruleSummary}</div>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className={styles.inspectorHint}>
+          The full issues panel (grouping, filtering, export) lands with task C2.
+        </p>
+      </section>
+
+      <details
+        className={styles.rawDetails}
+        data-testid="inspector-rawxml"
+        onToggle={(event) => {
+          if ((event.target as HTMLDetailsElement).open) {
+            onLoadRawXml();
+          }
+        }}
+      >
+        <summary>Raw XML</summary>
+        {rawXmlLoading ? <p>Reading…</p> : null}
+        {rawXml !== null ? <pre className={styles.xmlBlock}>{rawXml}</pre> : null}
+      </details>
     </div>
   );
+}
+
+/** One form field's value: the typed read's state, rendered. A malformed value shows the raw
+ *  text with a red marker and the parse error (title + accessible name): colour is never the
+ *  only carrier (spec section 10.3). */
+function TypedValue({
+  read,
+  raw,
+}: {
+  read: ObjectAttribute['typed'];
+  raw: string | null;
+}): React.ReactElement {
+  switch (read.state) {
+    case 'ok': {
+      const value = read.value;
+      if (value === null) {
+        return <span className={styles.emDash}>—</span>;
+      }
+      return (
+        <span className={styles.mono}>
+          {typeof value === 'boolean' ? String(value) : String(value)}
+        </span>
+      );
+    }
+    case 'malformed':
+      return (
+        <span
+          className={styles.malformedValue}
+          title={read.error}
+          aria-label={`malformed value: ${read.error}`}
+        >
+          <span aria-hidden="true">⛔ </span>
+          <code className={styles.mono}>{read.raw ?? raw ?? '?'}</code>
+          <span className={styles.malformedError}> — {read.error}</span>
+        </span>
+      );
+    case 'untyped':
+      return read.raw === null && raw === null ? (
+        <span className={styles.emDash}>—</span>
+      ) : (
+        <span className={styles.mono}>{read.raw ?? raw}</span>
+      );
+    case 'absent':
+      return <span className={styles.emDash}>—</span>;
+  }
 }

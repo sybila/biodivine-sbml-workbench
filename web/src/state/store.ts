@@ -110,8 +110,8 @@ interface WorkbenchState {
     path?: string;
     sid?: string;
   }): Promise<ParseResult<'read.object'>>;
-  /** One element's raw XML (the inspector's collapsible raw view). */
-  fetchRawXml(handle: Handle): Promise<ParseResult<'read.rawXml'>>;
+  /** One element's raw XML (the inspector's collapsible raw view), by handle or path. */
+  fetchRawXml(target: { handle?: Handle; path?: string }): Promise<ParseResult<'read.rawXml'>>;
 }
 
 /** The store's `set`, reachable from the supervisor hooks created before the store exists. */
@@ -419,8 +419,8 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
       });
     },
 
-    async fetchRawXml(handle) {
-      return supervisor.request({ requestId: '', type: 'read.rawXml', handle });
+    async fetchRawXml(target) {
+      return supervisor.request({ requestId: '', type: 'read.rawXml', ...target });
     },
   };
 });

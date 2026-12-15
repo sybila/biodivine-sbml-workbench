@@ -34,7 +34,9 @@ test('selection lives in the URL hash, and back/forward walk it', async ({ page 
   const resultText = (await firstResult.textContent()) ?? '';
   await firstResult.click();
   await expect.poll(() => page.url()).toContain('#/object/');
-  await expect(page.getByTestId('inspector')).toContainText('Selected:');
+  // The object inspector renders (task C1B replaced the C1A placeholder copy): the manifest-
+  // driven form is up, naming the selected kind.
+  await expect(page.getByTestId('inspector-kind')).toBeVisible();
   expect(resultText.length).toBeGreaterThan(0);
 
   // Back walks to the group route, and the UI follows the URL (the store listens to hashchange).
@@ -45,7 +47,7 @@ test('selection lives in the URL hash, and back/forward walk it', async ({ page 
   // Forward walks back to the object.
   await page.goForward();
   await expect.poll(() => page.url()).toContain('#/object/');
-  await expect(page.getByTestId('inspector')).toContainText('Selected:');
+  await expect(page.getByTestId('inspector-kind')).toBeVisible();
 
   // A cold load of the object URL (a fresh page): the hash names a selection, but the document
   // is gone with the old page — the app shows the welcome view rather than a phantom selection.

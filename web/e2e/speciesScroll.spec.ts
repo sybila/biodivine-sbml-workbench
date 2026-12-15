@@ -70,7 +70,11 @@ async function installCounter(page: Page): Promise<void> {
           typeof (message as { type?: unknown }).type === 'string'
         ) {
           const record = message as { type: string; kind?: string; options?: unknown };
-          scope.__sbmlRequests.push({ type: record.type, kind: record.kind, options: record.options });
+          scope.__sbmlRequests.push({
+            type: record.type,
+            kind: record.kind,
+            options: record.options,
+          });
         }
       } catch {
         // counting must never break the app
@@ -87,7 +91,15 @@ test.describe('F-TABLES: the 5 000-species scroll budget (@large)', () => {
     if (!existsSync(GENERATED) || statSync(GENERATED).size < 500 * 1024) {
       execFileSync(
         'node',
-        [resolve(REPO_ROOT, 'scripts/generate-large-model.mjs'), '--species', '5000', '--reactions', '1', '--out', GENERATED],
+        [
+          resolve(REPO_ROOT, 'scripts/generate-large-model.mjs'),
+          '--species',
+          '5000',
+          '--reactions',
+          '1',
+          '--out',
+          GENERATED,
+        ],
         { stdio: 'inherit' },
       );
     }
@@ -107,7 +119,10 @@ test.describe('F-TABLES: the 5 000-species scroll budget (@large)', () => {
     await expect(page.getByTestId('table-row').first()).toBeVisible({ timeout: 30_000 });
     await expect(page.getByTestId('table-loading')).toHaveCount(0, { timeout: 30_000 });
     // The table really holds 5 000 rows (the worker reported the total).
-    await expect(page.locator('[data-testid=group-table]')).toHaveAttribute('aria-rowcount', '5000');
+    await expect(page.locator('[data-testid=group-table]')).toHaveAttribute(
+      'aria-rowcount',
+      '5000',
+    );
 
     // The recorder and the scroll driver: one scroll step per animation frame, the frame gaps
     // recorded on the main thread (the C1A `largeModel.spec.ts` technique).
@@ -157,18 +172,23 @@ test.describe('F-TABLES: the 5 000-species scroll budget (@large)', () => {
         `p95 ${m.p95Ms.toFixed(2)} ms, worst ${m.worstMs.toFixed(1)} ms, scrolled ${m.scrolledPx}px`,
     );
 
-    expect(m.frames, 'the frame recorder must have actually run').toBeGreaterThanOrEqual(MIN_FRAMES);
+    expect(m.frames, 'the frame recorder must have actually run').toBeGreaterThanOrEqual(
+      MIN_FRAMES,
+    );
     expect(m.scrolledPx, 'the scroll must actually have moved').toBeGreaterThan(1000);
     expect(m.medianMs, 'the median frame must be a 60 Hz frame').toBeLessThanOrEqual(MEDIAN_GAP_MS);
-    expect(m.p95Ms, 'the 95th-percentile frame gap must stay within the 60 fps budget').toBeLessThanOrEqual(P95_GAP_MS);
+    expect(
+      m.p95Ms,
+      'the 95th-percentile frame gap must stay within the 60 fps budget',
+    ).toBeLessThanOrEqual(P95_GAP_MS);
     expect(m.worstMs, 'no single frame may stall the scroll').toBeLessThan(WORST_GAP_MS);
 
     // The request discipline: every page bounded, a handful of them for the whole scroll, and a
     // filter change afterwards issues exactly ONE bounded request over the 5 000-row model.
     const requests = await page.evaluate(() =>
-      (window as unknown as { __sbmlRequests: Array<{ type: string; options?: unknown }> }).__sbmlRequests.filter(
-        (entry) => entry.type === 'read.list',
-      ),
+      (
+        window as unknown as { __sbmlRequests: Array<{ type: string; options?: unknown }> }
+      ).__sbmlRequests.filter((entry) => entry.type === 'read.list'),
     );
     expect(requests.length, 'the scroll pages in a handful of requests').toBeLessThanOrEqual(12);
     for (const request of requests) {
@@ -192,10 +212,11 @@ test.describe('F-TABLES: the 5 000-species scroll budget (@large)', () => {
         { timeout: 5_000 },
       )
       .toBe(1);
-    const filterRequest = await page.evaluate(() =>
-      (window as unknown as { __sbmlRequests: Array<{ options?: unknown }> }).__sbmlRequests.find(
-        (entry) => (entry as { type?: string }).type === 'read.list',
-      )?.options,
+    const filterRequest = await page.evaluate(
+      () =>
+        (window as unknown as { __sbmlRequests: Array<{ options?: unknown }> }).__sbmlRequests.find(
+          (entry) => (entry as { type?: string }).type === 'read.list',
+        )?.options,
     );
     const filterOptions = filterRequest as { filter?: string; limit?: number } | undefined;
     expect(filterOptions?.filter).toBe('s0012');

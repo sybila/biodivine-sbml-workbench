@@ -105,8 +105,12 @@ async function dispatch(request: WorkerRequest): Promise<unknown> {
     }
     case 'read.children':
       return await session.children(request.handle);
-    case 'read.rawXml':
-      return session.rawXml(request.handle);
+    case 'read.rawXml': {
+      if (request.handle === undefined && request.path === undefined) {
+        throw new InvalidRequest('read.rawXml needs at least one of handle or path');
+      }
+      return session.rawXml({ handle: request.handle, path: request.path });
+    }
     case 'read.search':
       return await session.search(request.query, request.limit ?? 100);
     case 'validate':

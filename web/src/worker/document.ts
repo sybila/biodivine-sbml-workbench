@@ -105,13 +105,6 @@ function nullableString(value: unknown): string | null {
   return typeof value === 'string' && value.length > 0 ? value : null;
 }
 
-/** Reads one attribute of an element as a nullable string (core attributes are in no namespace,
- *  so the unqualified read is the right one). The binding layer answers `undefined` for an
- *  absent attribute; the protocol carries `null`. */
-function attributeOrNone(element: OutlineElement, name: string): string | null {
-  return element.attribute(name) ?? null;
-}
-
 /** The raw text of an attribute by local name, unqualified reads winning (a package attribute
  *  with the same local name is the fallback). `null` when the element does not carry it. */
 function rawAttributeOf(element: OutlineElement, name: string): string | null {
@@ -624,9 +617,10 @@ export class DocumentSession {
     return { revision: this.revision, children, lists };
   }
 
-  /** The element's subtree as XML text (the inspector's collapsible raw view). */
-  rawXml(handle: Handle): RawXmlResult {
-    const element = this.resolveHandle(handle);
+  /** The element's subtree as XML text (the inspector's collapsible raw view), addressed by
+   *  handle or by structural path. */
+  rawXml(target: ObjectTarget): RawXmlResult {
+    const element = this.resolveObjectTarget(target);
     return { revision: this.revision, xml: element.toXmlString() };
   }
 
@@ -795,14 +789,15 @@ export class DocumentSession {
     return this.doc;
   }
 
-  /** Depth-first search for an element whose `id` or `metaid` attribute matches, the last-resort
-   *  handle fallback of spec section 4.4. */
+  /** Depth-first search for an element whose `id` or `metaid` matches, the last-resort handle
+   *  fallback of spec section 4.4. The identifier read falls back to namespaced attributes
+   *  (`qual:id`), so package objects are findable by their identifier too (task C1B). */
   private findElementById(id: string): XmlElement | null {
     const doc = this.requireDoc();
     const stack: XmlElement[] = [doc.root()];
     while (stack.length > 0) {
       const element = stack.pop() as XmlElement;
-      if (attributeOrNone(element, 'id') === id || attributeOrNone(element, 'metaid') === id) {
+      if (identifierOf(element, 'id') === id || identifierOf(element, 'metaid') === id) {
         return element;
       }
       for (const child of element.childElements()) {
