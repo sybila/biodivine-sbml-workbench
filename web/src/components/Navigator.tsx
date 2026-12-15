@@ -10,11 +10,12 @@
  * the selection lands with C1B — until then the inspector pane names what is selected.
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import styles from './components.module.css';
 import { useWorkbench } from '../state/store';
+import { groupListNameOfPath } from '../lib/issues';
 import type { HashRoute } from '../lib/hashRoute';
-import type { OutlineGroup, SearchMatch } from '../protocol/messages';
+import type { Issue, OutlineGroup, SearchMatch } from '../protocol/messages';
 
 interface NavigatorProps {
   onNavigate: (route: HashRoute) => void;
@@ -31,6 +32,14 @@ export function Navigator({ onNavigate }: NavigatorProps) {
   const searchTruncated = useWorkbench((state) => state.searchTruncated);
   const search = useWorkbench((state) => state.search);
   const route = useWorkbench((state) => state.route);
+  const issues = useWorkbench((state) => state.issues);
+
+  /** Issue counts per component group (spec section 8 F-VALIDATE: "issue badges in the
+   *  navigator groups"). An issue belongs to the group of its element — the FIRST `listOf*`
+   *  after the model, so issues on elements nested inside a reaction badge the REACTIONS group,
+   *  the table that can show them. The tooltip breaks the count down by rule (cheap, and it
+   *  answers "which rules are firing here" without opening the panel). */
+  const issueBadges = useMemo(() => issueBadgesByGroup(issues ?? []), [issues]);
 
   const [query, setQuery] = useState('');
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -92,6 +101,7 @@ export function Navigator({ onNavigate }: NavigatorProps) {
           route={route}
           onNavigate={onNavigate}
           fileName={document.fileName}
+          issueBadges={issueBadges}
         />
       )}
     </div>
@@ -149,11 +159,13 @@ function Outline({
   route,
   onNavigate,
   fileName,
+  issueBadges,
 }: {
   outline: ReturnType<typeof useWorkbench.getState>['outline'];
   route: HashRoute;
   onNavigate: (route: HashRoute) => void;
   fileName: string | null;
+  issueBadges: Map<string, IssueGroupBadge>;
 }) {
   if (outline === null) {
     return <p className={styles.navigatorEmpty}>Reading the document outline…</p>;
@@ -172,22 +184,34 @@ function Outline({
   // botched `role="tree"` is worse for keyboard and screen-reader users than an honest list
   // (the axe gate caught exactly that). `aria-current` carries the selection. A true collapsible
   // tree can join with the issue badges of C2, if the design wants one.
-  const groupButton = (group: OutlineGroup) => (
-    <li key={group.listName}>
-      <button
-        type="button"
-        aria-current={route.view === 'group' && route.js === group.js ? 'true' : undefined}
-        className={styles.outlineItem}
-        data-testid={`group-${group.js}`}
-        onClick={() => onNavigate({ view: 'group', js: group.js })}
-      >
-        <span className={styles.outlineLabel}>{humanise(group.itemKind)}s</span>
-        <span className={styles.outlineCount} data-testid={`count-${group.js}`}>
-          {group.count}
-        </span>
-      </button>
-    </li>
-  );
+  const groupButton = (group: OutlineGroup) => {
+    const badge = issueBadges.get(group.listName);
+    return (
+      <li key={group.listName}>
+        <button
+          type="button"
+          aria-current={route.view === 'group' && route.js === group.js ? 'true' : undefined}
+          className={styles.outlineItem}
+          data-testid={`group-${group.js}`}
+          onClick={() => onNavigate({ view: 'group', js: group.js })}
+        >
+          <span className={styles.outlineLabel}>{humanise(group.itemKind)}s</span>
+          <span className={styles.outlineCount} data-testid={`count-${group.js}`}>
+            {group.count}
+          </span>
+          {badge !== undefined ? (
+            <span
+              className={styles.outlineIssueBadge}
+              data-testid={`issue-badge-${group.js}`}
+              title={`${badge.total} issue${badge.total === 1 ? '' : 's'} on this group's elements (${badge.detail})`}
+            >
+              ⚠ {badge.total}
+            </span>
+          ) : null}
+        </button>
+      </li>
+    );
+  };
 
   return (
     <div className={styles.outline} aria-label="Document outline" data-testid="outline">
@@ -209,6 +233,15 @@ function Outline({
                 <span className={styles.outlineSub}>the document resolves no model</span>
               ) : null}
             </span>
+            {issueBadges.get('(root)') !== undefined ? (
+              <span
+                className={styles.outlineIssueBadge}
+                data-testid="issue-badge-root"
+                title={`${issueBadges.get('(root)')?.total} issue${issueBadges.get('(root)')?.total === 1 ? '' : 's'} outside the component groups (${issueBadges.get('(root)')?.detail})`}
+              >
+                ⚠ {issueBadges.get('(root)')?.total}
+              </span>
+            ) : null}
           </button>
         </li>
       </ul>
@@ -271,4 +304,37 @@ function Outline({
 /** `species` → `Species` (the group labels name the item class). */
 function humanise(kind: string): string {
   return kind.charAt(0).toUpperCase() + kind.slice(1);
+}
+
+/** One navigator group's issue badge: the total and a per-rule breakdown for the tooltip. */
+export interface IssueGroupBadge {
+  total: number;
+  detail: string;
+}
+
+/** Groups the issues by the component group of their element (the FIRST `listOf*` after the
+ *  model — so an issue on a `speciesReference` inside a reaction badges the REACTIONS group, the
+ *  table that contains a row for it). Issues on no group at all (the document root, the model —
+ *  e.g. the `unmodelled-package` lint) badge the KEY `'(root)'`, shown on the Model item. */
+export function issueBadgesByGroup(issues: readonly Issue[]): Map<string, IssueGroupBadge> {
+  const byList = new Map<string, Map<string, number>>();
+  for (const issue of issues) {
+    const listName = groupListNameOfPath(issue.element.path) ?? '(root)';
+    const byRule = byList.get(listName);
+    if (byRule === undefined) {
+      byList.set(listName, new Map([[issue.rule, 1]]));
+    } else {
+      byRule.set(issue.rule, (byRule.get(issue.rule) ?? 0) + 1);
+    }
+  }
+  const badges = new Map<string, IssueGroupBadge>();
+  for (const [listName, byRule] of byList) {
+    const total = [...byRule.values()].reduce((sum, count) => sum + count, 0);
+    const detail = [...byRule.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .map(([rule, count]) => `${rule} ×${count}`)
+      .join(', ');
+    badges.set(listName, { total, detail });
+  }
+  return badges;
 }

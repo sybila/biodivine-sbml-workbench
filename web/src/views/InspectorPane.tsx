@@ -24,9 +24,11 @@ import { buildClassIndex, classesForElement, unifiedAttributes } from '../lib/ma
 import { sanitizeNotes } from '../lib/sanitize';
 import { sboLabel } from '../lib/sbo';
 import { renderStatement } from '../lib/annotations';
+import { markIssueLines, type IssueLineMark } from '../lib/issueLines';
+import { severityIcon } from '../lib/issues';
 import type { HashRoute } from '../lib/hashRoute';
 import type { ManifestClass } from '../lib/manifest';
-import type { ObjectAttribute, ObjectResult, OutlineResult } from '../protocol/messages';
+import type { Issue, ObjectAttribute, ObjectResult, OutlineResult } from '../protocol/messages';
 
 export function InspectorPane({ route }: { route: HashRoute }) {
   if (route.view === 'welcome') {
@@ -507,7 +509,8 @@ function ObjectDetails({
           </ul>
         )}
         <p className={styles.inspectorHint}>
-          The full issues panel (grouping, filtering, export) lands with task C2.
+          The full issues panel — grouping, filters, the F8 navigation and the CSV/JSON export —
+          opens from the status bar.
         </p>
       </section>
 
@@ -522,8 +525,95 @@ function ObjectDetails({
       >
         <summary>Raw XML</summary>
         {rawXmlLoading ? <p>Reading…</p> : null}
-        {rawXml !== null ? <pre className={styles.xmlBlock}>{rawXml}</pre> : null}
+        {rawXml !== null ? (
+          <RawXmlWithGutter xml={rawXml} rootPath={data.path} issues={issues ?? []} />
+        ) : null}
       </details>
+    </div>
+  );
+}
+
+/**
+ * The raw XML of one element, with gutter markers (spec section 8 F-VALIDATE: "a gutter marker
+ * in the raw XML view"; task C2).
+ *
+ * The HONEST LIMITATION (spec section 6.4, `docs/API-FINDINGS.md` finding 15): the library's
+ * elements carry no source line or column, so a marker CANNOT point at the line the element sat
+ * on in the user's original file. What is marked here is the line of the element's start tag in
+ * the LIBRARY'S RE-SERIALISATION of this subtree — the text you are looking at — which is stated
+ * in the note below the block. `lib/issueLines.ts` computes the marks; its unit tests pin them
+ * against real serialisations.
+ */
+function RawXmlWithGutter({
+  xml,
+  rootPath,
+  issues,
+}: {
+  xml: string;
+  rootPath: string;
+  issues: readonly Issue[];
+}): React.ReactElement {
+  const marks = useMemo(() => markIssueLines(xml, rootPath, issues), [xml, rootPath, issues]);
+  const byLine = useMemo(() => {
+    const map = new Map<number, IssueLineMark[]>();
+    for (const mark of marks) {
+      const bucket = map.get(mark.line);
+      if (bucket === undefined) {
+        map.set(mark.line, [mark]);
+      } else {
+        bucket.push(mark);
+      }
+    }
+    return map;
+  }, [marks]);
+  const lines = xml.split('\n');
+  return (
+    <div data-testid="rawxml-gutter">
+      <pre
+        className={styles.xmlBlock}
+        data-testid="rawxml-lines"
+        tabIndex={0}
+        aria-label="Raw XML of this element, with issue markers in the gutter"
+      >
+        {lines.map((line, index) => {
+          const lineNumber = index + 1;
+          const lineMarks = byLine.get(lineNumber);
+          if (lineMarks === undefined || lineMarks.length === 0) {
+            return <span key={lineNumber}>{line + '\n'}</span>;
+          }
+          return (
+            <span
+              key={lineNumber}
+              className={styles.xmlIssueLine}
+              data-testid="rawxml-issue-line"
+              data-line={lineNumber}
+              title={lineMarks.map((mark) => `${mark.rule} (${mark.severity})`).join('; ')}
+            >
+              <span className={styles.xmlGutterMarker} aria-hidden="true">
+                {lineMarks.map((mark, markIndex) => (
+                  <span key={markIndex}>{severityIcon(mark.severity)}</span>
+                ))}
+              </span>
+              <span
+                className="sr-only"
+                aria-label={`issue${lineMarks.length === 1 ? '' : 's'} on this line: ${lineMarks
+                  .map((mark) => `${mark.rule}, ${mark.severity}`)
+                  .join('; ')}`}
+              >
+                {'\u200b'}
+              </span>
+              {line + '\n'}
+            </span>
+          );
+        })}
+      </pre>
+      <p className={styles.inspectorHint} data-testid="rawxml-gutter-note">
+        {marks.length > 0
+          ? `⚠ marks this re-serialisation: ${marks.length} issue${marks.length === 1 ? '' : 's'} on this element or inside it. `
+          : 'No issues on this element or inside it. '}
+        Line numbers refer to the library&apos;s serialisation of this subtree, NOT to positions in
+        the original file — the library reports no source positions (spec section 6.4).
+      </p>
     </div>
   );
 }

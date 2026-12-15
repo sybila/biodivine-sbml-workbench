@@ -202,8 +202,8 @@ export function OverviewView({ route }: { route: HashRoute }) {
                 {counts.info > 0 ? `${severityIcon('info')} ${counts.info} info` : ''}
               </>
             ) : null}
-            {issuesRevision !== null ? ` (revision ${issuesRevision})` : ''}. The issue panel lands
-            with task C2.
+            {issuesRevision !== null ? ` (revision ${issuesRevision})` : ''}. Open the issues panel
+            (status bar) to group, filter and export them.
           </p>
         )}
       </section>

@@ -28,6 +28,7 @@ import {
   RATE_LAW_COLUMN,
   type TableColumn,
 } from '../lib/tableColumns';
+import { rowPathOfPath } from '../lib/issues';
 import { formatReactionEquation } from '../lib/reactionEquation';
 import type { AttributeValueRead, ListRow, OutlineGroup } from '../protocol/messages';
 
@@ -40,14 +41,19 @@ const PAGE_SIZE = 200;
 const visibleByKind = new Map<string, string[]>();
 
 /** The issues per element path (spec section 8 F-VALIDATE's badges; the full issue panel is
- *  task C2 — this is the wiring the C2 AC builds on). */
+ *  task C2 — this is the wiring the C2 AC builds on). An issue badges the ROW that owns its
+ *  element: a `speciesReference` issue badges the REACTION row containing it (the row whose path
+ *  `rowPathOfPath` resolves to), so a row's badge means "issues on this element or inside it". */
 function useIssueCounts(): Map<string, number> {
   const issues = useWorkbench((state) => state.issues);
   return useMemo(() => {
     const counts = new Map<string, number>();
     if (issues !== null) {
       for (const issue of issues) {
-        counts.set(issue.element.path, (counts.get(issue.element.path) ?? 0) + 1);
+        const rowPath = rowPathOfPath(issue.element.path);
+        if (rowPath !== null) {
+          counts.set(rowPath, (counts.get(rowPath) ?? 0) + 1);
+        }
       }
     }
     return counts;
@@ -95,7 +101,7 @@ function CellContent({
     return (
       <span
         className={styles.issueBadge}
-        title={`${count} issue${count === 1 ? '' : 's'} on this element (the issue panel lands with task C2)`}
+        title={`${count} issue${count === 1 ? '' : 's'} on this element or inside it — open the issues panel (status bar) to see and filter them`}
       >
         ⚠ {count}
       </span>
@@ -181,7 +187,16 @@ function gridTemplate(columns: readonly TableColumn[]): string {
     .join(' ');
 }
 
-export function GroupTableView({ group }: { group: OutlineGroup }) {
+export function GroupTableView({
+  group,
+  focus,
+}: {
+  group: OutlineGroup;
+  /** Set when this table was reached through an object selection (task C2): the row matching
+   *  `rowPath` (or `rowId`) is scrolled into view and marked, so clicking an issue's element
+   *  link lands the user on it (spec section 8 F-VALIDATE). */
+  focus?: { rowPath?: string; rowId?: string } | null;
+}) {
   const manifest = useWorkbench((state) => state.manifest);
   const manifestError = useWorkbench((state) => state.manifestError);
   const outline = useWorkbench((state) => state.outline);
@@ -247,7 +262,13 @@ export function GroupTableView({ group }: { group: OutlineGroup }) {
     }
     const stored = visibleByKind.get(group.itemKind);
     const defaults = stored ?? defaultVisibleColumns(group.itemKind, columns);
-    setVisible(new Set(defaults.filter((key) => columns.some((column) => column.key === key))));
+    // The issues column is always on (the picker shows it checked AND disabled): spec section 8
+    // F-VALIDATE wants "issue badges in the tables", so it is part of every default column set.
+    const withIssues =
+      columns.some((column) => column.key === 'issues') && !defaults.includes('issues')
+        ? [...defaults, 'issues']
+        : defaults;
+    setVisible(new Set(withIssues.filter((key) => columns.some((column) => column.key === key))));
     setVisibleKind(group.itemKind);
   }, [columns, group.itemKind, visibleKind]);
 
@@ -433,6 +454,51 @@ export function GroupTableView({ group }: { group: OutlineGroup }) {
     }
   }, [virtualizer, rowModel.length, total, loading, loadingMore, fetchPage]);
 
+  // ── Focus (task C2): scroll the row an issue points at into view ────────────────────────────
+  // The row may sit beyond the loaded pages, so keep fetching (bounded) until it is loaded. The
+  // handled-focus ref makes the scroll fire ONCE per focus key: a re-render of the App (which
+  // rebuilds the focus object) must not yank the user back to the row while they scroll.
+  const focusKey =
+    focus == null
+      ? null
+      : focus.rowPath !== undefined
+        ? `p:${focus.rowPath}`
+        : `i:${focus.rowId ?? ''}`;
+  const [focusedRowPath, setFocusedRowPath] = useState<string | null>(null);
+  const focusAttempts = useRef(0);
+  const handledFocus = useRef<string | null>(null);
+  useEffect(() => {
+    focusAttempts.current = 0;
+    handledFocus.current = null;
+  }, [focusKey]);
+  useEffect(() => {
+    if (focusKey === null || focus == null) {
+      setFocusedRowPath(null);
+      return;
+    }
+    if (handledFocus.current === focusKey) {
+      return; // already scrolled to this focus
+    }
+    const matches = (row: ListRow): boolean =>
+      focus.rowPath !== undefined ? row.path === focus.rowPath : row.id === focus.rowId;
+    const index = rowModel.findIndex((modelRow) => matches(modelRow.original));
+    if (index >= 0) {
+      setFocusedRowPath(rowModel[index].original.path);
+      virtualizer.scrollToIndex(index, { align: 'center' });
+      handledFocus.current = focusKey;
+      return;
+    }
+    // Not loaded yet: fetch the next page, bounded so a stale focus cannot loop forever.
+    if (rows.length < total && !loading && !loadingMore && focusAttempts.current < 50) {
+      focusAttempts.current += 1;
+      void fetchPage(rows.length, true);
+    }
+    // NOTE: `focus` is intentionally NOT a dependency of this effect: its object identity changes
+    // on every App render (componentGroupForRoute rebuilds it), and the effect must only re-run
+    // when the focus KEY, the loaded rows, or the loading state change. The handledFocus ref
+    // above makes the scroll fire once per focus key regardless.
+  }, [focusKey, rowModel, rows.length, total, loading, loadingMore, virtualizer, fetchPage]);
+
   if (manifestError !== null) {
     return (
       <div className={styles.tableCard} data-testid="group-table-error">
@@ -592,16 +658,18 @@ export function GroupTableView({ group }: { group: OutlineGroup }) {
             }
             const row = modelRow.original;
             const selected = isSelected(row);
+            const focused = focusedRowPath !== null && row.path === focusedRowPath;
             return (
               <div
                 key={virtualRow.key}
-                className={`${styles.tableRow} ${styles.tableBodyRow} ${selected ? styles.tableRowSelected : ''}`}
+                className={`${styles.tableRow} ${styles.tableBodyRow} ${selected ? styles.tableRowSelected : ''} ${focused ? styles.tableRowFocused : ''}`}
                 role="row"
                 aria-rowindex={virtualRow.index + 2}
                 aria-selected={selected}
                 tabIndex={0}
                 data-testid="table-row"
                 data-row-path={row.path}
+                data-focused-row={focused ? 'true' : undefined}
                 style={
                   {
                     transform: `translateY(${virtualRow.start}px)`,
