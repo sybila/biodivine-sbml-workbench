@@ -29,10 +29,10 @@ used (§10.1); library tasks branch from `integration/workbench`.
 | 11  | **B2** identifier reference table, `references_to`, `rename_sid`                                 | lib        | `feat/sid-references` (kept; tip `d5493f8`) → merged `integration/workbench` as `ef15a23` (`--no-ff`)                                   | **done** | advisor-accepted — goal GB2 closed _done_; the record is the TASK-LOG GB2 block (the library task did not touch this repo)             | The library's reference table (103 rows at the time; A4 moved it to 104), `references_to`/`references_to_metaid`, `rename_sid`/`rename_metaid` (atomic, refusal enum `RenameError`), the comp-scope walk (model + comp model-definitions). Consumed by A4's bridge and this task's C6 work. |
 | 12  | **A4** references bridge + `refTargets` in the manifest                                          | lib        | `feat/wasm-sys-a4` (kept; tip `5afc239`) → merged `integration/workbench` as `3ffabf2` (`--no-ff`)                                      | **done** | advisor-accepted — goal GA4 closed _done_; the record is the TASK-LOG GA4 block                                                     | `SbmlDocument.referencesTo`/`referencesToMetaid`/`renameSid`/`renameMetaid` answering PLAIN site objects; the refusal marker `{kind: invalidNewId|alreadyTaken|unknown, value, message}`; the manifest's run-time `refTargets`/`refKind`/`refTargetPackage` schema (wildcard = absence). The contract C6 consumes is the TASK-LOG GA4 "C6 contract notes" block.                                            |
 | 13  | **B3** helpers (investigate, then implement or record)                                           | lib        | `feat/wasm-sys-helpers` (kept; tip `ee05a2f`) → merged `integration/workbench` as `72b15a7` (`--no-ff`)                                 | **done** | advisor-accepted — goal GB3 closed _done_; the record is the TASK-LOG GB3 block                                                     | The four §6.3 candidates investigated: `RuleDescriptor.package` implemented (the coverage box's per-package buckets; lint = `"lint"`), the other three recorded as already-covered / out-of-scope / none-needed (API-FINDINGS B3-1…B3-4).                                       |
-| 14  | **C6** "used by", rename refactoring, safe delete, reference pickers                             | workbench  | `feat/c6-references` (kept; tip `36c585f`) → merged `9d2962e` (`--no-ff`) | **done** | pending advisor verification — goal GC6; the gate record is the TASK-LOG GC6 block                                                  | F-EDIT/F-INSPECT P1 reference half as built: `read.references` + `edit.renameSid` (ONE transaction on a probe document — D31) on the A4 bridge; the inspector's "Used by" (every site clickable to its owner, MathML `<ci>` sites included); the rename dialog (preview = sites + declaration, the preview-vs-outcome equality pinned at 40+1=41 on cholesterol `species_7`; the three refusal states from the MARKER, never the message); the safe delete (the confirmation lists the dangling references); the manifest-derived reference pickers (D32 — the derivation test walks every SIdRef attribute of the real manifest); the C4-4 path-parser extension (with the empirical correction: `path()` emits LOCAL names — API-FINDINGS C4-4/C6-1) and the B2-4 object-index gap (comp model definitions indexed with a scope marker — D33). Two self-authored fixtures (comp chain, qual transition), both validating 0 issues. Library untouched at `72b15a7`.                                                            |
-| 15  | **C7** network view, layout drawing                                                              | workbench  | `feat/c7-network` (kept; tip `670789d`) → merged `3d6063a` (`--no-ff`)                                                          | **done**                   | pending advisor verification — goal GC7; the gate record is the TASK-LOG GC7 block                                                  | F-NET (P1) + the F-PKG layout item as built: the reaction network (`#/network` — Cytoscape.js + fcose behind a React.lazy boundary, D30/D34: species/reaction nodes, compartment compounds, modifier edges dashed, issue overlay, search highlight, hide-species + editable currency-metabolite filters (persisted list, D36), "Use model layout" from the stored glyph positions (pure, exact-match-tested mapping — D37), two-way selection sync, SVG/PNG exports — the app's own serializer + rasterisation, D38 — wiring C4 part 2's Export-menu entries); the layout drawing (`#/layout` — faithful plain-SVG rendering of the stored glyphs and curves, D37); the `read.layout` protocol read (structural walk, D36). The graph counting convention is documented in ARCHITECTURE §4h and pinned by a sweep test that derives the expected counts from `read.list` (no hardcoded numbers). Also fixes the C1B `speciesRefsOf` bug (modifier references were silently dropped — the F-TABLES `[E]` column never fired). Budget gate re-accounted per SPEC §10.3 (D34): initial **351.4 KB gz** of 400, lazy **184.0 KB gz** reported, all-JS **535.3 KB gz** reported; wasm unchanged at **772.9 KB gz** of 900. Library untouched at `72b15a7`. |
-| 16  | **C8** package views                                                                             | workbench  | `feat/c8a-package-views` (kept; tip `e5ba778`) → merged `45fb44b` (`--no-ff`); `feat/c8b-comp-enable` (kept; tip `83601f4`) → merged `bd56c39` (`--no-ff`); `feat/c8b-addendum` (kept; tip `b7eb580`) → merged `9cf3065` (`--no-ff`)     | **done** (parts 1 + 2)     | pending advisor verification — goal GC8A; the gate record is the TASK-LOG GC8A block                                                 | Part 1 (GC8A): the qual/fbc/groups dedicated views (F-PKG) — `#/package/qual` (the regulatory graph as plain SVG, D39/D37 precedent; the species table with initial/maximum levels; the transition table with each functionTerm rendered through the C3 pipeline), `#/package/fbc` (flux bounds RESOLVED to the bound parameters' values worker-side; the active objective with coefficients; gene products; the gene-product associations as readable boolean expressions — the pure `geneAssociations` parser/printer, the one parenthesis rule, raw-XML fallback for out-of-grammar forms; the species charge/formula columns join the component species table's defaults when fbc is declared), `#/package/groups` (one card per group, members resolved worker-side against the object index — the sid form, the @path form for id-less rules, unclickable list containers; the membership-badge column joins every table when groups is declared, and the CSV export reads the same walk). Visibility: the navigator offers a view ONLY for a declared package (the declaration scan — API-FINDINGS C1-2); the route stays total and answers an undeclared package with the honest not-declared state (D40). The three new reads (`read.qual`/`read.fbc`/`read.groups`) are structural walks (D39, extending D36); every value crosses as the STORED text (the malformed-fixture resilience is structural). Part 2 (GC8B): the comp dedicated view (`#/package/comp` — the definition tree with ports, the external definitions, the submodels, the replacement sites with the references resolved structurally and linked through the D15 @path/sid forms, the "not flattened" note; D41), the render/spatial raw-XML sections (`#/untyped/<name>` — the library's unmodelled-package explanation + the library's own lint + every element in the package's namespace as raw XML; D43), `edit.enablePackage` (the GB3 sequence, corrected by the three-way required policy derived from the library's value rules — groups-20103/req-10103 demand "false"; API-FINDINGS C8B-1; D42) + the overview's "Enable package…" dialog, namespaced-attribute editing (the edit.rs C8 promise: `ns` on setAttribute/clearAttribute) and package-object creation (D44), and the verified generic package tables for distrib/arrays/dyn/req/multi (the C8-1 sweep discipline; multi's ci-attribute formulas answer the not-lossless verdict). REMAINING (P2, C10): the multi dedicated view (species types/features/binding sites); the layout drawing already lives at `#/layout` (C7). |
-| 17  | **C9** showcase features, persistence, settings, polish                                          | workbench  | `feat/c9a-persistence-settings` (kept; tip `4606a86`) → merged into `main` as `d7fa11f`; `feat/c9b-showcase` (kept; tip `241cf04`) → merged into `main` as `764f78b` (`--no-ff`)                                                          | **done** (part 1 + part 2) | part 1: advisor-accepted (GC9A). Part 2: pending advisor verification — goal GC9B; the gate records are the TASK-LOG GC9B block and the C9 part 2 section above | Part 1 (GC9A) — persistence, settings, accessibility and performance polish: **F-PERSIST** (the autosave record = the last good serialisation, debounced 2 s, IndexedDB; the restore prompt on start; the recent-files list — 10 entries, name/size/date/snapshot, clearable, over-cap snapshots recorded without their text and the honest reason, D45; "clear all local data" wipes both stores + every `sbml-workbench:` key, D46); **F-SETTINGS** (the settings dialog: theme persisted + system-follows-`prefers-color-scheme`, label mode, validation on/off — OFF never hides the Validate button, debounce clamped [100, 2000] ms, currency-metabolite list, clear local data; all live + persisted, D48); **F-EDIT "Edit notes (P1)"** — the last protocol stub (`edit.setNotes`, the protocol is now TOTAL) + the inspector's textarea-with-sanitised-live-preview editor (the spec's lighter allowed shape, D45) + the byte-stable round trip; **polish** — the keyboard-only navigation e2e (all panes + dialogs + focus management), the responsive single-column e2e (< 900 px), axe over the C9 surfaces in light AND dark (zero serious), the TTI/fixture-timing budgets wired as gate 5b (`scripts/check-perf-budgets.mjs`, methodology D47); the screenshot set refreshed (22 shots, the settings dialog + the restore prompt added). Budgets: initial JS **362.8 KB gz** of 400 (entry 285.2 + worker 77.7), wasm **776.7 KB gz** of 900, TTI median **84 ms** of 2500, cholesterol open+validate median **492 ms** of 1000. Part 2 (GC9B) — the library showcase and the P1 opening extras: **F-SHOWCASE** — the "About this library" page (`#/about`, a lazy chunk: the version compiled into the app FROM THE BUILD (wasm/build.rs reads Cargo.lock → `libraryVersion()` → `read.libraryInfo`; the tests compare against cargo's metadata), the rule-table coverage numbers at RUNTIME, docs.rs (rel noopener noreferrer) and the real Rust/JS usage snippets; the API peek — the inspector's `</>` toggle generating Rust + JS snippets from the manifest and the object's structural path (golden strings cross-checked against the built `.d.ts` AND the library's sources; subtype attributes get the Rust downcast + an honest JS note, API-FINDINGS C9B-1); the repair walkthrough — the self-authored "Fix a broken model" example (three planted rules 20517/20618/10215, verified: repairing all three leaves the report EMPTY) with a rule-id-driven side panel (a fourth grid column / tab) whose completion criterion is the planted rule ids resolved; the e2e follows the panel through the real editors to the clean end state. **F-OPEN P1** — Open from URL (CORS fetch, the clear blocked message, no proxy) and Open from BioModels (implemented because the API's `Access-Control-Allow-Origin: *` was VERIFIED against the live service first — D50's curl evidence + the manual Chromium run on BIOMD0000000010); the CSP `connect-src` widening recorded (D49) and the privacy audit (`e2e/privacy.spec.ts`) gates the same-origin-only rule. Budgets: initial JS **370.2 KB gz** of 400, wasm **776.8 KB gz** of 900, TTI median **84 ms**, fixture open+validate median **506 ms**. NOT built here (P2, C10): the `window.sbmlWorkbench` console-handle expansion (the read-only serialize/historyState handle already exists, D26). |
+| 14  | **C6** "used by", rename refactoring, safe delete, reference pickers                             | workbench  | `feat/c6-references` (kept; tip `36c585f`) → merged `9d2962e` (`--no-ff`) | **done** | advisor-accepted — goal GC6 closed _done_; the gate record is the TASK-LOG GC6 block                                                  | F-EDIT/F-INSPECT P1 reference half as built: `read.references` + `edit.renameSid` (ONE transaction on a probe document — D31) on the A4 bridge; the inspector's "Used by" (every site clickable to its owner, MathML `<ci>` sites included); the rename dialog (preview = sites + declaration, the preview-vs-outcome equality pinned at 40+1=41 on cholesterol `species_7`; the three refusal states from the MARKER, never the message); the safe delete (the confirmation lists the dangling references); the manifest-derived reference pickers (D32 — the derivation test walks every SIdRef attribute of the real manifest); the C4-4 path-parser extension (with the empirical correction: `path()` emits LOCAL names — API-FINDINGS C4-4/C6-1) and the B2-4 object-index gap (comp model definitions indexed with a scope marker — D33). Two self-authored fixtures (comp chain, qual transition), both validating 0 issues. Library untouched at `72b15a7`.                                                            |
+| 15  | **C7** network view, layout drawing                                                              | workbench  | `feat/c7-network` (kept; tip `670789d`) → merged `3d6063a` (`--no-ff`)                                                          | **done**                   | advisor-accepted — goal GC7 closed _done_; the gate record is the TASK-LOG GC7 block                                                  | F-NET (P1) + the F-PKG layout item as built: the reaction network (`#/network` — Cytoscape.js + fcose behind a React.lazy boundary, D30/D34: species/reaction nodes, compartment compounds, modifier edges dashed, issue overlay, search highlight, hide-species + editable currency-metabolite filters (persisted list, D36), "Use model layout" from the stored glyph positions (pure, exact-match-tested mapping — D37), two-way selection sync, SVG/PNG exports — the app's own serializer + rasterisation, D38 — wiring C4 part 2's Export-menu entries); the layout drawing (`#/layout` — faithful plain-SVG rendering of the stored glyphs and curves, D37); the `read.layout` protocol read (structural walk, D36). The graph counting convention is documented in ARCHITECTURE §4h and pinned by a sweep test that derives the expected counts from `read.list` (no hardcoded numbers). Also fixes the C1B `speciesRefsOf` bug (modifier references were silently dropped — the F-TABLES `[E]` column never fired). Budget gate re-accounted per SPEC §10.3 (D34): initial **351.4 KB gz** of 400, lazy **184.0 KB gz** reported, all-JS **535.3 KB gz** reported; wasm unchanged at **772.9 KB gz** of 900. Library untouched at `72b15a7`. |
+| 16  | **C8** package views                                                                             | workbench  | `feat/c8a-package-views` (kept; tip `e5ba778`) → merged `45fb44b` (`--no-ff`); `feat/c8b-comp-enable` (kept; tip `83601f4`) → merged `bd56c39` (`--no-ff`); `feat/c8b-addendum` (kept; tip `b7eb580`) → merged `9cf3065` (`--no-ff`)     | **done** (parts 1 + 2)     | advisor-accepted — goals GC8A and GC8B closed _done_; the gate records are the TASK-LOG GC8A/GC8B blocks                                                 | Part 1 (GC8A): the qual/fbc/groups dedicated views (F-PKG) — `#/package/qual` (the regulatory graph as plain SVG, D39/D37 precedent; the species table with initial/maximum levels; the transition table with each functionTerm rendered through the C3 pipeline), `#/package/fbc` (flux bounds RESOLVED to the bound parameters' values worker-side; the active objective with coefficients; gene products; the gene-product associations as readable boolean expressions — the pure `geneAssociations` parser/printer, the one parenthesis rule, raw-XML fallback for out-of-grammar forms; the species charge/formula columns join the component species table's defaults when fbc is declared), `#/package/groups` (one card per group, members resolved worker-side against the object index — the sid form, the @path form for id-less rules, unclickable list containers; the membership-badge column joins every table when groups is declared, and the CSV export reads the same walk). Visibility: the navigator offers a view ONLY for a declared package (the declaration scan — API-FINDINGS C1-2); the route stays total and answers an undeclared package with the honest not-declared state (D40). The three new reads (`read.qual`/`read.fbc`/`read.groups`) are structural walks (D39, extending D36); every value crosses as the STORED text (the malformed-fixture resilience is structural). Part 2 (GC8B): the comp dedicated view (`#/package/comp` — the definition tree with ports, the external definitions, the submodels, the replacement sites with the references resolved structurally and linked through the D15 @path/sid forms, the "not flattened" note; D41), the render/spatial raw-XML sections (`#/untyped/<name>` — the library's unmodelled-package explanation + the library's own lint + every element in the package's namespace as raw XML; D43), `edit.enablePackage` (the GB3 sequence, corrected by the three-way required policy derived from the library's value rules — groups-20103/req-10103 demand "false"; API-FINDINGS C8B-1; D42) + the overview's "Enable package…" dialog, namespaced-attribute editing (the edit.rs C8 promise: `ns` on setAttribute/clearAttribute) and package-object creation (D44), and the verified generic package tables for distrib/arrays/dyn/req/multi (the C8-1 sweep discipline; multi's ci-attribute formulas answer the not-lossless verdict). REMAINING (P2, C10): the multi dedicated view (species types/features/binding sites); the layout drawing already lives at `#/layout` (C7). |
+| 17  | **C9** showcase features, persistence, settings, polish                                          | workbench  | `feat/c9a-persistence-settings` (kept; tip `4606a86`) → merged into `main` as `d7fa11f`; `feat/c9b-showcase` (kept; tip `241cf04`) → merged into `main` as `764f78b` (`--no-ff`)                                                          | **done** (part 1 + part 2) | part 1: advisor-accepted (GC9A closed _done_). Part 2: advisor-accepted — goal GC9B closed _done_; the gate records are the TASK-LOG GC9B block and the C9 part 2 section above | Part 1 (GC9A) — persistence, settings, accessibility and performance polish: **F-PERSIST** (the autosave record = the last good serialisation, debounced 2 s, IndexedDB; the restore prompt on start; the recent-files list — 10 entries, name/size/date/snapshot, clearable, over-cap snapshots recorded without their text and the honest reason, D45; "clear all local data" wipes both stores + every `sbml-workbench:` key, D46); **F-SETTINGS** (the settings dialog: theme persisted + system-follows-`prefers-color-scheme`, label mode, validation on/off — OFF never hides the Validate button, debounce clamped [100, 2000] ms, currency-metabolite list, clear local data; all live + persisted, D48); **F-EDIT "Edit notes (P1)"** — the last protocol stub (`edit.setNotes`, the protocol is now TOTAL) + the inspector's textarea-with-sanitised-live-preview editor (the spec's lighter allowed shape, D45) + the byte-stable round trip; **polish** — the keyboard-only navigation e2e (all panes + dialogs + focus management), the responsive single-column e2e (< 900 px), axe over the C9 surfaces in light AND dark (zero serious), the TTI/fixture-timing budgets wired as gate 5b (`scripts/check-perf-budgets.mjs`, methodology D47); the screenshot set refreshed (22 shots, the settings dialog + the restore prompt added). Budgets: initial JS **362.8 KB gz** of 400 (entry 285.2 + worker 77.7), wasm **776.7 KB gz** of 900, TTI median **84 ms** of 2500, cholesterol open+validate median **492 ms** of 1000. Part 2 (GC9B) — the library showcase and the P1 opening extras: **F-SHOWCASE** — the "About this library" page (`#/about`, a lazy chunk: the version compiled into the app FROM THE BUILD (wasm/build.rs reads Cargo.lock → `libraryVersion()` → `read.libraryInfo`; the tests compare against cargo's metadata), the rule-table coverage numbers at RUNTIME, docs.rs (rel noopener noreferrer) and the real Rust/JS usage snippets; the API peek — the inspector's `</>` toggle generating Rust + JS snippets from the manifest and the object's structural path (golden strings cross-checked against the built `.d.ts` AND the library's sources; subtype attributes get the Rust downcast + an honest JS note, API-FINDINGS C9B-1); the repair walkthrough — the self-authored "Fix a broken model" example (three planted rules 20517/20618/10215, verified: repairing all three leaves the report EMPTY) with a rule-id-driven side panel (a fourth grid column / tab) whose completion criterion is the planted rule ids resolved; the e2e follows the panel through the real editors to the clean end state. **F-OPEN P1** — Open from URL (CORS fetch, the clear blocked message, no proxy) and Open from BioModels (implemented because the API's `Access-Control-Allow-Origin: *` was VERIFIED against the live service first — D50's curl evidence + the manual Chromium run on BIOMD0000000010); the CSP `connect-src` widening recorded (D49) and the privacy audit (`e2e/privacy.spec.ts`) gates the same-origin-only rule. Budgets: initial JS **370.2 KB gz** of 400, wasm **776.8 KB gz** of 900, TTI median **84 ms**, fixture open+validate median **506 ms**. NOT built here (P2, C10): the `window.sbmlWorkbench` console-handle expansion (the read-only serialize/historyState handle already exists, D26). |
 | 18  | **C10** P2 items                                                                                 | workbench  | —                                                                                                                                      | planned                    | —                                                                                                                                     | depends on everything above                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 
 ## Notes on the plan
@@ -45,11 +45,38 @@ used (§10.1); library tasks branch from `integration/workbench`.
   blockquote is kept verbatim in `docs/SPEC.md` (the advisor required diff-identity); it is stale
   history, not a spec change, so no §14 changelog entry applies.
 - Library task branches (reviewed by the maintainer): `feat/wasm-sys-a1`, `feat/wasm-sys-a2`,
-  `feat/math-infix` (B1) and `feat/wasm-sys-a3` (A3), each merged `--no-ff` into
-  `integration/workbench` — chain tip `7aad549` as of M2 (A1 `d0bdeeb` → A2 `282f557` → B1
-  `7b50834` → A3 `7aad549`). `main` untouched; nothing pushed.
+  `feat/math-infix` (B1), `feat/wasm-sys-a3`, `feat/sid-references` (B2), `feat/wasm-sys-a4` and
+  `feat/wasm-sys-helpers` (B3), each merged `--no-ff` into `integration/workbench` — chain tip
+  `72b15a7` as of M3 (A1 `d0bdeeb` → A2 `282f557` → B1 `7b50834` → A3 `7aad549` → B2 `ef15a23` →
+  A4 `3ffabf2` → B3 `72b15a7`). `main` untouched; nothing pushed.
 
 ## Latest gate results
+
+### GM3 — `scripts/verify.sh` run (2026-12-16, this machine; full log `/sandbox/verify-gm3.log` on the milestone tree — failed: 0, skipped: 0)
+
+The M3 milestone run: after the six new screenshots, the screenshot script's determinism fixes
+(commit `3f128a3`), the task-table verdict updates and the M3 report above. The library checkout
+stays on `integration/workbench` @ `72b15a7`, untouched (`git status --porcelain` empty before
+and after); nothing pushed; `docs/SPEC.md` byte-identical (`git diff` empty over the whole run).
+
+| Gate | Result |
+| --- | --- |
+| 1. `cargo fmt --check` + `cargo clippy --target wasm32-unknown-unknown -- -D warnings` (`wasm/`) | **pass** (no Rust change in GM3 — the run touches `scripts/take-screenshots.mjs` and `docs/` only) |
+| 2. `scripts/build-wasm.sh` | **pass** |
+| 3. `npm run lint` / `npm run typecheck` / `npm run format:check` | **pass** |
+| 3b. honest UI copy audit | **pass** (102 UI-copy files — GM3 changed no UI copy) |
+| 4. `npm test` (Vitest) | **pass — 400 tests / 45 files**, including the **open-everything sweep re-run** (`openEverythingSweep.test.ts`: 71 fixtures — 67 test-inputs + 4 bundled examples — **71 pass, 0 wasm traps, 0 findings**; `docs/m1-sweep-results.md` rewritten byte-identically: the tree stays clean) |
+| 5. `npm run build` + `scripts/check-budgets.mjs` | **pass** — INITIAL JS **370.2 KB gz** of 400 (entry 292.4 + worker 77.8); lazy **196.6 KB gz** reported not budgeted (8 chunks); wasm **776.8 KB gz** of 900 (all unchanged from the C9 part 2 run — GM3 ships no app code) |
+| 5b. `scripts/check-perf-budgets.mjs` | **pass** — TTI cold median **84 ms** (83–85) of 2500; cholesterol open+validate median **506 ms** (489–507) of 1000 (the C9B figures reproduced on the milestone tree) |
+| 6. `npx playwright test` against `vite preview` | **pass — 133 tests** (the gallery sweep with its strict console-error assertion included) |
+| summary | **failed: 0, skipped: 0** |
+
+Screenshot reproducibility (GM3's own check, outside the gates): two consecutive runs of
+`scripts/take-screenshots.mjs` produce identical bytes for 32 of 34 shots; the two residuals
+(`formula-editor-light.png`, `save-notice-light.png`) differ by 2–4 antialiasing pixels in a
+2×3-pixel region — the GM2 band. The pre-GM3 drift (table badges racing the debounced
+validation; the restore prompt's `Date.now()` seed; the fcose placement drift) is fixed in the
+script (deviation 17 in the M3 report).
 
 ### C9 part 2 (GC9B) — `scripts/verify.sh` run (2026-12-16, this machine; full log `/sandbox/verify-c9b.log` on the feature branch's tip — failed: 0, skipped: 0)
 
@@ -392,7 +419,7 @@ Notes on C2's shape of work:
 
 ## Milestone reports
 
-_(M2 at C5, M3 at C9, per SPEC §9.4. The M1 report follows.)_
+_(One report per milestone, per SPEC §9.4: M1 after C3, M2 after C5, M3 after C9. The M4/C10 stretch has no milestone report of its own; the final product DoD pass (GFINAL) closes the product.)_
 
 ### M1 — Viewer (tasks 1–6: A1, A2, C0, C1, C2, C3) — COMPLETE, paused for human review
 
@@ -787,3 +814,499 @@ deliverable summary a reviewer would have seen at a pause is this section: what 
 the deviations with reasons, the open API findings (43 entries in `docs/API-FINDINGS.md`), the
 sweep re-run (70/70) and the screenshots. The library branches (B1 `7b50834`, A3 `7aad549` on
 `integration/workbench`) remain local, ready for the maintainer to review; nothing was pushed.
+
+---
+
+### M3 — Showcase (tasks 11–17: B2, A4, B3, C6, C7, C8, C9) — COMPLETE; review gate WAIVED by the human's standing instruction
+
+**Date:** 2026-12-16. **Status:** all seven M3 tasks (B2, A4, B3, C6, C7, C8 parts 1–2, C9 parts
+1–2) implemented, tested, reviewed (advisor acceptance recorded in the run-level task log and
+cited in the task table above) and merged; `scripts/verify.sh` green at every task boundary and
+for the milestone as a whole — the milestone run (GM3) is recorded under "Latest gate results"
+above with its log path (`/sandbox/verify-gm3.log`). The library chain is
+`integration/workbench` @ `72b15a7` (… → B1 `7b50834` → A3 `7aad549` → B2 `ef15a23` → A4
+`3ffabf2` → B3 `72b15a7`), untouched by the workbench tasks; the workbench app is on `main`
+(no remote, nothing pushed). **M3 is the last build milestone: M4 (C10, the P2 stretch items)
+follows, then the final DoD pass (GFINAL).**
+
+#### What works (the M3 promise: references, network + layout, every package view, persistence, settings, the showcase)
+
+- **B2 — the library's identifier-reference layer (library).** The static reference table (104
+  rows after A4's follow-up fixes: every `SIdRef`/`metaid`-ref attribute of core, qual, fbc,
+  layout, groups, comp and the rest, reconciled with the validator's own reference checks — the
+  agreement test holds the two together), `references_to`/`references_to_metaid` (every element
+  and attribute that spells an identifier, MathML `<ci>` texts and comp replacement/port
+  references included) and `rename_sid`/`rename_metaid` (atomic; the refusal enum
+  `RenameError::{InvalidNewId, AlreadyTaken, Unknown}`; the changed-sites list). Scope honesty is
+  in the API: comp-chain (`SBaseRef`) references are **listed but not rewritten** in v1 — the C6
+  dialog shows them as "not rewritten (v1 scope)" (pinned e2e).
+- **A4 — the references bridge + the manifest's `refTargets` (library).**
+  `SbmlDocument.referencesTo`/`referencesToMetaid`/`renameSid`/`renameMetaid` answer PLAIN site
+  objects (wasm-bindgen's class instances cannot ride inside plain objects); a refusal throws a
+  marker `{kind, value, message}` that maps 1:1 to the dialog's three states — the message is
+  never parsed. The manifest grows `refKind`/`refTargets`/`refTargetPackage` (88 of 104 table rows
+  marked; the 16 unmarked have no typed manifest member). Two library fixes came out of A4's
+  tests and are for the maintainer's branch review: the `RenameSite.new` field contract and the
+  reference table's missing `deletion comp:metaIdRef` row (104 rows now; the pinned figures moved
+  together).
+- **B3 — the four §6.3 helpers, investigated (library).** One became code: `RuleDescriptor`
+  gains `package: Option<&'static str>` (all 733 rows; the agreement test pins it against the id
+  convention; the coverage box's buckets are now `core: 138` + ten packages + `lint: 5`, and the
+  issues panel groups lints under "lint" instead of the invented "not"/"unmodelled"/"unused"
+  buckets). The other three are recorded with evidence (API-FINDINGS B3-1…B3-4): enable-package
+  is already covered by `Sbml::activate_package` (the C8B flow consumes it), the declaration list
+  needs no new enumerator, and the structural path stays a sys-crate concern per §6.3 itself.
+- **C6 — references in the app (F-EDIT/F-INSPECT P1 half).** The inspector's "Used by" (every
+  site of the library's scan — reference attributes AND `<ci>` texts — each clickable to its
+  owner; cholesterol's `species_7` shows all 40), the rename refactoring (preview = the sites +
+  the declaration; ONE transaction on a probe document, D31; preview-vs-outcome equality pinned
+  at 40+1=41; the three refusal states from the marker, never the message), the safe delete
+  (the confirmation lists the dangling references), and the manifest-derived reference pickers
+  (D32 — a derivation test walks every `SIdRef` attribute of the real manifest). Plus the C4-4
+  path-parser extension (with the empirical correction: `path()` emits LOCAL names — package
+  objects were already selectable by `@path`) and the object index's comp-definitions scope
+  marker (D33, closing TASK-LOG B2-4's "check the workbench for the same gap").
+- **C7 — the network view and the layout drawing (F-NET P1 + the F-PKG layout item).** The
+  bipartite reaction network (`#/network`: species/reaction nodes, compartment compounds,
+  modifier edges dashed, the issue overlay, search highlight, the hide-species and the editable
+  currency-metabolite filters — persisted, D36 — two-way selection sync, SVG/PNG exports via the
+  app's own serializer, D38); "Use model layout" places nodes from the stored glyph bounding
+  boxes with an exact-match-tested mapping (D37, including its no-flip y convention); the layout
+  drawing (`#/layout`) is a faithful plain-SVG render of the stored glyphs and curves,
+  independent of the network. The graph counting convention is documented (ARCHITECTURE §4h) and
+  pinned by a sweep that derives the expected counts from `read.list` — never hardcoded. C7 also
+  fixed a C1B bug the `[E]`-column work exposed (modifier references were silently dropped).
+- **C8 — every package view (F-PKG).** Dedicated views for **qual** (the regulatory graph as
+  plain SVG with arrow/bar sign heads, the transition table with every functionTerm rendered
+  through the C3 pipeline, initial/maximum levels), **fbc** (bounds resolved to the bound
+  parameters' values worker-side, the active objective with coefficients, gene products, the
+  gene-product associations as readable boolean expressions with a raw-XML fallback for
+  out-of-grammar forms, charge/formula columns joining the species table), **groups** (a card per
+  group, members resolved against the object index — sid and `@path` forms — membership badges
+  in every table) and **comp** (the definition tree with ports, external definitions,
+  replacement/replaced-by links, the not-flattened explanation). **render/spatial** get the
+  untyped raw-XML section with the library's `unmodelled-package` explanation (D43);
+  **distrib/arrays/dyn/req/multi** ship the generic manifest-driven tables + inspector (P0);
+  **enable-package** (F-EDIT P1) ships with the THREE-WAY `required` policy derived from the
+  library's own value rules — arrays/comp/distrib/dyn/multi locked `true`, groups/req locked
+  `false`, qual/fbc/layout either (D42, correcting B3-1's two-way reading, API-FINDINGS C8B-1).
+  Visibility is the declaration scan (D40): the navigator offers a view only for a declared
+  package, and the route stays total with an honest not-declared state.
+- **C9 — persistence, settings, polish, the showcase (F-PERSIST, F-SETTINGS, F-SHOWCASE, the
+  P1 opening extras).** The autosave record (last good serialisation, debounced 2 s, IndexedDB)
+  with the restore prompt on start and the recent-files list (10 entries, clearable, over-cap
+  snapshots recorded without their text and the honest reason — D45); the settings dialog (theme
+  live + persisted, label mode, validation on/off — OFF never hides the Validate button, the
+  debounce clamped to [100, 2000] ms, the currency list, clear all local data — D46/D48); the
+  notes editor (the spec's lighter allowed shape: a textarea with sanitised live preview, D45 —
+  the last protocol stub, the protocol is now TOTAL); the keyboard-only navigation and
+  responsive single-column e2e; the TTI/fixture-timing budgets as gate 5b (D47); the
+  **"About this library"** page (the version from the BUILD, the coverage numbers from the
+  RUNTIME rule table — D51); the **API peek** (Rust + JS snippets generated from the manifest and
+  the path, never hand-written — D52, with the honest no-downcast note, C9B-1); **Open from
+  URL** and **Open from BioModels** (the CORS support VERIFIED first — the live evidence is
+  D50's; the CSP widening is D49); the **repair walkthrough** ("Fix a broken model" + the guided
+  side panel; the planted rule ids are the completion criterion — D53); and the **privacy
+  audit** (a normal session is same-origin-only, request by request, and the audit asserts it is
+  not vacuous).
+
+#### The open-everything sweep re-run (the §12 DoD sweep's early evidence)
+
+Re-run inside the GM3 `scripts/verify.sh` run (gate 4, `openEverythingSweep.test.ts`):
+**71 fixtures (67 `test-inputs/` + 4 bundled examples — the walkthrough fixture joined at C9
+part 2 by design), 71 pass, 0 wasm traps, 0 findings**; cholesterol's 300-issue parity holds and
+the walkthrough fixture passes with its 5 planted issues. The artifact `docs/m1-sweep-results.md`
+was regenerated by the C9B change and a re-run leaves it byte-identical (the run's `git status`
+shows it unmodified). The UI-side half (the e2e gallery sweep with the strict console-error
+assertion) is green inside the same run. **GFINAL's DoD sweep is this test re-run + the artifact
+diff.**
+
+#### Deviations from the spec, with reasons
+
+The full ADR-style records are in `docs/DECISIONS.md` (D31–D53 for M3); the milestone-level list:
+
+1. **The rename refactoring runs on a PROBE document** (parse snapshot → rename → serialise →
+   commit; D31) — the bridge's refusal writes nothing, and the probe shape makes "a refusal is
+   not a transaction" structural. Its dialog lives above the route branching (the inspector
+   remounts on every route move — D31's lesson).
+2. **`read.references` is sid-only** (D33): the metaid pair stays unbound in the protocol (no
+   consumer needs it yet); the bridge exposes it. The object index covers the comp model
+   definitions with a scope marker so the tables stay model-scoped while search/references reach
+   the definitions.
+3. **The bundle budget gate measures the INITIAL JS** (D34, §10.3's wording); the lazy chunks
+   (Cytoscape 177.4 KB gz et al.) are reported, not budgeted.
+4. **The graph's accessibility story** (D35): the canvas is supplementary; the summary line and
+   the component lists carry selection and counts (aria-live/aria-current).
+5. **The layout read, the qual graph and the layout drawing are structural walks / plain SVG**
+   (D36/D37/D39) — no graph library for the package views; the network's fcose parameters are
+   tuned so nodes never overlap (the e2e clicks node centres like a user).
+6. **The layout drawing's coordinate convention does not flip y** (D37): the stored bounding
+   boxes are drawn as-is; a flip would invent a coordinate system the package does not define.
+7. **The dedicated views' visibility is the declaration scan; the route stays total** (D40) — a
+   hand-typed URL for an undeclared package answers the honest not-declared state (e2e-pinned on
+   cholesterol).
+8. **The enable-package `required` policy is THREE-WAY** (D42, correcting B3-1's probe, which
+   tested only the default value): the helper ENFORCES the locked values in both directions
+   (parameterised test over all ten packages). Enabling fbc/multi on a blank document is NOT
+   issue-free (fbc-20209, multi-20303 fire) — the dialog says so; the other eight stay clean.
+9. **The untyped packages (render/spatial) get a raw-XML section at `#/untyped/<name>`** (D43),
+   not a typed view — the library does not type them and the app must not pretend (spec §1.2).
+   The spatial path is covered by a self-authored fixture: no `test-inputs/` document declares
+   spatial (C8B-2).
+10. **Package-object creation writes non-core manifest members namespaced** (D44), derived from
+    the member's package — the library's own write path, verified against the fixtures; the
+    manifest carries no explicit namespacing flag (C8B-3 proposes one, low priority).
+11. **The notes editor is the spec's lighter allowed shape** (D45): "a plain textarea for XHTML
+    source with live preview" — the spec offers it explicitly; the rich-text editor was not
+    built. The restore record stays until the work is saved (D45's lifetime rule).
+12. **The CSP `connect-src` widened to `'self' http: https:`** (D49) for the two explicit
+    network actions (Open URL, Open from BioModels) — nothing else; `script-src` stays strict.
+13. **Open from BioModels was IMPLEMENTED, not dropped** (D50): the spec made it conditional on
+    verifying the API's CORS support; the verification succeeded (the live evidence, including
+    the redirect-hop trap — address `biomodels.org` directly — and the non-credentialed-fetch
+    requirement, are in D50).
+14. **The timing budgets are medians of fresh-context samples** with the debounce inside the
+    fixture window and a strict port (D47); the figures are hardware-sensitive and recorded per
+    run, never adjusted silently.
+15. **C7 fixed a C1B bug** (modifier references dropped from the equation data — the F-TABLES
+    `[E]` column never fired): recorded because it changes a previously-shipped behaviour.
+16. **C6 corrected C4-4's premise** (the finding claimed qualified path segments; measured:
+    `path()` emits LOCAL names — the parser extension landed anyway as robustness, tested).
+17. **GM3's screenshot reproducibility fixes** (this report): the badge-bearing shots wait for
+    the automatic validation to land; the restore prompt's seeded timestamp is fixed; `shoot()`
+    retries until two captures are pixel-identical; and the network shot uses "Use model
+    layout" on the layout fixture because the plain fcose placement drifts across runs despite
+    its `seed: 42` (measured: ~18k pixels of placement drift — a finding for C10 if the
+    automatic layout's determinism is ever wanted as a feature). The residual is 2–4
+    antialiasing pixels in 2 of 34 shots (the GM2 band).
+
+#### The §8 feature-by-feature checklist (P0/P1) — the §12 product-DoD input
+
+Status per bullet of SPEC §8: **done** (with a test that EXISTS in the tree and passes in the
+recorded GM3 run), **deviation** (a recorded D-entry), or **GAP** (the spec bullet is not fully
+shipped — listed for the orchestrator to resolve before GFINAL; no item is descoped here and
+`docs/SPEC.md` is untouched). Unit tests live in `web/tests/`, e2e in `web/e2e/`.
+
+**F-OPEN (P0) — complete.**
+
+| Bullet | Status | Evidence |
+| --- | --- | --- |
+| File picker, drag-and-drop, pasted XML, example gallery | done | `e2e/opening.spec.ts`: "the file picker opens a well-formed document and a malformed one shows the parser error", "a pasted XML string opens", "a dropped file opens", "every bundled example opens with no error state" (strict console assertion) |
+| Files up to 20 MB open; parse progress shown | done | `e2e/opening.spec.ts`: "a file over the 20 MB cap is refused with a clear message"; `e2e/largeModel.spec.ts`: "opens in under 5 s with the main thread responsive" (831 ms measured); progress: `App.tsx`'s `ProgressOverlay` on `store.busy` (§7.2's >300 ms rule — no dedicated test; the busy path runs in every open e2e) |
+| Open from URL (P1), clear CORS message, no proxy | done | `e2e/remoteOpen.spec.ts`: "a model over HTTP opens through the dialog", "a CORS-blocked response shows the clear message — and no workaround is promised"; `tests/remoteOpen.test.ts` (14: schemes, statuses, the 20 MB cap, timeouts) |
+| Open from BioModels by identifier (P1) | done | D50 (CORS verified first — implemented, not dropped); `tests/remoteOpen.test.ts`: "the BioModels identifier validation and URL", `fetchBioModels`, the 404 wording; `e2e/remoteOpen.spec.ts`: "the dialog validates the identifier before any request (a bad id never reaches the API)"; the live manual run is recorded in D50 |
+| Malformed XML → the parser error as reported, no crash | done | `e2e/opening.spec.ts` (the malformed test); the parser's own wording is shown verbatim (API-FINDINGS C1-1; no invented line/column) |
+| Well-formed but invalid SBML opens normally | done | `tests/openEverythingSweep.test.ts` (71 fixtures, incl. invalid ones, 0 traps) |
+| Level 1 opens with the unmodelled-level notice + read-only generic views | done | `e2e/opening.spec.ts`: "the Level 1 example opens with the unmodelled-level notice and read-only views"; edit gating D25 |
+
+**F-OVERVIEW (P0) — complete.**
+
+| Bullet | Status | Evidence |
+| --- | --- | --- |
+| Level/version, model id/name, declared packages with required flag + typed/untyped/not-modelled badges | done | the declaration scan (C1A; API-FINDINGS C1-2's workaround); `e2e/packageViewsC8b.spec.ts`: "declaring qual makes its types visible"; badges classified against the manifest |
+| Counts per component type | done | `tests/outlineCounts.test.ts`: "the navigator outline counts equal the library's typed list lengths" (the AC, for every fixture) |
+| Validation summary, rendered notes, creators/dates | done | `src/views/OverviewView.tsx` (`model-creators`; Dublin Core reads in `lib/outline.ts`); sanitised notes `tests/sanitize.test.ts`; `e2e/inspectSweep.spec.ts`: "malicious notes are neutralised…" |
+| "What the validator checked" box + the honest not-performed note | done | C1A's coverage box over the 733-rule table; the GB3 buckets (`core:138` + ten packages + `lint:5`) checked by `tests/aboutCoverage.test.ts`: "the buckets sum to the rule total" (shared with the About page) |
+
+**F-TABLES (P0) — complete except two bullets (GAP-1, GAP-2 below).**
+
+| Bullet | Status | Evidence |
+| --- | --- | --- |
+| One virtualised table per component type; package types when declared | done | `e2e/tables.spec.ts` (6 tests); `tests/packageTablesC8b.test.ts` (multi/distrib/arrays/dyn/req); `e2e/packageViewsC8b.spec.ts`: "multi: the speciesTypes table renders the library's four species types", "distrib, arrays, dyn, req: their fixtures render with the package sections and no errors" |
+| Columns from the manifest; defaults + column picker; sort/filter over id and name | done | `e2e/tables.spec.ts`: "a declared package shows its attributes; an undeclared one does not", "a filter change issues exactly one bounded request; the rows follow", "a sort toggle issues one worker-side request with the sort" |
+| Reactions: equation column `2 A + B ⇌ C`, modifiers `[E]` | done | `tests/reactionEquation.test.ts` (4 describes; the spec example and the four cases); the C1B modifier-drop bug fixed in C7 (deviation 15) |
+| Reactions: a **rate law column in infix** | **GAP-1** | see the gaps below |
+| Rules and assignments show `x = f(...)` / `d(x)/dt = f(...)` | **GAP-2** | see the gaps below |
+| AC: 5 000-species scroll at 60 fps | done | `e2e/speciesScroll.spec.ts`: "scrolls the species table within the 60 fps frame budget" (median 16.7 ms/frame vs the D14 thresholds) |
+| AC: the equation formatter covers stoichiometry 1, non-integer, missing, reversible/irreversible | done | `tests/reactionEquation.test.ts`: "formatStoichiometry (the four spec cases start here)", "formatReactionEquation (the spec example and the four cases)" |
+
+**F-INSPECT (P0) — complete.**
+
+| Bullet | Status | Evidence |
+| --- | --- | --- |
+| Typed form from the manifest; only declared packages' attributes; "show all" reveals the rest + unknown raw attributes | done | `e2e/inspectSweep.spec.ts`: "declared package shows its attributes in the form; an undeclared one does not"; `e2e/tables.spec.ts` same for the tables |
+| Malformed values shown raw with the parse error; correctable | done | `tests/elementData.test.ts`: "typed attribute reads (spec section 5.1 rule 3: no panic crosses the boundary)"; `e2e/tables.spec.ts`: "a malformed attribute breaks only its own cell…"; the repair path: `e2e/editing.spec.ts`: "repairing the README example (missing constant) through the form clears rule 20517" |
+| MathML fields as typeset math, toggles to infix and raw XML | done | `e2e/math.spec.ts`: "the raw-XML view shows the stored source, and the infix control opens the C5 editor for a lossless formula" |
+| Notes: sanitised XHTML | done | `tests/sanitize.test.ts`: "sanitizeNotes (spec section 10.3)"; `e2e/inspectSweep.spec.ts` (the injected script never runs) |
+| Annotations: qualifier → URI with readable names, identifiers.org links | done | `tests/annotations.test.ts`: "renderStatement (the inspector's qualifier → URI rows)", "identifiersOrgLink (the link table; no network calls in the app)" |
+| SBO term with a bundled label table, no network calls | done | `tests/annotations.test.ts`: "the bundled SBO label table (no network calls)" (`SBO:0000291` = "empty set", OLS-verified) |
+| "Used by" (P1): reference sites from B2, each clickable | done | `e2e/references.spec.ts`: "the inspector's 'Used by' lists all 40 sites of species_7, MathML included, and they are clickable"; `tests/workerReferences.test.ts`: "the references bridge at the worker level" |
+| Issues on this element, each with its rule summary | done | the inspector's issues section (C2); `e2e/issues.spec.ts` (rule summary + element link) |
+| AC: e2e sweep over all objects of two fixture models, no runtime errors | done | `e2e/inspectSweep.spec.ts`: "selecting every object type of cholesterol and of the qual fixture shows a form, with no console errors" |
+
+**F-VALIDATE (P0) — complete.**
+
+| Bullet | Status | Evidence |
+| --- | --- | --- |
+| Auto-validate after open and after each edit transaction, 400 ms debounce | done | `tests/storeValidation.test.ts`: "the automatic validation (spec section 8 F-VALIDATE)"; C4's `afterEditTransaction()` hook feeds every transaction incl. undo/redo |
+| Results tagged with the revision; stale discarded | done | `tests/storeValidation.test.ts`: "the stale-result discipline" |
+| Group by severity/rule/package; filter by any | done | `tests/issues.test.ts`: "groupIssues…", "filterIssues…"; `e2e/issues.spec.ts`: "the panel groups by severity, rule and package, and filters by all three" |
+| Rule id, rule-table summary, message, element link | done | C2; `e2e/issues.spec.ts` (the element link + selection test below) |
+| Spec-rule vs library-lint marking, visibly | done | C2 (the `kind` marking; the lint bucket relabelled by GB3) |
+| The "not validated" marker explained inline | done | C2 (the inline explanation of skipped further checks) |
+| Unmodelled packages and levels explained | done | `tests/issues.test.ts`: "unmodelledExplanation…"; `e2e/issues.spec.ts`: "the unmodelled-level and unmodelled-package lints carry plain-words explanations" |
+| Badges in the navigator and the tables | done | `e2e/issues.spec.ts`: "the navigator groups and the table carry issue badges" (D18's counting rule) |
+| Gutter markers in the raw-XML view | done | `tests/issueLines.test.ts` (13 tests over real serialisations); the §6.4 limitation (markers are lines of the library's re-serialisation) is stated in the UI and ARCHITECTURE §4b (C2-3) |
+| "Next issue" navigation | done | `e2e/issues.spec.ts`: "F8 cycles the issues and selects their elements; Esc closes the panel" |
+| Export the issue list as CSV and JSON | done | `e2e/issues.spec.ts`: "the CSV and JSON exports match the visible list — and a filter changes the export"; `tests/issues.test.ts`: "issuesToCsv under adversarial content", "issuesToJson" |
+| AC: cholesterol shows the library's native issue count | done | `tests/issueCountParity.test.ts`: "the cholesterol fixture: library-direct == worker conversion == recorded constant" (300; the severity/kind/per-rule distribution too); `e2e/issues.spec.ts`: "the status bar shows exactly the recorded issue counts (recorded AND live-checked)" |
+| AC: clicking an issue selects the element and scrolls the table | done | `e2e/issues.spec.ts`: "clicking an issue selects the element: inspector AND the table scrolled to the row" |
+
+**F-EDIT (P0 core; P1 reference half) — complete except the Reaction-editor bullet (GAP-3).**
+
+| Bullet | Status | Evidence |
+| --- | --- | --- |
+| Attribute editing with type-appropriate widgets (checkboxes, scientific-notation numbers, enum dropdowns, reference pickers) | done | `tests/workerEdits.test.ts`: "the C4 edit transactions"; `e2e/editing.spec.ts`: "an invalid SId does not commit: the field shows the syntax error inline"; pickers: `tests/referencePickers.test.ts`: "the reference pickers derive from the manifest", `e2e/references.spec.ts`: "the reference picker is manifest-driven: options from refTargets, warning on a non-match, pick commits" |
+| Create objects with required attributes + unique-id suggestions; delete with confirmation | done | `tests/workerEdits.test.ts` (the create/delete transactions); `e2e/editing.spec.ts`: "create species -> create reaction -> delete -> undo -> redo, serialisation matching at each step" |
+| Delete confirmation lists dangling references (P1, B2) | done | `e2e/references.spec.ts`: "deleting a referenced species lists its dangling references in the confirmation" |
+| Duplicate = deep clone with fresh ids | done | `tests/workerEdits.test.ts`; `e2e/editing.spec.ts` (the cycle above) |
+| Reorder within a list (P2) | worker done, UI is C10 | the worker `move` op is implemented and unit-tested (`tests/workerEdits.test.ts`); the drag/reorder UI is a P2 item for C10 (recorded in the C4 row) |
+| **Reaction editor (P1): add/remove reactants, products, modifiers with species pickers and stoichiometry** | **GAP-3** | see the gaps below |
+| Edit notes (P1) — the spec's lighter allowed shape | done (deviation 11) | D45; `tests/workerSetNotes.test.ts`: "the notes editing (task C9, F-EDIT 'Edit notes')"; `e2e/notesEditing.spec.ts`: "the notes editor replaces the notes in one transaction, sanitised, and undo restores them" |
+| Edit annotations (P2) | C10 | not built; the raw annotation view exists (F-INSPECT) |
+| New model = blank L3V2 with model + compartment | done | D25-era C4A helper; `e2e/smoke.spec.ts` (the blank document) + the overview's honest em dash before it (M1 deviation 15) |
+| Enable package (P1) | done | `tests/enablePackage.test.ts`: "enable-package over all ten typed packages" (the three-way policy, both lock directions); `e2e/packageViewsC8b.spec.ts`: "declaring qual makes its types visible; undo removes them again", "the rule-locked rows enforce their required value" |
+| Undo/redo for every edit; dirty marker + beforeunload | done | `tests/workerEdits.test.ts`: "the bounded snapshot history (decision D24)" (100 entries / 64 MB caps); `e2e/editing.spec.ts`: "the dirty marker appears after an edit and the beforeunload guard is registered and fires" |
+| AC: edit → validate → undo → redo restores identical serialisations | done | `tests/workerEdits.test.ts` (byte-identical for four edit kinds); `e2e/editing.spec.ts` (the cycle) |
+| AC: species + reaction + kinetic law from infix → no issues | done | `e2e/formulaEditing.spec.ts`: "species + reaction + kinetic law from infix -> zero validation issues; Apply is one transaction" |
+| AC: the README's 20517 repair through the form clears the rule | done | `e2e/editing.spec.ts`: "repairing the README example (missing constant) through the form clears rule 20517" |
+
+**F-MATH (P0 display, P1 editing) — complete.**
+
+| Bullet | Status | Evidence |
+| --- | --- | --- |
+| Display: presentation MathML — fractions, powers, roots, piecewise, upright names, styled csymbols | done | `tests/mathRender.test.ts` (23 tests, incl. the operator sweep); `e2e/math.spec.ts`: "a cholesterol rule with divide and exp renders as MathML, with no console errors" |
+| Editing: CodeMirror infix, parse-on-keystroke with span-underlined errors, autocomplete, live preview, Apply = one transaction | done | `tests/infixEditor.test.ts`: "the editor span mapping", "the autocomplete scope options"; `tests/workerSetMath.test.ts`: "the C5 formula editing"; `e2e/formulaEditing.spec.ts` (Apply is one transaction) |
+| Non-lossless formulas open in raw-XML mode with the explanation | done | `e2e/formulaEditing.spec.ts`: "a non-lossless formula opens in raw-XML mode with the explanation" |
+| AC: the renderer handles every operator of `MathOperator` | done | `tests/operatorCoverage.test.ts`: "the operator table covers the library exactly" (the three-way gate, D20) |
+| AC: infix → apply → re-read preserves structure on the examples' formulas | done | `tests/formulaSweep.test.ts`: "the C5 formula sweep" — all 226 lossless formulas of the 235/226/9 census through the real edit path, structurally equal |
+
+**F-NET (P1) — complete except the P2 position-saving.**
+
+| Bullet | Status | Evidence |
+| --- | --- | --- |
+| Bipartite graph; reactant/product/modifier edges by role, modifiers dashed; compartments as compounds; type styling + issue overlay | done | `tests/networkGraph.test.ts`: "the network graph convention (crafted input)"; `e2e/network.spec.ts`: "the graph renders with the counts the model implies" |
+| "Use model layout" from glyph bounding boxes, else fcose | done | `tests/modelLayout.test.ts`: "the model-layout position mapping (the library's layout fixture)" (exact match, D37); `e2e/network.spec.ts`: "'Use model layout' places the nodes at the stored glyph positions", "a document without a layout offers only the automatic layout (honest)" |
+| Selection syncs both ways with inspector and tables | done | `e2e/network.spec.ts`: "selection syncs both ways: graph click → inspector; row click → graph highlight" |
+| Filters: hide species; editable currency-metabolite list | done | `e2e/network.spec.ts`: "the currency-metabolite filter hides the default list and is editable"; persisted (D36) |
+| Search and highlight | done | `tests/networkGraph.test.ts`: "search: the hits are the case-insensitive id/name substring matches"; the view's `network-search` input |
+| Export SVG and PNG | done | `tests/networkSvg.test.ts`: "the network SVG export"; `e2e/network.spec.ts`: "the SVG and PNG exports download with real content", "the Export menu wires the graph entries" |
+| Saving positions back into the layout package (P2) | C10 | not built (spec marks it P2) |
+| AC: node/edge counts match the model for the examples | done | `tests/networkGraph.test.ts`: "the graph counts equal the library's lists for every bundled example" (derived from `read.list`, never hardcoded) |
+| AC: "Use model layout" positions match the glyph coordinates of `layout_example.xml` | done | `tests/modelLayout.test.ts` (exact-match mapping on the library fixture, incl. the `__s0` case) |
+
+**F-PKG — complete except the P2 dedicated views.**
+
+| Bullet | Status | Evidence |
+| --- | --- | --- |
+| Every typed package: generic manifest-driven tables + inspector (P0) | done | `tests/packageTablesC8b.test.ts` (the five generic-table packages' describes); `e2e/packageViewsC8b.spec.ts`: "the dyn event's inspector carries the package attributes (the manifest-gated form)" |
+| qual: regulatory graph (signs as arrow/bar), transition table with math terms, levels | done | `tests/packageViews.test.ts`: "qual view data (test-qual/basic_example.xml)"; `e2e/packageViews.spec.ts`: "renders the library fixture with the graph, the levels and the math terms" (4 nodes / 9 edges / the self-loop / the signs / 5 math-rendered terms) |
+| fbc: resolved flux bounds, objectives with coefficients, gene products + readable GPRs, charge/formula | done | `tests/packageViews.test.ts`: "fbc view data (test-fbc/example_fbc.xml)"; `tests/geneAssociations.test.ts` (printer + parser + the fixture's four associations); `e2e/packageViews.spec.ts`: "renders the library fixture: resolved bounds, the active objective, readable GPRs", "the malformed fixture renders every broken value raw" |
+| comp: definition tree, ports, replacements as links, the not-flattened explanation | done | `tests/compViews.test.ts` (the three comp fixtures); `e2e/packageViewsC8b.spec.ts`: "renders eg-replacement…", "renders eg-ports…", "renders comp-21001 (L3V1): the chain reference resolves into the definition" |
+| groups: cards with kind + resolved members, membership badges | done | `tests/packageViews.test.ts`: "groups view data (the groups fixtures)"; `e2e/packageViews.spec.ts`: "renders the fixture: the member link navigates, the species table badges", the nested-fixture test |
+| layout: faithful read-only SVG drawing | done | `tests/layoutDrawing.test.ts`: "the layout drawing (faithfulness rules)"; `e2e/layoutDrawing.spec.ts`: "renders the fixture's glyphs with the faithful counts and a screenshot" |
+| multi dedicated view (P2); distrib/arrays/dyn/req generic-only (P0); render/spatial raw sections | done (P0 parts) | the generic views per row 1; `e2e/packageViewsC8b.spec.ts`: "Mukandavire2020 declares render: the section carries the explanation and the honest empty state", "the self-authored spatial fixture: the section carries the lint and the element raw" (D43); the multi dedicated view is C10 |
+| AC: each dedicated view renders its fixture with no runtime error; counts match the library | done | `tests/packageViews.test.ts`: "the sweep: walk counts equal read.list totals on the library package fixtures"; every package e2e suite asserts ZERO console errors |
+
+**F-SAVE (P0) — complete except the P2 HTML report.**
+
+| Bullet | Status | Evidence |
+| --- | --- | --- |
+| Download as `.xml` with the original filename (or `model.xml`) | done | `tests/saveFile.test.ts`: "saveFileNameFor (the filename rules, decision D27)"; `e2e/save.spec.ts`: "paste and drag-drop opens save as model.xml; a new document does too" |
+| The first-save-per-session formatting notice | done | `e2e/save.spec.ts`: "the formatting notice appears exactly once per session, and again in a fresh tab session" (D27) |
+| File System Access where available; download fallback | done | `e2e/save.spec.ts`: "the File System Access picker is used when the browser offers it", "the download fallback runs when the picker is absent — with the exact serialisation" |
+| Export: validation report CSV/JSON; tables CSV; graph SVG/PNG | done | `e2e/issues.spec.ts` (report exports); `tests/tableExport.test.ts` + `e2e/tableExport.spec.ts`: "exports the current table with its filter, quoting commas and quotes per RFC 4180", "an export over the row cap downloads the capped file AND says so"; the graph exports per F-NET above |
+| Self-contained HTML report (P2) | C10 | not built (spec marks it P2) |
+| AC: the downloaded file re-opens with the same serialisation (byte-equal after a second round trip) | done | `e2e/save.spec.ts`: "the downloaded file re-opens with the same serialisation — ${fixture.name}" (two fixtures, one with notes + annotations + MathML) |
+
+**F-SHOWCASE (P1) — complete except the P2 handle expansion.**
+
+| Bullet | Status | Evidence |
+| --- | --- | --- |
+| "About this library" page: version compiled in, coverage numbers, code snippets, docs.rs link | done | `tests/libraryVersion.test.ts`: "the compiled library version (read.libraryInfo)"; `tests/aboutCoverage.test.ts`: "the About page coverage numbers (runtime rule table)"; `e2e/about.spec.ts` (6 tests, incl. "the coverage numbers are the rule table's: the buckets sum to the total", "the usage snippets are rendered") — D51 |
+| API peek: Rust + JS snippets generated from the manifest + path | done | `tests/apiPeek.test.ts`: "the API peek generator" (golden strings + the `.d.ts`/library-source cross-checks); `e2e/apiPeek.spec.ts` (the core and the qual golden cases) — D52, with the honest no-downcast note (C9B-1) |
+| Developer console handle (P2) | partial (D26) | the read-only `window.sbmlWorkbench` (serialize/historyState) exists since C4A; the documented full proxy is C10 |
+| Repair walkthrough ("Fix a broken model") | done | `tests/walkthrough.test.ts`: "the walkthrough derivation"; `e2e/walkthrough.spec.ts`: "following the panel repairs all three planted issues until the report is clean" — D53 |
+
+**F-PERSIST (P1) — complete.**
+
+| Bullet | Status | Evidence |
+| --- | --- | --- |
+| Autosave (2 s debounce) + the restore offer on start | done | `tests/storePersistence.test.ts`: "the autosave (spec section 4.6)"; `e2e/persistence.spec.ts`: "reload with unsaved edits offers the restore, and restoring is content-identical", "discarding the offer deletes the record" |
+| Recent files (10 entries, name/size/date/snapshot, clearable) | done | `tests/localStore.test.ts`: "the recent-files list (F-PERSIST)"; `e2e/persistence.spec.ts`: "the recent-files list caps at ten entries and can be cleared" (over-cap snapshots keep their metadata + the honest reason, D45) |
+| Clear all local data from settings | done | `e2e/persistence.spec.ts`: "'clear all local data' wipes the IndexedDB stores and the workbench localStorage keys"; `tests/localStore.test.ts`: "clearing all local data (F-SETTINGS)" |
+
+**F-SETTINGS (P1) — complete.**
+
+| Bullet | Status | Evidence |
+| --- | --- | --- |
+| Theme (system/light/dark) | done | `e2e/settings.spec.ts`: "the theme pins live and persists; system follows prefers-color-scheme" |
+| Labels by name or id | done | `e2e/settings.spec.ts`: "the label mode switches the rendered formula live and persists" (D19) |
+| Validation on/off; the debounce interval | done | `e2e/settings.spec.ts`: "validation off stops the automatic runs; the Validate button still works" (D48), "the debounce clamps to the sane range and persists" |
+| The currency-metabolite list | done | `e2e/settings.spec.ts`: "the currency-metabolite list edits, persists and resets" (D36) |
+
+**P2 items (not M3's scope — noted for C10):** F-SHARE (compressed share links), F-DIFF
+(document comparison), the multi dedicated view, layout-position saving, the annotation editor,
+the reorder UI, the console-handle expansion, the self-contained HTML report.
+
+#### The three GAPS — for the orchestrator to resolve before GFINAL
+
+No P0/P1 item was descoped by this report and `docs/SPEC.md` is byte-identical (verified with
+`git diff` before the commit). The three bullets below are NOT fully shipped; each needs either
+a small implementation task or a recorded §14 descope with a reason (the orchestrator's call,
+not this report's):
+
+- **GAP-1 — F-TABLES: "a rate law column in infix".** What the spec requires: the reactions
+  table's rate-law column shows the law as infix text. What shipped: the column exists and shows
+  the STORED MathML XML, whitespace-collapsed and truncated at 64 characters with the full value
+  on hover (`web/src/components/GroupTableView.tsx`'s `RATE_LAW_COLUMN` branch rendering
+  `row.rateLawXml`; the worker fills it in `web/src/worker/document.ts` — `kineticLawMathXml`).
+  Where the gap is: D21 (C3) recorded the deferral — "an infix/rate-law column is C5's (it needs
+  the B1/A3 bridge)" — and C5 shipped the formula EDITOR but never changed the table column, so
+  the deferral's owner dropped it. The A3 bridge (`MathNode.toInfix`) makes a worker-side infix
+  column feasible per row (one typed read per row, inside the existing one-request-per-page
+  batch); the alternative is recording a §14 descope. Cost estimate: small (the worker's row
+  builder already walks the kinetic law; the census pins the bridge over all 235 formulas).
+- **GAP-2 — F-TABLES: "Rules and assignments show `x = f(...)` or `d(x)/dt = f(...)`".** What
+  the spec requires: the rules/assignments tables present the law attached to the variable. What
+  shipped: the default columns for `assignmentRule`/`rateRule`/`initialAssignment`/`constraint`
+  are `variable`, `mathXml` (the raw `<math>…</math>` source), `name`
+  (`web/src/lib/tableColumns.ts` lines 69–70 and the `MATH_XML_COLUMN` definition); no
+  `x = …`/`d(x)/dt = …` formatter exists anywhere in `web/src`. Where the gap is: no task owned
+  this bullet (C1B built the `mathXml` column; C3's D21 kept the columns source-text; C5 owned
+  the editor, not the columns). The infix printer (GAP-1's dependency) would also serve this
+  bullet; the alternatives are the same (implement, or §14 descope with a reason).
+- **GAP-3 — F-EDIT: "Reaction editor (P1): add and remove reactants, products and modifiers
+  with species pickers and stoichiometry".** What the spec requires: editing an EXISTING
+  reaction's reference sides through the UI. What shipped: (a) at CREATE time the reaction dialog
+  carries reactant/product/modifier rows — species inputs with the document's species ids as
+  suggestions and a stoichiometry field, all in ONE transaction
+  (`web/src/components/CreateObjectDialog.tsx`, its header documents the shape; the
+  `edit.create` `items` tree, `web/src/protocol/messages.ts`); (b) the kinetic law edits as infix
+  through the inspector (C5, `e2e/formulaEditing.spec.ts`); (c) stoichiometry of an existing
+  reference is NOT editable either — `speciesReference` elements carry no id, appear in no
+  component table, and `web/src/views/InspectorPane.tsx` has no reactant/product section (its
+  "reference" surface is the object's own "Used by" scan). Where the gap is: no task owned a
+  post-creation reaction editor (C4A's row records "Reaction editor" only via the create dialog;
+  no test anywhere adds or removes a reference of an existing reaction). The protocol already
+  supports the fix generically (`edit.create` with `parentHandle` + `listName`, `edit.remove` by
+  path); the missing piece is the UI surface (a reaction section in the inspector with the three
+  reference sides, pickers and stoichiometry). Cost estimate: medium (the pieces exist; the
+  surface does not).
+
+#### The §12 product-DoD checklist — started here, closed by GFINAL
+
+- [~] **Every P0/P1 feature implemented with its ACs covered, or marked descoped in SPEC.md's
+  changelog with a reason.** M3 status: every P0/P1 bullet of §8 is done with a passing test
+  EXCEPT the three GAPS above (awaiting the orchestrator's implement-or-descope decision); no
+  descope has been recorded (no §14 entries were made — `docs/SPEC.md` untouched).
+- [x] **The app opens, validates, edits and saves every model in `public/examples/` and every
+  `test-inputs/` fixture without a wasm trap.** The e2e "open everything" sweep =
+  `tests/openEverythingSweep.test.ts`: 71/71 fixtures, 0 traps, 0 findings, the artifact
+  `docs/m1-sweep-results.md` deterministic (re-run leaves the tree clean). GFINAL re-runs it and
+  diffs the artifact.
+- [x] **The library branches (A1–A4, B1–B3) pass `make verify` and are ready for review.**
+  `integration/workbench` @ `72b15a7`; each task branch kept (`feat/wasm-sys-a1/a2/a3/a4`,
+  `feat/math-infix`, `feat/sid-references`, `feat/wasm-sys-helpers`); `make verify` green at each
+  merge (skips recorded per block in TASK-LOG: libpython3.11, `SPEC=`, `./syntactic` — all
+  environmental). Nothing pushed; `main` untouched.
+- [~] **README, ARCHITECTURE, DECISIONS, API-FINDINGS and PROGRESS current.** M3 refreshes
+  PROGRESS (this section) and the screenshots; ARCHITECTURE/DECISIONS/API-FINDINGS were updated
+  by each task (D31–D53, the findings sections cited above); README's "how a consumer links it"
+  is current since C0. GFINAL re-verifies all five.
+- [ ] **The final report: what was built, what was not, known issues, the API-findings summary,
+  screenshots of each main view in light and dark.** The screenshot half is DONE (below — every
+  main view, light and dark); the final report itself is GFINAL's.
+
+#### Open API findings — the consolidated summary (the §12 input)
+
+The full log is **`docs/API-FINDINGS.md`** — **56 entries** at the end of M3 (43 at M2 + 13:
+B3-1…4, C6-1…4, C8-1, C8B-1…3, C9B-1). Counts by area:
+
+| Area | Entries | State at M3 |
+| --- | --- | --- |
+| Seeded from A1/A2 + the spec's known gaps | 17 (1–17) | 16 and 17 FIXED (B1+A3; B2+A4+C6); 6 FIXED (B3-4); 15 out of scope (§6.4, another repository); the rest open for the maintainer |
+| C0–C3 (the viewer) | 13 | workarounds pinned; C1-1/C1-2 are the medium-priority library asks |
+| B1/A3 (the infix layer, LIBRARY-side) | 3 (B1-1…3) | for the maintainer's branch review |
+| C4/C5 (the editor) | 7 | C4-1…3 are the medium-priority library asks; C4-4 corrected+hardened; C5-1 low |
+| B3 (the §6.3 investigation) | 4 | B3-4 implemented (library); B3-1 corrected by C8B-1; B3-2/3 no change |
+| C6 (references in the app) | 4 | C6-1 fixed workbench-side; C6-2/4 deliberate; C6-3 low |
+| C8/C8B (package views) | 4 | C8-1 (the qual list-name divergence) low; C8B-1 corrects B3-1; C8B-2/3 recorded |
+| C9B (showcase) | 1 | C9B-1 (no downcast binding) low |
+
+**Maintainer-actionable (library-side, for the `integration/workbench` branch review):**
+
+- **Resolved by this run's library branches** (the review payload): entry 16 (no infix text —
+  B1 `7b50834` + A3 `7aad549`), entry 17 + C1-4 (no reference listing/rename — B2 `ef15a23` +
+  A4 `3ffabf2`), entry 6 + C2-2 (no rule package — B3 `72b15a7`, `RuleDescriptor.package`),
+  C3-1 (no `cnUnits` — resolved by A3's bridge), plus the two fixes that came out of A4's tests
+  (the `RenameSite.new` contract; the missing `deletion comp:metaIdRef` table row) and the
+  B2-4 workbench-side gap closure.
+- **Open library asks, medium priority** (each with its finding's proposed change): C4-1 (the
+  deferred constructors — a second consumer would need them), C4-2 (the typed constructors do not
+  produce L3V2-clean documents), C4-3 (detach/child-creation/deep-clone on the generic wrapper),
+  C1B-1 (the dispatch answers the most specific class; consumers must know `upcast()`), C1-2 (a
+  `declared_namespaces()` accessor), C1-1 (a public parse-failure byte offset), seeded 2
+  (`SId::try_get` reads malformed as absent), seeded 3 (`XmlList` has no checked set).
+- **Open library asks, low priority:** C9B-1 (no downcast binding), B1-1 (multi attribute-
+  carrying `ci` accessors), B1-2 residual (a `sep`-preserving `cn` payload reader), B1-3
+  (`Cn::type_().get()`'s panic pattern), C5-1 (the untrimmed `cnValue`), C3-2 residual, C6-3
+  (`RenameSite` has no attribute namespace), seeded 4/5/9/10/11/12/13/14.
+- **Out of scope, recorded:** entry 15 / C2-3 (source line/column — needs
+  `biodivine-lib-xml-dom`, another repository), C0-1 (the §4.4 path example is misleading — a
+  spec-wording follow-up), C3-3/C5-2/C5-3/C6-2/C6-4/C8B-2 (workbench-side or informational).
+
+No sweep failure produced a new API finding: the M3 sweep re-run found no breakage to attribute.
+
+#### Screenshots (milestone evidence) — every main view, light and dark
+
+`docs/screenshots/`, captured by `scripts/take-screenshots.mjs` (reproducible; serves `web/dist`
+with `vite preview` and the pinned Chromium). **GM3 added the six shots that closed the coverage
+gaps** (the C9 refresh predated dedicated C7/C8 shots) and made the whole set deterministic
+(deviation 17): **34 shots**, every main view in light AND dark:
+
+| Main view | Light | Dark | Shows |
+| --- | --- | --- | --- |
+| Overview **(M3 pair verified)** | `overview-light.png` | `overview-dark.png` | the F-OVERVIEW dashboard of cholesterol (300-issue badges, coverage state) |
+| Component table | `table-light.png` | `table-dark.png` | the F-TABLES reactions table (equation + rate-law columns, issue badges) |
+| Inspector | `inspector-light.png` | `inspector-dark.png` | the F-INSPECT form of an object with a formula AND notes (the self-authored fixture, M1 deviation 18) |
+| Issues panel | `issues-light.png` | `issues-dark.png` | the F-VALIDATE drawer over cholesterol (300 issues, severity summary) |
+| **Network view (M3, NEW)** | `network-light.png` | `network-dark.png` | the F-NET graph over the library's layout fixture with "Use model layout" ON — all 12 nodes at their stored glyph positions (the deterministic placement; the spec's layout-driven mode shown) |
+| **Layout drawing (M3, NEW)** | `layout-light.png` | `layout-dark.png` | the F-PKG layout item — the faithful plain-SVG render of the stored glyphs and curves (D37) |
+| **Package view (M3, NEW)** | `packageview-light.png` | `packageview-dark.png` | the F-PKG qual dedicated view — the regulatory graph (arrow/bar signs), the species levels and the math-rendered function terms |
+| Formula editor | `formula-editor-light.png` | `formula-editor-dark.png` | the C5 infix editor over cholesterol's `reaction_1` (M2) |
+| About **(M3 pair verified)** | `about-light.png` | `about-dark.png` | the F-SHOWCASE About page (version + runtime coverage) |
+| Walkthrough | `walkthrough-light.png` | `walkthrough-dark.png` | the repair walkthrough panel over the planted-issues example (D53) |
+| Settings | `settings-light.png` | `settings-dark.png` | the F-SETTINGS dialog (C9A) |
+| Restore prompt | `restore-prompt-light.png` | `restore-prompt-dark.png` | the F-PERSIST restore offer over a seeded record (now a fixed timestamp — deviation 17) |
+
+Extras kept: `welcome-light.png`, `navigator-search-dark.png` (C1A); `save-notice-light/dark.png`,
+`export-menu-light/dark.png` (M2); `api-peek-light.png` (C9B); `remote-open-light.png` (C9B);
+`network-state-light/dark.png` — the HISTORICAL pre-C7 record the M1/M2 reports reference (the
+main area before the network view existed; superseded by `network-*.png` above, kept so the
+earlier reports' tables stay readable).
+
+#### Gate status at the milestone
+
+The last per-task run before this report is the C9 part 2 run (400 Vitest / 133 Playwright;
+budgets: initial JS 370.2/400 KB gz, wasm 776.8/900 KB gz, TTI 84/2500 ms, fixture
+open+validate 506/1000 ms). The GM3 milestone run — after the six new screenshots, the screenshot
+script's determinism fixes and this report — is recorded under "Latest gate results" above:
+**failed: 0, skipped: 0**, with the open-everything sweep re-run inside it (71/71).
+
+#### The M3 review gate — WAIVED by the human's standing instruction (no pause)
+
+SPEC §9.4 says: "Then stop and wait for human review before starting the next milestone,
+**unless the human has said to continue**." The human HAS said to continue. The standing
+instruction, conveyed to this run on 2026-12-15, reads verbatim:
+
+> "The human has explicitly instructed (2026-12-15): continue working through the whole plan
+> without confirmation pauses in the middle."
+
+Basis: the §9.4 "unless the human has said to continue" clause. Therefore **no pause happened at
+the M3 boundary and M4 (C10 — the P2 stretch items) follows** under the same instruction. The
+deliverable summary a reviewer would have seen at a pause is this section: what works (above),
+the §8 checklist with its three GAPS flagged for the orchestrator, the deviations with reasons,
+the consolidated API findings (56 entries), the sweep re-run (71/71) and the screenshots. The
+library branches (B2 `ef15a23`, A4 `3ffabf2`, B3 `72b15a7` on `integration/workbench`) remain
+local, ready for the maintainer to review; nothing was pushed.
