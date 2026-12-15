@@ -26,3 +26,10 @@ another source, so no third-party licence chain applies:
   number literal whose `<sep/>` the formula tree cannot carry faithfully. It drives the
   raw-XML-with-explanation fallback and the failure-isolation check (spec section 8 F-MATH);
   its named species (`glucose` → "D-Glucose") also drives the ci label resolution.
+- `inspector_notes_math_selfauthored.xml` (milestone M1 report) — a minimal valid Level 3
+  Version 2 document whose reaction carries BOTH a kinetic law (a formula) and XHTML notes, the
+  one shape the milestone screenshot of the inspector needs ("an object with a formula + notes").
+  No bundled example and no `test-inputs/` fixture has an object with both (the only candidate,
+  the qual `transition` of `apoptosis_stable.sbml`, has no recorded redistribution chain —
+  decision D4 — so it is not used for committed screenshots). Validated: 0 issues, stable round
+  trip. Opened by `scripts/take-screenshots.mjs` through the file picker.

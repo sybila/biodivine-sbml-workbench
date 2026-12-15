@@ -9,26 +9,31 @@ workbench tasks commit to this repository.
 
 ## Task table
 
-| # | Task | Repository | Status | Review | Notes |
-| --- | --- | --- | --- | --- | --- |
-| 1 | **A1** sys crate skeleton, generator, document/issue/rule/list/element/`MathNode` classes, gates | lib | done | see `TASK-LOG` A1 block (run-level) | merged into `integration/workbench` (`d0bdeeb`, tip `e324a39`); 19 wasm tests; gates green except the pre-existing py-sys rustdoc-1.100 toolchain failure |
-| 2 | **A2** manifest (without `refTargets`), dispatch table, attribute types | lib | done | see `TASK-LOG` A2 block (run-level) | merged (`282f557`); 26 wasm tests; `SIdRef` convention: plain `SId` + no `refTargets` until A4 |
-| 3 | **C0** workbench scaffold, `verify.sh`, wasm build, worker supervisor + protocol | workbench | **done** | advisor conditions in the run-level task log | repo created (`main`, 4 commits, no remote); `scripts/verify.sh` green: 0 failed, 0 skipped; smoke e2e pins the worker round trip and zero main-thread wasm |
-| 4 | **C1** opening, overview, navigator, tables, inspector (read-only) | workbench | **done** | parts GC1A + GC1B done; advisor conditions in the run-level task log | C1A: shell, F-OPEN open paths, navigator, overview, hash routing. C1B: virtualised F-TABLES (one request per page, worker-side filter/sort, equation + rate-law columns, column picker), read-only F-INSPECT (manifest-driven form, malformed-value resilience, sanitised notes, RDF annotations, SBO labels, issues-on-element, raw XML), the 5 000-species scroll budget, the inspector sweep |
-| 5 | **C2** validation panel, badges, issue navigation | workbench | **done** | advisor conditions in the run-level task log | F-VALIDATE as built: debounced auto-validation (400 ms) with revision-tagged, stale-discarded results; the issues drawer (grouping + filters on all three axes, kind marking, notValidated explanations, unmodelled explanations, CSV/JSON export of the visible list); status bar with the severity summary; navigator + table issue badges; F8/Esc navigation; object routes resolve to the owning group's table scrolled to the row (D16); raw-XML gutter markers with the documented §6.4 limitation; count-parity test (recorded + live) |
-| 6 | **C3** math display from the `MathNode` tree | workbench | **done** | advisor conditions in the run-level task log | F-MATH display half as built: `read.math` (the worker walks the A1 `MathNode` wrapper to a JSON tree, read-convert-drop, with the representability verdict — `semantics`/out-of-subset/`cn`-with-`sep` fall back to the stored XML with an explanation); the TS renderer (DOM-built presentation MathML — injection-free: fractions, superscripts, roots, `piecewise` cases, upright function names, ci-operator function calls, distinct csymbols `t`/`N_A`, `cn` with units in L3 style, the six constants, presentation precedence parentheses); the operator-exhaustiveness gate (checked-in `Record` tables + the wasm layer's name lists + a source parse of the library's `operator.rs`, demonstrated failing against a synthetic variant); the inspector's maths fields wired (typeset/raw views, the C5 infix placeholder, the label-mode toggle, D19); failure isolation pinned on a self-authored fixture |
-| 7 | **B1** `math::infix` printer and parser | lib | planned | — | n/a dependencies |
-| 8 | **A3** infix bridge in the sys crate | lib | planned | — | depends on B1, A1 |
-| 9 | **C4** attribute editing, create, delete, duplicate, undo/redo, new model, save | workbench | planned | — | depends on C1 |
-| 10 | **C5** formula editing | workbench | planned | — | depends on A3, C3, C4 |
-| 11 | **B2** identifier reference table, `references_to`, `rename_sid` | lib | planned | — | n/a dependencies |
-| 12 | **A4** references bridge + `refTargets` in the manifest | lib | planned | — | depends on B2, A2; must update the A2 manifest test that asserts `refTargets` appears nowhere |
-| 13 | **B3** helpers (investigate, then implement or record) | lib | planned | — | n/a dependencies |
-| 14 | **C6** "used by", rename refactoring, safe delete, reference pickers | workbench | planned | — | depends on A4, C4 |
-| 15 | **C7** network view, layout drawing | workbench | planned | — | depends on C1 |
-| 16 | **C8** package views | workbench | planned | — | depends on C1, A2 (B3 for "enable package") |
-| 17 | **C9** showcase features, persistence, settings, polish | workbench | planned | — | depends on C1–C8; owns the TTI/fixture-timing performance budgets |
-| 18 | **C10** P2 items | workbench | planned | — | depends on everything above |
+One row per task of SPEC §9.1. Branch names, merge commits and verdicts are sourced from the
+run-level task log (`/sandbox/TASK-LOG.md`); a verdict that is the advisor's acceptance of the
+goal is cited as such. Workbench commits go to `main` directly except where a feature branch was
+used (§10.1); library tasks branch from `integration/workbench`.
+
+| # | Task | Repository | Branch → merge | Status | Reviewer verdict | Notes |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | **A1** sys crate skeleton, generator, document/issue/rule/list/element/`MathNode` classes, gates | lib | `feat/wasm-sys-a1` (kept; tip `e324a39`) → merged `d0bdeeb` (`--no-ff`, fast-forwarded to `e324a39`) | done | advisor-accepted — goal GA1 closed *done*; conditions recorded in the TASK-LOG A1 block | 19 wasm tests; gates green except the pre-existing py-sys rustdoc-1.100 toolchain failure; the implementer performed the Integrator step (recorded deviation — the orchestrator is read-only in this harness) |
+| 2 | **A2** manifest (without `refTargets`), dispatch table, attribute types | lib | `feat/wasm-sys-a2` (kept; tip `e9b5ba4`) → merged `282f557` (`--no-ff`) | done | advisor-accepted — goal GA2 closed *done*; conditions recorded in the TASK-LOG A2 block | 26 wasm tests; `SIdRef` convention: plain `SId` + no `refTargets` until A4 (A4 must update the manifest test that asserts `refTargets` appears nowhere) |
+| 3 | **C0** workbench scaffold, `verify.sh`, wasm build, worker supervisor + protocol | workbench | `main` directly (initial scaffold, §10.1; commits `0c342b7`…`5993dec`, no remote) | **done** | advisor-accepted — goal GC0 closed *done*; conditions recorded in the TASK-LOG C0 block | repo created; `scripts/verify.sh` green: 0 failed, 0 skipped (in place and on a clean sibling clone); smoke e2e pins the worker round trip and zero main-thread wasm |
+| 4 | **C1** opening, overview, navigator, tables, inspector (read-only) | workbench | `feat/c1a-shell` → merged `888ab1d`; `feat/c1b-tables-inspector` (kept; tip `f952da6`) → merged `5ce6514` (`--no-ff` each) | **done** | advisor-accepted — goals GC1A and GC1B closed *done*; conditions recorded in the TASK-LOG GC1A/GC1B blocks | C1A: shell, F-OPEN open paths, navigator, overview, hash routing (D8). C1B: virtualised F-TABLES (one request per page, worker-side filter/sort, equation + rate-law columns, column picker), read-only F-INSPECT, the 5 000-species scroll budget (D14), the inspector sweep |
+| 5 | **C2** validation panel, badges, issue navigation | workbench | `feat/c2-validation-panel` → merged `bdbe47f` (`--no-ff`) | **done** | advisor-accepted — goal GC2 closed *done*; conditions recorded in the TASK-LOG GC2 block | F-VALIDATE as built: debounced auto-validation with revision-tagged, stale-discarded results; the issues drawer (grouping + filters on all three axes, kind marking, notValidated/unmodelled explanations, CSV/JSON export); status bar; navigator + table badges; F8/Esc; D16 object-route → owning table; raw-XML gutter markers with the documented §6.4 limitation; count-parity test (recorded + live) |
+| 6 | **C3** math display from the `MathNode` tree | workbench | `feat/c3-math-display` (kept; tip `4f3319a`) → merged `d2ae427` (`--no-ff`) | **done** | advisor-accepted — goal GC3 closed *done*; conditions recorded in the TASK-LOG GC3 block | F-MATH display half as built: `read.math` + the representability verdict (D21); the DOM-built presentation MathML renderer with the three-way operator-exhaustiveness gate (D20); the inspector's maths fields, the label-mode toggle (D19); failure isolation pinned on a self-authored fixture |
+| 7 | **B1** `math::infix` printer and parser | lib | — | planned | — | n/a dependencies |
+| 8 | **A3** infix bridge in the sys crate | lib | — | planned | — | depends on B1, A1 |
+| 9 | **C4** attribute editing, create, delete, duplicate, undo/redo, new model, save | workbench | — | planned | — | depends on C1; must call the store's marked `afterEditTransaction()` hook |
+| 10 | **C5** formula editing | workbench | — | planned | — | depends on A3, C3, C4 |
+| 11 | **B2** identifier reference table, `references_to`, `rename_sid` | lib | — | planned | — | n/a dependencies |
+| 12 | **A4** references bridge + `refTargets` in the manifest | lib | — | planned | — | depends on B2, A2; must update the A2 manifest test that asserts `refTargets` appears nowhere |
+| 13 | **B3** helpers (investigate, then implement or record) | lib | — | planned | — | n/a dependencies |
+| 14 | **C6** "used by", rename refactoring, safe delete, reference pickers | workbench | — | planned | — | depends on A4, C4 |
+| 15 | **C7** network view, layout drawing | workbench | — | planned | — | depends on C1 |
+| 16 | **C8** package views | workbench | — | planned | — | depends on C1, A2 (B3 for "enable package") |
+| 17 | **C9** showcase features, persistence, settings, polish | workbench | — | planned | — | depends on C1–C8; owns the TTI/fixture-timing performance budgets; refreshes `docs/screenshots/` |
+| 18 | **C10** P2 items | workbench | — | planned | — | depends on everything above |
 
 ## Notes on the plan
 
@@ -214,4 +219,195 @@ Notes on C2's shape of work:
 
 ## Milestone reports
 
-*(M1 report at the end of task C3, M2 at C5, M3 at C9, per SPEC §9.4)*
+*(M2 at C5, M3 at C9, per SPEC §9.4. The M1 report follows.)*
+
+### M1 — Viewer (tasks 1–6: A1, A2, C0, C1, C2, C3) — COMPLETE, paused for human review
+
+**Date:** 2026-12-15. **Status:** all six M1 tasks implemented, tested, reviewed (advisor
+acceptance recorded in the run-level task log and cited in the task table above) and merged;
+`scripts/verify.sh` green at every task boundary and for the milestone as a whole (the latest
+run is recorded under "Latest gate results" below).
+
+#### What works (the M1 promise: open, browse, validate, read-only)
+
+- **F-OPEN** — all four open paths (file picker, drag-and-drop, pasted XML, the bundled example
+  gallery) with the 20 MB cap; a document that is not well-formed XML shows the parser-error
+  dialog with the parser's own wording verbatim (no invented line/column — API-FINDINGS C1-1); a
+  Level 1 document opens with the library's `unmodelled-level` notice prominent (the edit gating
+  that makes "read-only" non-trivial lands with C4 — there is no edit UI yet); bundled examples
+  ship with their licence chain recorded (decision D4). The 10 MB generated model opens in 831 ms
+  with a 16.8 ms worst main-thread frame gap (budget: 5 s).
+- **F-OVERVIEW** — level/version, model id/name, declared packages with typed/untyped/
+  not-modelled badges (the root's xmlns declarations classified against the manifest — the
+  `packages()` gap is API-FINDINGS C1-2), counts per component type (proved equal to the library's
+  typed list lengths for every fixture), the "What the validator checked" coverage box built from
+  the 733-rule table, sanitised model notes, creators/dates from the annotation.
+- **F-TABLES** — one virtualised, manifest-driven table per component group; one worker request
+  per page (filter/sort worker-side); the equation column (`2 A + B ⇌ C`, modifiers `[E]`) and the
+  rate-law column; the column picker with package-visibility tagging; malformed attribute values
+  shown raw with the parse error while the rest of the row stays usable; the 5 000-species scroll
+  budget measured at median 16.70 ms / p95 16.7–16.8 ms per frame (decision D14).
+- **F-INSPECT (read-only)** — the manifest-driven typed form showing only the declared packages'
+  attributes ("show all" reveals the rest), sanitised XHTML notes (DOMPurify; the malicious-notes
+  e2e proves the injected script never runs), RDF annotations as qualifier → URI lists with
+  identifiers.org links, static OLS-verified SBO labels, the issues-on-element list, the collapsible
+  raw XML.
+- **F-VALIDATE** — automatic validation after open (400 ms debounce) with revision-tagged,
+  stale-discarded results; the issues drawer with grouping and filters on severity/rule/package,
+  the spec-rule vs library-lint marking, the notValidated and unmodelled explanations, and CSV/JSON
+  export of the visible list; navigator and table issue badges; F8 next-issue and Esc navigation;
+  clicking an issue selects the element and scrolls its group's table to the row (D16); the
+  count-parity test pins the cholesterol fixture's 300 issues (and their severity/kind/per-rule
+  distribution) against a live library reading and the recorded constant.
+- **F-MATH (display half)** — the worker's `read.math` walks the library's `MathNode` tree to a
+  JSON payload with a representability verdict; the TypeScript renderer produces presentation
+  MathML for the closed operator set (52 operators, 6 constants, 4 csymbol URLs — the
+  three-way exhaustiveness gate of decision D20 fails loudly if the library gains one); formulas
+  the tree cannot carry faithfully (e.g. a `cn` with `<sep/>`) fall back to the stored XML with an
+  explanation (D21); the name/id label-mode toggle (D19) resolves `ci` labels through the object
+  index (the Mukandavire `Rate_Law_for_reaction` e2e proves the chain in the browser).
+- **The foundations under all of it** — all library calls in one dedicated Web Worker (the main
+  thread never instantiates the wasm module — the e2e smoke test pins it); the supervisor's
+  trap/timeout restart-from-snapshot failure model; the zod-validated request/response protocol
+  (D2); hash routing with working back/forward (D8/D15/D16); dark mode; the axe-core gate over
+  every main state; the bundle-size budgets (JS 218.5 KB gz of all emitted JS, wasm 714.3 KB gz).
+
+#### The open-everything sweep (early warning for the M3 DoD sweep)
+
+`web/tests/openEverythingSweep.test.ts` enumerates — at runtime, never from a hardcoded list —
+every `.xml`/`.sbml` file under the library's `test-inputs/` **and** `web/public/examples/`, and
+puts each through the app's exact read path (`DocumentSession`: open → summary → outline →
+validate → serialize → re-read → re-validate). Result: **70 fixtures (67 test-inputs + 3 bundled
+examples), 70 pass, 0 wasm traps, 0 findings**; the committed per-fixture artifact is
+**`docs/m1-sweep-results.md`** (deterministic content; the M3 DoD sweep re-runs the test and diffs
+it). Validation issues found along the way (409 across the corpus, cholesterol's 300 among them)
+are the library's checks reporting on the documents, not app breakage. The UI-side half of the
+sweep is the e2e gallery sweep (`e2e/opening.spec.ts`), extended in GM1 with the strict
+console-error assertion over every bundled example. No fixture broke: nothing to fix, nothing to
+defer (the test's `EXCLUSIONS` map is empty).
+
+#### Deviations from the spec, with reasons
+
+The full ADR-style records are in `docs/DECISIONS.md` (D1–D21); the milestone-level list:
+
+1. **Hash routes are namespaced** (`#/overview`, `#/group/<js>`, `#/object/<kind>/<id>`) instead
+   of §7.1's literal `#/species/glucose` — a group and an object selection cannot collide; the
+   §7.1 example is honoured in spirit and the deviation is pinned by a unit test (D8, extended by
+   D15's `@path` form for the id-less rules).
+2. **The parser-error UI is a modal dialog, not an inline banner** — the parser's wording is shown
+   verbatim (C1A deviation; the banner remains for supervisor incidents).
+3. **Self-authored fixtures** for the Level 1, malformed, qual, broken-values, malicious-notes,
+   formula-fallback and inspector-demo cases (D11 + the GM1 addition): `test-inputs/` has no Level
+   1 document and no clean licence chain for the edge cases, so those documents were written for
+   this repository and labelled as such.
+4. **Navigator counts come from a structural walk**, not the typed lists — the typed layer
+   resolves no model for an unmodelled level; the F-OVERVIEW AC is honoured at the strongest level
+   by the equality test against the typed lengths (D9).
+5. **Search is substring + subsequence**, no fuzzy dependency (D10) — §7.1 says "fuzzy"; the
+   protocol shape leaves room for real scoring later.
+6. **The navigator is a list, not an ARIA tree** — the first tree attempt failed the axe gate;
+   `aria-current` carries the selection (D12).
+7. **The object route renders the owning group's table** instead of swapping in the overview
+   (D16) — required by F-VALIDATE's "selects in the inspector AND scrolls the table"; side effect:
+   clicking a row keeps the table visible.
+8. **The issues panel is an in-flow labelled drawer**, not an overlay dialog (D17), and renders
+   its full visible list without windowing (300 issues is trivial; windowing joins if five-figure
+   lists ever open the panel).
+9. **The table's issues column is always on**, and badges count issues on the row's element OR
+   inside it (D18) — C1B had presented the column as checked AND disabled while the default
+   column sets never included it.
+10. **The label-mode setting landed with C3**, ahead of the C9 settings view (D19); C9 folds it in.
+11. **The operator-exhaustiveness mechanism needs no library change** — it reads the A1 wrapper's
+    existing `mathOperatorNames()`/`mathConstantNames()` exports plus a source parse of
+    `operator.rs` (D20); the alternative (the manifest carrying the closed sets) is recorded as
+    API-FINDINGS C3-3 for C5/C6 to decide on.
+12. **A `cn` with `<sep/>` is not representable** and the table's rate-law/`mathXml` columns stay
+    source text until C5 (D21) — typesetting a formula the tree reads back as `12` would render
+    wrong math; a per-row `read.math` fan-out per table page is not acceptable.
+13. **The 60 fps criterion was made precise** (D14: rAF inter-frame gaps, median/p95/worst
+    thresholds) because "scrolls at 60 fps" is not measurable as written; measured numbers and
+    the justification are recorded, no retries, no loosened assertions.
+14. **Styling is CSS Modules and the RPC is a hand-written discriminated union + zod** — both
+    choices §4.2/§4.1 explicitly permit; reasons in D1/D2.
+15. **The blank document has no `<model>`** (`SbmlDocument.createBlank()` as the library builds
+    it); F-EDIT's "blank L3V2 with a model and a compartment" is library-side (B3/C4 territory);
+    the overview shows an honest em dash (C0 note).
+16. **The spec preamble's stale "first step" blockquote is kept verbatim** in `docs/SPEC.md`
+    (diff-identity condition of C0); the spec never lived in the library checkout (G0 staged it),
+    so there was nothing to delete there. Not a §14 spec change.
+17. **The implementer performed the Integrator step** for the library tasks (the orchestrator is
+    read-only in this harness): each task branch was merged into `integration/workbench` by the
+    implementing agent, with the merge recorded in the task log; `main` was never touched and
+    nothing was pushed (A1/A2 deviation notes).
+18. **The M1 screenshot set includes one self-authored fixture** (`inspector_notes_math_selfauthored.xml`,
+    GM1): the AC asks for an inspector shot of "an object with a formula + notes"; no bundled
+    example and no `test-inputs/` fixture has an object with both (the only candidate — the qual
+    `transition` of `apoptosis_stable.sbml` — has no recorded redistribution chain, D4, so it is
+    not used for committed screenshots). The fixture is minimal, valid (0 issues) and labelled.
+
+#### Open API findings
+
+The full log is **`docs/API-FINDINGS.md`** — 33 entries: 17 seeded from A1/A2 and the spec's own
+known gaps, plus C0-1…3, C1-1…4, C1B-1…3, C2-1…3, C3-1…3. The ones the M3 plan already carries:
+
+- **B2** (planned) addresses finding 17 (no identifier-reference listing / rename), finding C1-4
+  (rules carry no `id`) and feeds C6's "used by" + rename refactoring.
+- **B3** (planned) addresses finding 6 / C2-2 (`RuleDescriptor` has no package; the library's own
+  `not-validated` lint derives the package `not`), and investigates the remaining helpers.
+- **A4** (planned) upgrades the manifest's `SId` attributes to `SIdRef` + `refTargets` (the A2
+  convention) — C6's reference pickers wait for it.
+- **C5** will need a faithful `cn` payload reading (C3-2) and possibly the closed operator sets in
+  the manifest (C3-3).
+- The medium-priority candidates for a later A-task or the maintainer: C1B-1 (typed dispatch
+  answers the most specific class; core attributes need `upcast()`), C1-2 (a `declared_namespaces()`
+  accessor), C1-1 (a public parse-failure byte offset), seeded 2/3 (`SId::try_get` reads malformed
+  as absent; `XmlList` has no checked set).
+- Out of scope, recorded for the maintainer: finding 15 / C2-3 (no source line/column — needs
+  `biodivine-lib-xml-dom` changes in another repository) and C0-1 (the §4.4 path example should be
+  corrected in the next spec revision or the binding's doc comment).
+
+No sweep failure produced a new API finding: the sweep found no breakage to attribute.
+
+#### Screenshots (milestone evidence)
+
+`docs/screenshots/`, captured by `scripts/take-screenshots.mjs` (reproducible; serves `web/dist`
+with `vite preview` and the pinned Chromium):
+
+| Shot | Light | Dark | Shows |
+| --- | --- | --- | --- |
+| Overview | `overview-light.png` | `overview-dark.png` | the F-OVERVIEW dashboard of the cholesterol model (300-issue badges, package/coverage state) |
+| Component table | `table-light.png` | `table-dark.png` | the F-TABLES reactions table of cholesterol (equation + rate-law columns, issue badges) |
+| Inspector | `inspector-light.png` | `inspector-dark.png` | the F-INSPECT form of reaction `r1` of the self-authored fixture — an object with a formula AND notes (deviation 18) |
+| Issues panel | `issues-light.png` | `issues-dark.png` | the F-VALIDATE drawer over cholesterol (300 issues, severity summary in the status bar) |
+| Network state | `network-state-light.png` | `network-state-dark.png` | **the honest pre-C7 state**: the main area where the network view (task C7, P1) would live, on Mukandavire2020 — the model that declares the layout package and would drive "Use model layout". No placeholder view was built for this shot; the overview IS the current state. |
+
+Extras kept from C1A: `welcome-light.png` (the landing state), `navigator-search-dark.png` (the
+search UI). C9's milestone report refreshes the whole set.
+
+#### Gate status at the milestone
+
+The last full `scripts/verify.sh` run before this report is the C3 run recorded above (180 unit
+tests, 39 e2e tests, budgets, 0 failed / 0 skipped). The GM1 run — after the sweep test, the
+e2e console assertion, the screenshots and this report — is recorded under "Latest gate results"
+below, with its log path.
+
+#### Pause for human review (SPEC §9.4)
+
+**M1 is complete. The run is PAUSED for human review before starting M2** (recorded
+2026-12-15). Per SPEC §9.4 the next milestone does not start until the human has reviewed the
+milestone, unless the human has said to continue. Deliverable summary for the review:
+
+- **Built:** the read-only viewer — open (4 paths + gallery), overview, navigator + search,
+  virtualised component tables, read-only inspector, validation panel with badges/navigation/
+  export, formula display — on the A1/A2 WASM bindings in the library's `integration/workbench`
+  (tip `282f557`, untouched by the workbench tasks) and the workbench app on `main` (no remote,
+  nothing pushed).
+- **Evidence:** `scripts/verify.sh` green (latest run recorded below); the open-everything sweep
+  (70/70 fixtures, `docs/m1-sweep-results.md`); the count-parity chain; the 5 000-species and
+  10 MB performance measurements; the axe gate; the screenshots above.
+- **Open items handed forward:** the 33 API findings (B2/B3/A4/C5 carry most of the medium ones);
+  the pre-existing py-sys `public_surface.py --check` toolchain failure on rustdoc 1.100 in the
+  library (not this run's; recorded in the TASK-LOG A1/A2 blocks); the M3 DoD sweep will diff
+  `docs/m1-sweep-results.md`.
+- **Next (not started):** M2 — B1 (`math::infix`), A3 (the infix bridge), C4 (editing), C5
+  (formula editing), per the task table above.

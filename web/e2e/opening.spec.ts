@@ -32,6 +32,17 @@ const PASTED_XML = `<?xml version="1.0" encoding="UTF-8"?>
 
 test.describe('F-OPEN: the open paths (spec section 8)', () => {
   test('every bundled example opens with no error state', async ({ page }) => {
+    // The UI-side half of the M1 open-everything sweep (docs/m1-sweep-results.md): the gallery
+    // sweep runs in the real app, so it carries the strict console-error assertion — any console
+    // error (including a React warning) or page error fails the sweep. The Node-side half (every
+    // `test-inputs/` fixture through `DocumentSession`) is `tests/openEverythingSweep.test.ts`.
+    const errors: string[] = [];
+    page.on('console', (message) => {
+      if (message.type() === 'error') {
+        errors.push(message.text());
+      }
+    });
+    page.on('pageerror', (error) => errors.push(String(error)));
     await page.goto('/');
     for (const example of EXAMPLES) {
       await openFileMenu(page);
@@ -47,6 +58,11 @@ test.describe('F-OPEN: the open paths (spec section 8)', () => {
       // Close the gallery state for the next iteration: navigating re-renders, but the gallery
       // closes on pick already; the loop re-opens the menu each time.
     }
+    // Let any late console error (a debounced validation, a lazy render) land before asserting.
+    await page.waitForTimeout(600);
+    expect(errors, `console errors during the gallery sweep: ${errors.join(' | ')}`).toHaveLength(
+      0,
+    );
   });
 
   test('the file picker opens a well-formed document and a malformed one shows the parser error', async ({
