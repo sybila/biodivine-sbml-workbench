@@ -53,7 +53,7 @@ used (§10.1); library tasks branch from `integration/workbench`.
 
 ## Latest gate results
 
-### GHGAPS — `scripts/verify.sh` run (2026-12-15, this machine; full log `/sandbox/verify-ghgaps.log` on the feature branch's tip — failed: 0, skipped: 0)
+### GHGAPS — `scripts/verify.sh` run (2026-12-15, this machine; full logs `/sandbox/verify-ghgaps.log` on the feature branch's tip and `/sandbox/verify-ghgaps-main.log` on the merged `main` — both failed: 0, skipped: 0)
 
 | Gate | Result |
 | --- | --- |
@@ -68,7 +68,9 @@ used (§10.1); library tasks branch from `integration/workbench`.
 
 The row-build timing the advisor asked for is measured inside gate 4 (`tests/rateLawInfix.test.ts`
 logs it): the cholesterol reactions page (52 rows, all with kinetic laws) rebuilds in a median
-**3.44 ms** (5 runs, 3.10–5.31); a scratch 2 000-reaction model with a kinetic law on every
+**3.44 ms** on the branch run (5 runs, 3.10–5.31) and **4.00 ms** on the merged-`main` run
+(3.88–5.28; log `/sandbox/verify-ghgaps-main.log`) — machine-load variance, the same order;
+a scratch 2 000-reaction model with a kinetic law on every
 reaction (`/sandbox/scratch-ghgaps/measure.mjs`) measures a median **18.5 ms** for all 2 000 laws
 (~9 µs each) — a full 200-row page of reactions adds ~2 ms. No per-(revision, reaction) cache was
 needed; the C1B scroll test, the budgets and the open+validate budget stay green.
