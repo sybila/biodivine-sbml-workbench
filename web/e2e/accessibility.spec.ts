@@ -562,3 +562,25 @@ test('no serious or critical axe violations on the About page (task C9 part 2)',
     .map((violation) => violation.id);
   expect(serious).toEqual([]);
 });
+
+test('no serious or critical axe violations with the API peek open (task C9 part 2)', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page
+    .getByTestId('file-input')
+    .setInputFiles(new URL('./fixtures/broken_values_selfauthored.xml', import.meta.url).pathname);
+  await expect(page.getByTestId('summary-level')).toBeVisible({ timeout: 20_000 });
+  await page.evaluate(() => {
+    window.location.hash = '#/object/species/s2';
+  });
+  await expect(page.getByTestId('inspector-form')).toBeVisible({ timeout: 15_000 });
+  await page.getByTestId('api-peek-toggle').click();
+  await expect(page.getByTestId('api-peek')).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByTestId('api-peek-rust')).toContainText('.id().get()');
+  const state = await new AxeBuilder({ page }).analyze();
+  const serious = state.violations
+    .filter((violation) => violation.impact === 'serious' || violation.impact === 'critical')
+    .map((violation) => violation.id);
+  expect(serious).toEqual([]);
+});
