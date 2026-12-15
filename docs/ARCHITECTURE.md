@@ -80,8 +80,9 @@ biodivine-sbml-workbench/
 │   │   ├── state/store.ts         Zustand store: status, incidents, document, issues, busy,
 │   │   │                          the issues-panel state (C2), the edit actions + dirty flag +
 │   │   │                          history state (C4 part 1, §4d), the save + table-export
-│   │   │                          actions (C4 part 2, §4e) + the read-only
-│   │   │                          `window.sbmlWorkbench` console handle (F-SHOWCASE subset)
+│   │   │                          actions (C4 part 2, §4e), the lazy HTML-report action
+│   │   │                          (C10.3.2, §4r) + the read-only `window.sbmlWorkbench`
+│   │   │                          console handle (built by lib/consoleProxy.ts, C10.3.2, D68)
 │   │   ├── lib/                   *** runs on the main thread ***
 │   │   │   ├── supervisor.ts      WorkerSupervisor: lifecycle, timeouts, restart from the last
 │   │   │   │                      good snapshot, incident records (SPEC §4.5) — UI side (D6)
@@ -124,6 +125,17 @@ biodivine-sbml-workbench/
 │   │   │   │                      the Export menu call this one implementation — no drift)
 │   │   │   ├── tableExport.ts     the table CSV export (C4 part 2, §4e, D28): WYSIWYG cell text,
 │   │   │   │                      the paged collector with the 10 000-row cap + honest truncation
+│   │   │   ├── reportHtml.ts      the F-SAVE P2 HTML report's PURE builder (C10.3.2, §4r, D67):
+│   │   │   │                      escapeHtml over every model-sourced string, the sanitised
+│   │   │   │                      notes (sanitizeNotesForReport), the capped tables with honest
+│   │   │   │                      truncation notes, the honest copy rails — no DOM, no fetches
+│   │   │   ├── modelReport.ts     the report's collection side (C10.3.2, §4r, D67): one capped
+│   │   │   │                      read.list page per non-empty group (the EXISTING protocol, no
+│   │   │   │                      new message), the revision guard, the download hand-off —
+│   │   │   │                      LAZY-LOADED from the store action (D34's pattern)
+│   │   │   ├── consoleProxy.ts    the window.sbmlWorkbench handle (C10.3.2, §4r, D68): the
+│   │   │   │                      read-family ALLOWLIST gate (read-only BY ENFORCEMENT), the
+│   │   │   │                      read-method set + the D26 pair + the gated request passthrough
 │   │   │   ├── networkGraph.ts    the C7 reaction-network builder (§4h): the pure graph + the
 │   │   │   │                      filters + the search + the currency default (D36)
 │   │   │   ├── modelLayout.ts     the C7 "Use model layout" position mapping (§4h, D37): glyph
@@ -1408,6 +1420,64 @@ fixes the task met) record the choices.
   and the issue badge surviving. Fixture: `annotation_reorder_selfauthored.xml` (self-authored,
   provenance in the fixtures README — `beta` deliberately omits `constant` so rule 20623 gives
   the reorder tests a badge to watch).
+
+## 4r. The HTML model report and the developer console handle (SPEC §8 F-SAVE/F-SHOWCASE P2 — as built at C10.3.2)
+
+Decisions D67 (the report) and D68 (the console handle). Both items ship with named unit and e2e
+tests; neither adds a protocol message (the protocol stays at 43).
+
+### The self-contained HTML report (`lib/reportHtml.ts` + `lib/modelReport.ts`, D67)
+
+The Export menu's "Model report… HTML" entry (enabled with a document open; the C4 menu pattern)
+calls the store's `exportHtmlReport`, which LAZY-LOADS `lib/modelReport.ts` (a ~3.9 KB gz chunk —
+the initial-JS budget never sees the report) and hands it the data the app already holds: the
+document summary, the navigator outline (counts, declarations, notes, RDF statements, annotation
+texts) and the revision-tagged issue list. The collector fetches ONE capped `read.list` page per
+non-empty component group (`min(200, total)` rows, `REPORT_TABLE_ROW_CAP`) through the store's
+revision-guarded wrapper — a document that moved under the export downloads NOTHING and says so
+via `exportNotice` (D28's rule). The pure builder then composes the single file:
+
+- **self-contained**: inline CSS only (no `url()`/`@import`), NO JavaScript at all, no
+  loadable element anywhere; plain `<a href>` anchors may survive from sanitised notes (an anchor
+  navigates only when clicked — it loads nothing);
+- **escaped everywhere**: every model-sourced string passes `escapeHtml` (`& < > " '`); the model
+  notes are the one untrusted-markup surface and go through `sanitizeNotesForReport` — the
+  inspector's DOMPurify config plus `style` forbidden (a `style` attribute can carry
+  `url(http://…)`, which DOMPurify's HTML profile lets through);
+- **honest copy**: "No issues found by the checks this library implements." for a clean run
+  (never "valid"), the coverage note (what the checks are; `consistency`/`modeling` kinds are NOT
+  checked), "Showing the first N of M <kind> rows" truncation notes (tables capped at 200 rows,
+  the issue list at 1 000 — `REPORT_ISSUE_ROW_CAP`), and an explicit "validation has not produced
+  results" state when the issue list is `null`.
+
+Tests: `tests/reportHtml.test.ts` (jsdom — the escaping of every hostile surface, the notes
+representation, the truncation rule, the honest copy, the builder-level self-containedness),
+`tests/modelReport.test.ts` (the collection rules over a faked fetcher + mocked download),
+`e2e/report.spec.ts` (the hostile fixture `report_hostile_selfauthored.xml` — self-containedness
+asserted tag by tag on the downloaded file AND the file loaded from `file://` proving the payload
+is inert text; the blank model's clean bill).
+
+### The developer console handle (`lib/consoleProxy.ts`, D68)
+
+`window.sbmlWorkbench` (C4 part 1's D26 subset — `serialize`, `historyState`, the editing e2e's
+serialisation oracle, shapes unchanged) is now built by `createWorkbenchConsoleHandle` over the
+supervisor. Read-only BY ENFORCEMENT: every request passes the `CONSOLE_READ_ONLY_ALLOWLIST`
+gate — the `read.*` family plus `session.serialize`, `validate` and `history.state`; anything
+else (including a caller-constructed `edit.*` pushed through the documented `request(type, args)`
+passthrough) is refused with a `window.sbmlWorkbench is read-only` error BEFORE the sender is
+called. The named methods mirror the read protocol one-to-one (`summary`, `outline`, `list`,
+`object`, `children`, `rawXml`, `math`, `references`, `search`, `issues`, `rules`, `manifest`,
+`layout`, `libraryInfo`); `readOnlyRequestTypes` exposes the allowlist. The user-facing
+documentation lives in `README.md` ("The developer console handle"). `window.sbmlNetworkGraph`
+(D35) stays separate; the handle exposes no graph positions (the fcose seed-42 non-stability, GM3).
+
+Tests: `tests/consoleProxy.test.ts` (the refusal for EVERY edit-family type + the session
+state-changers + the history movers + unknown types, the sender-never-called assertion, the
+allowlist-vs-protocol agreement, the D26 shapes), `e2e/consoleHandle.spec.ts` (the refusal in the
+browser with the document byte-identical and the history unmoved afterwards, representative read
+calls, the D26 pair, the allowlist introspection). The existing D26 oracles
+(`save.spec.ts`, `share.spec.ts`, `annotationReorder.spec.ts`, `layoutSave.spec.ts`,
+`keyboardNav.spec.ts`, `packageViewsC8b.spec.ts`) keep passing untouched.
 
 ## 5. Build and gates
 

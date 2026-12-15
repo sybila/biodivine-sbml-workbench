@@ -34,6 +34,11 @@ import {
 } from '../lib/saveFile';
 import { groupMemberships } from '../lib/groupsWalk';
 import {
+  createWorkbenchConsoleHandle,
+  type ConsoleRequestOutcome,
+  type WorkbenchConsoleHandle,
+} from '../lib/consoleProxy';
+import {
   SHARE_FILE_NAME,
   createShareLink,
   isShareFragment,
@@ -536,6 +541,15 @@ interface WorkbenchState {
    *  mounted. Saving-adjacent, but NOT a transaction: it does not touch the history, the revision
    *  or the validation. */
   exportTableCsv(): Promise<void>;
+  /** Exports the self-contained HTML model report (task C10.3.2, spec section 8 F-SAVE P2,
+   *  decision D67): a single-file printable summary — overview facts, capped component tables
+   *  with honest truncation notes, the sanitised model notes and the validation issues — built
+   *  from the data the app already holds plus one capped `read.list` page per non-empty group
+   *  (the existing protocol; no new message). The report module is LAZY-LOADED (decision D34's
+   *  pattern), so neither it nor the builder rides the initial-JS budget. A no-op with no
+   *  document; a document that moved under the export downloads nothing and says so via
+   *  `exportNotice`. NOT a transaction, like the other exports. */
+  exportHtmlReport(): Promise<void>;
 }
 
 /** The store's `set`, reachable from the supervisor hooks created before the store exists. */
@@ -1882,6 +1896,55 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
         });
       }
     },
+
+    async exportHtmlReport() {
+      const state = get();
+      const document = state.document;
+      if (document === null || state.outline === null) {
+        // The menu item is disabled without a document; the guard keeps a stray call harmless.
+        // The outline is the report's source of counts, declarations and notes.
+        return;
+      }
+      const revision = document.revision;
+      set({ exportNotice: null });
+      // The report module (and the pure builder inside it) is LAZY-LOADED (decision D34's
+      // pattern): the initial-JS budget never sees it — it loads when the user asks for a
+      // report, at most once per session.
+      const { exportModelReportHtml } = await import('../lib/modelReport');
+      const outcome = await exportModelReportHtml({
+        fileName: document.fileName,
+        revision,
+        summary: document.summary,
+        outline: state.outline,
+        issues: state.issues,
+        issuesRevision: state.issuesRevision,
+        generatedAt: new Date().toISOString(),
+        fetchListPage: async (kind, limit) => {
+          const result = await supervisor.request({
+            requestId: '',
+            type: 'read.list',
+            kind,
+            options: { offset: 0, limit },
+          });
+          if (!result.ok) {
+            return { ok: false, message: result.error.message };
+          }
+          if (result.result.revision !== revision) {
+            // The document moved under the export: a half-old, half-new report would be worse
+            // than none (the table export's rule, decision D28). Say so; download nothing.
+            return {
+              ok: false,
+              message:
+                'the document changed while the report was being collected — nothing was downloaded',
+            };
+          }
+          return { ok: true, result: result.result };
+        },
+      });
+      if (!outcome.ok) {
+        set({ exportNotice: outcome.message });
+      }
+    },
   };
 });
 
@@ -1894,25 +1957,13 @@ if (typeof window !== 'undefined') {
 }
 
 /* -------------------------------------------------------------------------------------------- */
-/* The developer-console handle (a READ-ONLY subset of spec section 8 F-SHOWCASE's               */
-/* `window.sbmlWorkbench`, landed with task C4 part 1): a documented async proxy for experimenting */
-/* from devtools — and the serialisation oracle the editing e2e needs ("the serialisation matches */
-/* at each step"). Read-only: it can look, it cannot edit; the edit surface is the protocol.     */
+/* The developer-console handle (spec section 8 F-SHOWCASE's `window.sbmlWorkbench`; landed with */
+/* task C4 part 1 as the two-method D26 subset — the editing e2e's serialisation oracle — and   */
+/* expanded by task C10.3.2 into the full read-only surface of `lib/consoleProxy.ts`, decision  */
+/* D68: an ENFORCED read-only allowlist at the client boundary, not read-only by omission).    */
 /* -------------------------------------------------------------------------------------------- */
 
-/** The read-only console proxy (P2 feature, partial implementation — the rest joins C9/C10). */
-export interface WorkbenchConsoleHandle {
-  /** The live document's serialisation (the same string the snapshot history stores), or a
-   *  rejection when no document is open. */
-  serialize(): Promise<string>;
-  /** The snapshot history's state (spec section 4.6). */
-  historyState(): Promise<{
-    revision: number;
-    canUndo: boolean;
-    canRedo: boolean;
-    depth: number;
-  }>;
-}
+export type { WorkbenchConsoleHandle };
 
 declare global {
   interface Window {
@@ -1921,20 +1972,15 @@ declare global {
 }
 
 if (typeof window !== 'undefined') {
-  window.sbmlWorkbench = {
-    async serialize() {
-      const result = await supervisor.request({ requestId: '', type: 'session.serialize' });
-      if (!result.ok) {
-        throw new Error(result.error.message);
-      }
-      return result.result.xml;
-    },
-    async historyState() {
-      const result = await supervisor.request({ requestId: '', type: 'history.state' });
-      if (!result.ok) {
-        throw new Error(result.error.message);
-      }
-      return result.result;
-    },
-  };
+  window.sbmlWorkbench = createWorkbenchConsoleHandle((request) =>
+    // The double cast is honest and narrow: the proxy's allowlist (decision D68) restricts
+    // `type` to the read family before it gets here, and the supervisor validates every
+    // RESPONSE against the zod schema of the request type (parseWorkerResponse) — so the
+    // `unknown` result below is the validated JSON, and the error arm is the protocol's typed
+    // error. The generic signature of `supervisor.request` cannot express "any allowlisted
+    // type" without distributing the union, hence the cast.
+    (supervisor.request as unknown as (r: WorkerRequest) => Promise<ConsoleRequestOutcome>)(
+      request,
+    ),
+  );
 }

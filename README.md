@@ -95,6 +95,71 @@ docs/                   SPEC.md (authoritative), ARCHITECTURE.md, DECISIONS.md,
                         API-FINDINGS.md, PROGRESS.md
 ```
 
+## The developer console handle
+
+`window.sbmlWorkbench` is a documented, **read-only** async proxy for experimenting from the
+browser devtools (SPEC §8 F-SHOWCASE P2; decision D68). It never holds a wasm object: every
+answer is the worker's zod-validated JSON for the currently open document.
+
+**The read-only guarantee is enforced, not merely omitted.** Every request the handle makes goes
+through an allowlist of read-family protocol types (`CONSOLE_READ_ONLY_ALLOWLIST` in
+`web/src/lib/consoleProxy.ts`): the whole `read.*` family plus `session.serialize`, `validate`
+and `history.state`. Anything else — including an `edit.*` type you construct yourself and push
+through `request(type, args)` — is refused with a `window.sbmlWorkbench is read-only` error
+before anything reaches the worker. The allowlist is introspectable:
+`window.sbmlWorkbench.readOnlyRequestTypes`.
+
+### Methods
+
+| Method | Protocol request | Answers |
+| --- | --- | --- |
+| `serialize()` | `session.serialize` | the document's serialisation as a string (the D26 oracle) |
+| `historyState()` | `history.state` | `{ revision, canUndo, canRedo, depth }` |
+| `summary()` | `read.summary` | `{ revision, summary }` — level, version, model identity, packages |
+| `outline()` | `read.outline` | the navigator outline: groups with counts, declarations, notes, RDF, annotation texts |
+| `list(kind, options?)` | `read.list` | one page of one component group (`kind` = `listOfSpecies`, …) |
+| `object(address)` | `read.object` | the typed form data of one object (`{ handle }`, `{ path }` or `{ sid }`) |
+| `children(handle)` | `read.children` | the child elements of the object behind `handle` |
+| `rawXml(address)` | `read.rawXml` | the stored XML of one object's subtree |
+| `math(address, field)` | `read.math` | one formula field as the `MathNode` tree JSON |
+| `references(sid)` | `read.references` | every site that refers to `sid` |
+| `search(query, limit?)` | `read.search` | the identifier search matches |
+| `issues()` | `validate` | `{ revision, issues }` — the validation run |
+| `rules()` | `read.rules` | the complete rule table |
+| `manifest()` | `read.manifest` | every typed class with its attributes, children and lists |
+| `layout()` | `read.layout` | the stored layout of the document |
+| `libraryInfo()` | `read.libraryInfo` | the compiled-in library version |
+| `request(type, args?)` | any allowlisted type | the low-level gated passthrough (the package walks `read.qual` … `read.multi` are reachable this way) |
+
+### Examples (devtools)
+
+```js
+// The document at a glance:
+const { summary } = await window.sbmlWorkbench.summary();
+console.log(summary.level, summary.version, summary.modelName);
+
+// The first page of species:
+await window.sbmlWorkbench.list('listOfSpecies', { offset: 0, limit: 20 });
+
+// What the validator found:
+const { issues } = await window.sbmlWorkbench.issues();
+console.table(issues.map((i) => ({ rule: i.rule, severity: i.severity, path: i.element.path })));
+
+// Who refers to `glucose`, and the object's typed form:
+await window.sbmlWorkbench.references('glucose');
+await window.sbmlWorkbench.object({ sid: 'glucose' });
+
+// The guarantee, live — this REFUSES and changes nothing:
+await window.sbmlWorkbench.request('edit.setAttribute', { /* … */ });
+// Error: window.sbmlWorkbench is read-only: the request type "edit.setAttribute" is not on the
+// read-only allowlist. …
+```
+
+Edits go through the app's UI — that is the point of the handle. The network view's own
+`window.sbmlNetworkGraph` (node screen positions, `panToNode`, selection — decision D35) is a
+separate, view-scoped handle; note that the fcose layout is seeded but not pixel-stable across
+runs, so its coordinates carry no contract.
+
 ## License
 
 MIT, like the library (`LICENSE`).
