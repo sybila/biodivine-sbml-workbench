@@ -35,6 +35,12 @@ export const EXAMPLES: readonly ExampleFile[] = [
     description:
       'A Level 1 Version 2 document — a level this library does not model. It opens with the library\u2019s unmodelled-level notice shown prominently and read-only views. Self-authored for this repository (no third-party source).',
   },
+  {
+    file: 'fix_broken_model_selfauthored.xml',
+    title: 'Fix a broken model — the repair walkthrough',
+    description:
+      'A tiny Level 3 Version 2 model carrying exactly three deliberate issues (a missing `constant`, a malformed number, a formula naming an undeclared identifier). Opening it starts the repair walkthrough: a side panel guides each fix with the editors until the three planted rule ids are resolved. Self-authored for this repository (no third-party source).',
+  },
 ] as const;
 
 /** The URL of a bundled example, honouring the configurable base path (spec section 13, Q2). */

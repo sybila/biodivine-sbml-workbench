@@ -7,12 +7,24 @@
   min-height: 100vh;
 }
 
-/* The three panes. The grid names them so the narrow layout can hide two of the three. */
+/* The three panes. The grid names them so the narrow layout can hide two of the three. The
+   walkthrough's side panel (task C9 part 2, spec section 8 F-SHOWCASE) is a fourth column while
+   its example is open (`data-walkthrough='on'`, kept in sync by App). */
 .panes {
   flex: 1;
   display: grid;
   grid-template-columns: 17rem minmax(0, 1fr) 20rem;
   min-height: 0;
+}
+
+.panes[data-walkthrough='on'] {
+  grid-template-columns: 16rem minmax(0, 1fr) 19rem 20rem;
+}
+
+.paneWalkthrough {
+  border-left: 1px solid var(--border);
+  background: var(--bg-raised);
+  padding: 0.9rem 1rem 2rem;
 }
 
 .pane {
@@ -137,7 +149,8 @@
   /* One pane at a time, chosen by the `data-tab` attribute App keeps on the shell. */
   .app:not([data-tab='navigator']) .paneNavigator,
   .app:not([data-tab='main']) .paneMain,
-  .app:not([data-tab='inspector']) .paneInspector {
+  .app:not([data-tab='inspector']) .paneInspector,
+  .app:not([data-tab='walkthrough']) .paneWalkthrough {
     display: none;
   }
 }

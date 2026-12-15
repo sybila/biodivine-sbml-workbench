@@ -608,3 +608,21 @@ test('no serious or critical axe violations in the remote-open dialog (task C9 p
     .map((violation) => violation.id);
   expect(bioSerious).toEqual([]);
 });
+
+test('no serious or critical axe violations with the repair walkthrough open (task C9 part 2)', async ({
+  page,
+}) => {
+  // The "Fix a broken model" gallery example opens the walkthrough panel as the fourth grid
+  // column; wait for its first derivation (the issue list lands with the automatic validation).
+  await page.goto('/');
+  await page.getByTestId('file-menu').click();
+  await page.getByTestId('examples-toggle').click();
+  await page.getByTestId('example-fix_broken_model_selfauthored').click();
+  await expect(page.getByTestId('walkthrough-panel')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('walkthrough-go-20517')).toBeVisible({ timeout: 30_000 });
+  const state = await new AxeBuilder({ page }).analyze();
+  const serious = state.violations
+    .filter((violation) => violation.impact === 'serious' || violation.impact === 'critical')
+    .map((violation) => violation.id);
+  expect(serious).toEqual([]);
+});

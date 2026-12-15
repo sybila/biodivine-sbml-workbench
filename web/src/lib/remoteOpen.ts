@@ -92,7 +92,7 @@ export function nameFromUrl(url: URL): string {
   } catch {
     decoded = segment;
   }
-  const safe = decoded.replace(/[^\w.\-]+/g, '_').slice(0, 120);
+  const safe = decoded.replace(/[^\w.-]+/g, '_').slice(0, 120);
   return safe.length > 0 ? safe : 'model.xml';
 }
 
