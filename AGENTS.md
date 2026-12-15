@@ -50,9 +50,11 @@ fixed in the same change set.
 
 ## Performance budgets (SPEC §10.3, checked by `scripts/verify.sh`)
 
-- initial JS under 400 KB gzipped (excluding wasm) — wired now (`scripts/check-budgets.mjs`);
-- wasm under 900 KB gzipped — wired now;
-- time to interactive under 2.5 s and the fixture-timing budgets — task C9's, not yet wired.
+- initial JS under 400 KB gzipped (excluding wasm) — wired (`scripts/check-budgets.mjs`, gate 5);
+- wasm under 900 KB gzipped — wired (same gate);
+- time to interactive under 2.5 s cold from a local server, and the 320 KB example's
+  open+validate under 1 s UI-observed — wired (`scripts/check-perf-budgets.mjs`, gate 5b; the
+  methodology is documented in the script header and in `docs/ARCHITECTURE.md`);
 - If a measurement exceeds a budget, report it; do not weaken the gate, trim the surface or
   exclude code to force a pass.
 

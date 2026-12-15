@@ -1152,3 +1152,92 @@
   border-radius: 6px;
   padding: 0.4rem 0.6rem;
 }
+
+/* --- The settings dialog (task C9, F-SETTINGS) -------------------------------------------- */
+
+.settingsDialog {
+  composes: dialog;
+  max-width: 640px;
+  max-height: 85vh;
+  overflow-y: auto;
+  text-align: left;
+}
+
+.settingsSection {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  margin: 0 0 14px;
+  padding: 8px 12px 10px;
+}
+
+.settingsSection legend {
+  padding: 0 6px;
+  font-weight: 600;
+}
+
+.settingsOption {
+  display: block;
+  margin: 4px 0;
+}
+
+.settingsLabel {
+  display: block;
+  margin: 4px 0;
+}
+
+.settingsTextarea {
+  width: 100%;
+  box-sizing: border-box;
+  font-family: var(--mono);
+  font-size: 0.85rem;
+  background: var(--bg-sunken);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 6px;
+}
+
+.settingsNumberInput {
+  width: 6.5em;
+  font-family: var(--mono);
+  background: var(--bg-sunken);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 2px 6px;
+}
+
+.settingsActions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+/* --- The recent-files section of the File menu (task C9, F-PERSIST) ------------------------ */
+
+.recentHeading {
+  padding: 4px 10px 2px;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  opacity: 0.75;
+}
+
+.recentMeta {
+  display: block;
+  font-size: 0.75rem;
+  opacity: 0.75;
+}
+
+/* --- The notes editor (task C9, F-EDIT "Edit notes") ---------------------------------------- */
+
+.notesEditor {
+  margin: 6px 0;
+}
+
+.notesEditorError {
+  color: var(--error);
+  margin: 6px 0;
+}

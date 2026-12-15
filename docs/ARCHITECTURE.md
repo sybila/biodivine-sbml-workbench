@@ -26,7 +26,11 @@ biodivine-sbml-workbench/
 │                                  `math::infix` parser + the library's own `Math` type for the
 │                                  `<math>` root/namespace; field-aware — `math` (any formula
 │                                  site), `kineticLaw.math` (creates the container),
-│                                  `trigger.math`) — text→text on the typed library API +
+│                                  `trigger.math`), setNotes (the C9 notes op, §4k: the source
+│                                  parsed as an XML fragment — unqualified elements land in the
+│                                  XHTML namespace — swapped into the object's `<notes>`, whose
+│                                  declaration the op ensures so the round trip is byte-stable)
+│                                  — text→text on the typed library API +
 │                                  xml-dom; plus `createBlankModelXml()` (the F-EDIT "new model":
 │                                  L3V2 with a model and a compartment, validates cleanly) and
 │                                  `checkMathSyntax(text)` (the C5 stateless parse diagnostic:
@@ -90,6 +94,10 @@ biodivine-sbml-workbench/
 │   │   │   ├── saveFile.ts        the F-SAVE file side (C4 part 2, §4e, D27): the filename rules,
 │   │   │   │                      the once-per-session notice flag (sessionStorage), the File
 │   │   │   │                      System Access write path + the download fallback
+│   │   │   ├── localStore.ts      the F-PERSIST persistence layer (C9, §4k, D45/D46): the
+│   │   │   │                      hand-written IndexedDB facade (autosave + recent-files stores),
+│   │   │   │                      the backend interface the unit tests fake, the over-cap
+│   │   │   │                      snapshot rule and the "clear all local data" wipe
 │   │   │   ├── issueExport.ts     the shared validation-report export (the panel's buttons and
 │   │   │   │                      the Export menu call this one implementation — no drift)
 │   │   │   ├── tableExport.ts     the table CSV export (C4 part 2, §4e, D28): WYSIWYG cell text,
@@ -139,6 +147,7 @@ biodivine-sbml-workbench/
 │   │   │                          ExportMenu + SaveNoticeDialog (C4 part 2, §4e; the graph
 │   │   │                          entries wired at C7, §4h),
 │   │   │                          EnablePackageDialog (the C8 part 2 package declaration, §4j),
+│   │   │                          SettingsDialog + RestorePromptDialog + NotesEditor (C9, §4k),
 │   │   │                          NetworkGraphCanvas (the C7 Cytoscape component — the only
 │   │   │                          importer of `cytoscape`, §4h; lazy-loaded, D30/D34)
 │   │   ├── views/                 WelcomeView, OverviewView, GroupView, InspectorPane,
@@ -931,13 +940,91 @@ by the XML name or the outline's js regardless (the discipline stands).
 1.3 KB gz). `web/src/components/`: `EnablePackageDialog.tsx`. `wasm/src/edit.rs`: the
 `enablePackage` op + `attribute_qname` (the namespaced attribute path) + the qualified create keys.
 
+## 4k. Persistence, settings and the notes editor (SPEC §4.6 / §8 F-PERSIST / F-SETTINGS / F-EDIT — as built at C9)
+
+**The persistence layer** (`web/src/lib/localStore.ts`, decisions D45/D46). Everything the
+workbench keeps between page loads stays on the user's machine (SPEC §1.1, §10.3 — no network):
+
+- **The autosave record** (SPEC §4.6): the current document's last good serialisation — the very
+  string `session.serialize` answers (the same one the snapshot history and the save path use, so
+  restoring restores EXACTLY this state) — written to IndexedDB debounced by 2 s after every
+  successful edit transaction (`applyEditResult` → `scheduleAutosave`). A successful SAVE clears
+  the record (the work is saved); the restore offer's record stays until a save or an explicit
+  discard (the work is still unsaved — the prompt never pretends otherwise). On start the app
+  reads the record and offers it (`RestorePromptDialog`: Restore / Discard / dismiss-with-Esc).
+- **The recent-files list** (SPEC §8 F-PERSIST): up to 10 entries (name, size, date, snapshot),
+  newest first, reopening a name replacing its entry; the File menu lists them (click reopens
+  from the stored snapshot) and clears them. A snapshot over `RECENT_SNAPSHOT_MAX_CHARS` (2 M
+  UTF-16 code units) is recorded WITHOUT its text and with the honest reason (decision D45) — the
+  entry stays informative, the disk does not fill with multi-megabyte copies.
+- **"Clearing local data"** (SPEC §8 F-SETTINGS): wipes BOTH IndexedDB stores and every
+  `sbml-workbench:` localStorage key, and resets the in-memory settings to their defaults (no
+  reload needed). The backend is an interface, so the unit tests drive an in-memory fake and the
+  e2e drives the real IndexedDB; a browser that refuses IndexedDB degrades to "nothing stored".
+
+**The settings** (SPEC §8 F-SETTINGS; `SettingsDialog`, reached from the top bar's ⚙): theme
+(system/light/dark — persisted, `data-theme` pins the document element, `system` follows
+`prefers-color-scheme`), label mode (name/id — the F-MATH renderer reads it), automatic
+validation on/off (OFF schedules no automatic run; the top bar's Validate button always works —
+the setting never hides a way to check), the validation debounce (clamped to [100, 2000] ms —
+`clampValidationDebounce`; a pathological configuration is refused, never silently accepted),
+the currency-metabolite list (the C7 store actions, D36) and clearing local data. Every change
+takes effect live (the store is reactive) and persists across reload (localStorage under the
+`sbml-workbench:` prefix).
+
+**The notes editor** (SPEC §8 F-EDIT "Edit notes (P1)"; `NotesEditor` + the `op_set_notes` helper
+in `wasm/src/edit.rs`; decision D45). The spec allows a minimal rich-text editor or a plain
+textarea for XHTML source with live preview; this takes the LIGHTER allowed shape. The textarea
+holds the `<notes>` CONTENT; the preview is DOMPurify-sanitised with the read-only path's rules
+(an unsanitised note is never inserted, not even as a preview — SPEC §10.3). Apply is ONE
+transaction (one history entry; undo restores the previous notes in one step). The helper parses
+the source as an XML fragment (a synthetic root declares the XHTML default namespace, so
+unqualified elements land in the namespace the content model requires; the source's own
+declarations are honoured as written) and swaps the children of the object's `<notes>` — created
+as its first child when absent (the library validates no child ORDER for notes/annotation). The
+XHTML declaration is ensured on `<notes>` itself: the xml-dom writer stores declarations per node
+and writes exactly what is stored, so serialise → re-open → serialise leaves the notes content
+byte-stable (pinned by `tests/workerSetNotes.test.ts`). A malformed source is refused with the
+parser's message and writes nothing; an empty source clears; empty-on-no-notes is a clean no-op
+(`applyEditTransaction` answers a no-change result as a no-transaction, like enablePackage).
+
+**The timing budgets** (SPEC §10.3; `scripts/check-perf-budgets.mjs`, gate 5b; decision D47).
+The methodology (full text in the script header):
+
+- *TTI, cold*: metric = `performance.now()` at the moment the worker status chip first reads
+  "worker ready" (the chip renders with the app shell, so it means BOTH shell-on-screen and
+  worker-serving — the first moment the user can act); start point = the navigation start
+  (`timeOrigin`); 2 warmup loads discarded, 5 samples each in a fresh browser context (cold cache
+  per context); the gate checks the MEDIAN, every sample plus min/max is printed; no retries.
+  Budget: median < 2500 ms.
+- *Cholesterol open+validate, UI-observed*: from the file input's `change` event (a capture-phase
+  listener that fires before the app's React-delegated handler) to the status bar's issue count
+  first rendering — the automatic validation's 400 ms debounce is INSIDE the window on purpose
+  (it is part of what the user waits for). 1 warmup cycle discarded, 3 samples in fresh contexts;
+  median checked. Budget: median < 1000 ms.
+- *Environment*: `vite preview --port 4187 --strictPort` serves `web/dist` (the strict port FAILS
+  if taken — a measurement against a different server is not a measurement); the pinned
+  Playwright Chromium; both budgets are hardware-sensitive — a breach fails the gate and is
+  reported, thresholds are never loosened silently (this machine's figures live in
+  `docs/PROGRESS.md`).
+
+`web/src/`: `localStore.ts` (new); `SettingsDialog.tsx`, `RestorePromptDialog.tsx`,
+`NotesEditor.tsx` (new components); `store.ts` (the autosave/restore/recent-files actions, the
+settings state + clamping, `setNotes`, the theme persistence); `protocol/messages.ts`
+(`edit.setNotes` addressed by handle OR path; the protocol is now TOTAL — no `notImplemented`
+stub remains); `worker/sbmlWorker.ts` + `worker/document.ts` (the `setNotes` transaction; the
+no-change no-transaction rule); `views/InspectorPane.tsx` (the Notes section's Edit…/Add notes…).
+`wasm/src/edit.rs`: the `setNotes` op.
+
 ## 5. Build and gates
 
 - `scripts/build-wasm.sh` → `web/src/wasm-pkg` (gitignored build artifact; `--target web`, release
   profile `opt-level="z"`, `lto=true`, `codegen-units=1` from `wasm/Cargo.toml`, SPEC §4.2).
 - `scripts/verify.sh` runs the SPEC §11.2 gates in order and prints each with its exit code;
   gates it cannot run (missing cargo/wasm32/wasm-pack/npm/node_modules/Chromium) are reported as
-  skipped with the reason. The TTI/fixture-timing budgets are marked as C9's, not wired.
+  skipped with the reason. The bundle-size budgets are gate 5 (`scripts/check-budgets.mjs`); the
+  TTI/fixture-timing budgets are gate 5b (`scripts/check-perf-budgets.mjs`, task C9 — the
+  methodology is documented in the script header and in §4k).
 - The smoke e2e (C0 acceptance): the app loads from `vite preview`, the cholesterol example opens
   through the gallery, `level/version/model id` and the 300-issue count arrive over the protocol,
   and a main-world hook on `WebAssembly.instantiate/compile/instantiateStreaming` records **zero**

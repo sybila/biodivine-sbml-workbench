@@ -10,11 +10,13 @@
  * Export menu beside it gathers the exports that exist (the validation report CSV/JSON from C2,
  * the current table as CSV); the graph entries are disabled with a tooltip naming C7, which owns
  * them. The rest are present and honestly disabled with the task they land in (Open URL is
- * F-OPEN's P1, Recent is C9). Undo/Redo are the snapshot history of spec section 4.6 (task C4
- * part 1): enabled while the history has the state to move to. Validate (task C2, F-VALIDATE)
- * re-runs the checks on demand; validation also runs automatically after open and after each
- * edit transaction, debounced by 400 ms. The theme toggle and the shortcut sheet are here too
- * (section 7.2).
+ * F-OPEN's P1). Since task C9 the File menu also carries the RECENT FILES list (spec section 8
+ * F-PERSIST: up to 10 entries — name, size, date, snapshot — clearable) and the top bar a
+ * Settings button (spec section 8 F-SETTINGS). Undo/Redo are the snapshot history of spec section
+ * 4.6 (task C4 part 1): enabled while the history has the state to move to. Validate (task C2,
+ * F-VALIDATE) re-runs the checks on demand; validation also runs automatically after open and
+ * after each edit transaction, debounced (400 ms by default; the settings adjust it). The theme
+ * toggle and the shortcut sheet are here too (section 7.2).
  */
 
 import { useEffect, useRef, useState } from 'react';
@@ -50,15 +52,23 @@ export function TopBar({
   const hasDocument = useWorkbench((state) => state.document !== null);
   const saving = useWorkbench((state) => state.saving);
   const requestSave = useWorkbench((state) => state.requestSave);
+  // The recent-files list and the settings entry (task C9; spec section 8 F-PERSIST/F-SETTINGS).
+  const recentFiles = useWorkbench((state) => state.recentFiles);
+  const refreshRecentFiles = useWorkbench((state) => state.refreshRecentFiles);
+  const openRecentFile = useWorkbench((state) => state.openRecentFile);
+  const clearRecentFilesList = useWorkbench((state) => state.clearRecentFilesList);
+  const setSettingsOpen = useWorkbench((state) => state.setSettingsOpen);
 
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
-  // The file menu closes on Escape and on a click outside (ARIA menu practice).
+  // The file menu closes on Escape and on a click outside (ARIA menu practice); opening it
+  // refreshes the recent-files list (task C9 — another tab may have cleared or added entries).
   useEffect(() => {
     if (!menuOpen) {
       return;
     }
+    void refreshRecentFiles();
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.stopPropagation();
@@ -76,7 +86,7 @@ export function TopBar({
       window.removeEventListener('keydown', onKeyDown, true);
       window.removeEventListener('mousedown', onClick);
     };
-  }, [menuOpen]);
+  }, [menuOpen, refreshRecentFiles]);
 
   const nextTheme = THEME_ORDER[(THEME_ORDER.indexOf(theme) + 1) % THEME_ORDER.length];
   if (nextTheme === undefined) {
@@ -164,13 +174,58 @@ export function TopBar({
             >
               Open URL… <span className={styles.menuHint}>P1</span>
             </button>
+            <hr className={styles.menuSeparator} />
+            {/* The recent-files list (task C9, F-PERSIST: up to 10 entries — name, size, date,
+                snapshot — that the user can clear). An entry without a stored snapshot (a file
+                over the snapshot cap, decision D45) is shown disabled with the honest reason. */}
+            <div className={styles.recentHeading} role="presentation">
+              Recent files
+            </div>
+            {recentFiles.length === 0 ? (
+              <div role="presentation" className={styles.menuHint} style={{ padding: '2px 10px' }}>
+                Nothing opened yet in this browser.
+              </div>
+            ) : (
+              recentFiles.map((record, position) => (
+                <button
+                  key={record.name}
+                  type="button"
+                  role="menuitem"
+                  disabled={record.snapshot === null || busy}
+                  data-testid={`recent-file-${position}`}
+                  title={
+                    record.snapshot === null
+                      ? (record.snapshotNote ?? 'The snapshot is not stored.')
+                      : `Reopen ${record.name} from its stored snapshot`
+                  }
+                  onClick={() => {
+                    setMenuOpen(false);
+                    void openRecentFile(record);
+                  }}
+                >
+                  {record.name}
+                  <span className={styles.recentMeta}>
+                    {(record.size / 1024).toFixed(1)} KB ·{' '}
+                    {new Date(record.openedAt).toLocaleDateString()}{' '}
+                    {new Date(record.openedAt).toLocaleTimeString([], {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
+                    {record.snapshot === null ? ' · snapshot not stored' : ''}
+                  </span>
+                </button>
+              ))
+            )}
             <button
               type="button"
               role="menuitem"
-              disabled
-              title="Recent files land with task C9 (F-PERSIST)"
+              disabled={recentFiles.length === 0}
+              data-testid="clear-recent-files"
+              onClick={() => {
+                void clearRecentFilesList();
+              }}
             >
-              Recent <span className={styles.menuHint}>C9</span>
+              Clear recent files
             </button>
           </div>
         ) : null}
@@ -211,6 +266,15 @@ export function TopBar({
 
       <span className={styles.spacer} />
 
+      <button
+        type="button"
+        aria-label="Settings"
+        data-testid="settings-button"
+        title="Settings — theme, labels, validation, currency metabolites, local data (spec section 8, F-SETTINGS)"
+        onClick={() => setSettingsOpen(true)}
+      >
+        ⚙
+      </button>
       <button
         type="button"
         aria-label={`Theme: ${theme}. Switch to ${nextTheme}`}

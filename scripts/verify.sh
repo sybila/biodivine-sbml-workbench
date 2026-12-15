@@ -13,16 +13,19 @@
 #   3. `npm run lint`, `npm run typecheck`, `npm run format:check`;
 #   4. `npm test` (Vitest);
 #   5. `npm run build`, then the bundle-size budget check (`scripts/check-budgets.mjs`);
-#   6. `npx playwright test` against `vite preview`: the e2e smoke test and the accessibility
-#      check.
+#   5b. the timing budget check (`scripts/check-perf-budgets.mjs`, task C9): TTI under 2.5 s
+#       cold from a local server and the 320 KB example's open+validate under 1 s, both
+#       UI-observed in the pinned Playwright Chromium;
+#   6. `npx playwright test` against `vite preview`: the e2e suites, the accessibility check and
+#      the performance-adjacent e2e measurements.
 #
 # Scope notes:
 #   * A gate that cannot run in the current environment (no cargo, no wasm32 target, no wasm-pack,
 #     no `node_modules`, no Chromium build for the pinned `@playwright/test`) is reported as
 #     skipped, not as a failure, so the result stays honest about what actually ran.
-#   * The time-to-interactive and fixture-timing performance budgets of spec section 10.3 are NOT
-#     wired here: they belong to task C9 (spec section 9.1), which owns the Playwright performance
-#     measurements. The bundle-size budgets are wired (gate 5).
+#   * The time-to-interactive and fixture-timing performance budgets of spec section 10.3 are
+#     wired (gate 5b, task C9); their methodology lives in the script header and in
+#     `docs/ARCHITECTURE.md`. The bundle-size budgets are wired (gate 5).
 #   * The path dependency in `wasm/Cargo.toml` reads the library's working tree: the
 #     `biodivine-lib-sbml` checkout must sit on `integration/workbench` for gates 1 and 2 to mean
 #     anything (see the workbench README).
@@ -129,11 +132,16 @@ if [ "$web_ready" -eq 1 ]; then
 
     printf '\n=== gate 5: npm run build, then the bundle-size budgets\n'
     run npm run build
-    # The time-to-interactive and fixture-timing budgets are task C9's (spec section 9.1, row 17);
-    # they are deliberately not wired here. The bundle-size budgets are.
+    # The bundle-size budgets (spec section 10.3): initial JS < 400 KB gz, wasm < 900 KB gz.
     run node "$ROOT/scripts/check-budgets.mjs"
 
-    # --- Gate 6: Playwright e2e against vite preview --------------------------------------------
+    # --- Gate 5b: the TIMING budgets (task C9; spec sections 10.3 and 11.2) ------------------
+    # TTI < 2.5 s cold from a local server, and the 320 KB cholesterol example's
+    # open+validate < 1 s, UI-observed. The script (`scripts/check-perf-budgets.mjs`) serves
+    # `web/dist` on its own strict port and drives the pinned Playwright Chromium; its
+    # methodology (metric, start point, warmups, samples, medians) is documented in the script
+    # header and in docs/ARCHITECTURE.md. The honesty rule applies: a breach fails the gate and
+    # is reported, thresholds are never loosened silently.
     playwright_ready=0
     # The browser build for the pinned @playwright/test must exist; check it without installing.
     if node -e '
@@ -143,6 +151,14 @@ if [ "$web_ready" -eq 1 ]; then
     ' >/dev/null 2>&1; then
         playwright_ready=1
     fi
+    if [ "$playwright_ready" -eq 1 ]; then
+        printf '\n=== gate 5b: timing budgets (TTI cold, cholesterol open+validate)\n'
+        run node "$ROOT/scripts/check-perf-budgets.mjs"
+    else
+        skip "gate 5b (timing budgets): the Chromium build for the pinned @playwright/test is missing; run 'npx playwright install chromium' in web/"
+    fi
+
+    # --- Gate 6: Playwright e2e against vite preview --------------------------------------------
     if [ "$playwright_ready" -eq 1 ]; then
         printf '\n=== gate 6: npx playwright test (e2e + accessibility, against vite preview)\n'
         run npx playwright test

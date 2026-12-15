@@ -34,6 +34,15 @@ import {
 } from '../lib/saveFile';
 import { groupMemberships } from '../lib/groupsWalk';
 import {
+  createIndexedDbBackend,
+  createLocalData,
+  createUnavailableBackend,
+  UNTITLED_FILE_NAME,
+  type AutosaveRecord,
+  type LocalData,
+  type RecentFileRecord,
+} from '../lib/localStore';
+import {
   collectTableRows,
   tableRowsToCsv,
   valueColumnKeysOf,
@@ -87,9 +96,17 @@ export interface ActiveTableView {
   columns: string[];
 }
 
-/** The debounce of the automatic validation (spec section 8, F-VALIDATE: "Validation runs
- *  automatically after open and after each edit transaction, debounced by 400 ms"). */
+/** The DEFAULT debounce of the automatic validation (spec section 8, F-VALIDATE: "Validation
+ *  runs automatically after open and after each edit transaction, debounced by 400 ms"). The
+ *  setting is user-adjustable within the clamp below (spec section 8 F-SETTINGS, task C9); this
+ *  constant stays the default the settings view offers and the tests pin. */
 export const VALIDATION_DEBOUNCE_MS = 400;
+
+/** The validation-debounce setting's bounds (task C9, F-SETTINGS): below ~100 ms the debounce
+ *  stops being a debounce on fast machines, above 2 s the validation lags visibly behind the
+ *  edit — a pathological configuration the settings view refuses (the input clamps). */
+export const VALIDATION_DEBOUNCE_MIN_MS = 100;
+export const VALIDATION_DEBOUNCE_MAX_MS = 2000;
 
 /** A typed failure of a UI-initiated action that was *not* a worker crash (a parse error, a
  *  not-found, ...). Crashes surface as `Incident`s instead. */
@@ -155,6 +172,23 @@ interface WorkbenchState {
   route: HashRoute;
   /** The theme. */
   theme: Theme;
+  /** The autosave record waiting to be offered (spec section 4.6 / F-PERSIST, task C9): the last
+   *  good serialisation of a previous session's work, read from IndexedDB on mount. `null` when
+   *  nothing is stored or the user dismissed the prompt (the record itself stays until a
+   *  successful save or an explicit discard). */
+  restoreCandidate: AutosaveRecord | null;
+  /** The recent-files list (spec section 8 F-PERSIST, task C9): up to 10 entries, newest first,
+   *  loaded from IndexedDB (the File menu reads it; {@link refreshRecentFiles} reloads). */
+  recentFiles: RecentFileRecord[];
+  /** The settings dialog (spec section 8 F-SETTINGS, task C9) is open. */
+  settingsOpen: boolean;
+  /** Automatic validation is on (spec section 8 F-SETTINGS): the automatic runs (after open and
+   *  after each edit transaction) are scheduled only while it is `true`; the top bar's Validate
+   *  button always works — turning the setting off never hides a way to check. */
+  validationEnabled: boolean;
+  /** The debounce of the automatic validation, in milliseconds (spec section 8 F-SETTINGS);
+   *  clamped to [{@link VALIDATION_DEBOUNCE_MIN_MS}, {@link VALIDATION_DEBOUNCE_MAX_MS}]. */
+  validationDebounceMs: number;
   /** Whether identifiers render by name or by id (spec section 7.2: "Names are preferred in
    *  labels when present, with the id as secondary text, and the user can switch this"; the
    *  formula renderer reads it for `ci` labels, spec section 8 F-MATH). Persisted locally
@@ -219,6 +253,34 @@ interface WorkbenchState {
   navigate(route: HashRoute): void;
   setTheme(theme: Theme): void;
   setLabelMode(mode: LabelMode): void;
+  /** Reads the autosave record from IndexedDB and, when one exists, offers it (spec section
+   *  4.6: "On start the app offers to restore unsaved work"). Called once on mount. */
+  checkForRestore(): Promise<void>;
+  /** Restores the offered autosave: opens its snapshot as the document (the work continues;
+   *  the record stays until a successful save clears it — the work is still unsaved). */
+  restoreAutosave(): Promise<void>;
+  /** Discards the offered autosave (the record is deleted — the unsaved work is gone). */
+  discardRestore(): Promise<void>;
+  /** Dismisses the prompt WITHOUT discarding: the record stays, and the next start offers it
+   *  again (the work is still unsaved; the prompt is honest about that). */
+  dismissRestore(): void;
+  /** (Re)loads the recent-files list (the File menu calls it when it opens). */
+  refreshRecentFiles(): Promise<void>;
+  /** Reopens a recent file from its stored snapshot. An entry without a snapshot (too large,
+   *  decision D45) is refused honestly. */
+  openRecentFile(record: RecentFileRecord): Promise<void>;
+  /** Empties the recent-files list (spec section 8 F-PERSIST: "the user can clear it"). */
+  clearRecentFilesList(): Promise<void>;
+  /** Opens or closes the settings dialog. */
+  setSettingsOpen(open: boolean): void;
+  /** Turns the automatic validation on or off (spec section 8 F-SETTINGS); persisted. */
+  setValidationEnabled(enabled: boolean): void;
+  /** Sets the validation debounce in milliseconds, clamped to the sane range; persisted. */
+  setValidationDebounceMs(ms: number): void;
+  /** "Clearing local data" (spec section 8 F-SETTINGS): wipes the IndexedDB stores (autosave,
+   *  recent files) and every `sbml-workbench:` localStorage key, and resets the in-memory
+   *  settings to their defaults. */
+  clearAllLocalData(): Promise<void>;
   /** Replaces the currency-metabolite list (task C7, F-NET): normalised (trimmed, de-blanked,
    *  de-duplicated, order kept) and persisted for the next session. */
   setCurrencyMetabolites(list: readonly string[]): void;
@@ -345,6 +407,12 @@ interface WorkbenchState {
     field: string,
     infixText: string,
   ): Promise<EditOutcome>;
+  /** Replaces (or creates) an element's `<notes>` content with the XHTML source (task C9, spec
+   *  section 8 F-EDIT "Edit notes (P1)"): EXACTLY ONE transaction, one history entry — undo
+   *  restores the previous notes in one step. The source is the `<notes>` CONTENT (the wrapper
+   *  excluded); an empty source clears the notes. Rendering stays DOMPurify-sanitised (section
+   *  10.3): sanitising happens at render time, never on the stored bytes. */
+  setNotes(target: { handle?: Handle; path?: string }, xhtml: string): Promise<EditOutcome>;
   /** Renames one identifier everywhere — the declaration and every reference, the MathML `<ci>`
    *  texts included (task C6, spec section 8 F-EDIT "Rename identifier with refactoring"): ONE
    *  transaction, ONE history entry, undoable in one step. A refusal comes back as the typed
@@ -450,6 +518,63 @@ function initialCurrencyMetabolites(): string[] {
   }
 }
 
+/** The localStorage key of the theme setting (task C9, F-SETTINGS: settings persist across
+ *  reload — the theme joins the label mode and the currency list). */
+const THEME_KEY = 'sbml-workbench:theme';
+
+function initialTheme(): Theme {
+  try {
+    const raw = window.localStorage.getItem(THEME_KEY);
+    return raw === 'light' || raw === 'dark' || raw === 'system' ? raw : 'system';
+  } catch {
+    return 'system';
+  }
+}
+
+/** The localStorage key of the automatic-validation switch (task C9, F-SETTINGS). */
+const VALIDATION_ENABLED_KEY = 'sbml-workbench:validation-enabled';
+
+function initialValidationEnabled(): boolean {
+  try {
+    return window.localStorage.getItem(VALIDATION_ENABLED_KEY) !== '0';
+  } catch {
+    return true;
+  }
+}
+
+/** The localStorage key of the validation debounce (task C9, F-SETTINGS). */
+const VALIDATION_DEBOUNCE_KEY = 'sbml-workbench:validation-debounce';
+
+/** Clamps a debounce value into the sane range (task C9: the settings view refuses pathological
+ *  configurations — below 100 ms the debounce stops being one, above 2 s validation lags
+ *  visibly behind the edit). */
+export function clampValidationDebounce(ms: number): number {
+  if (!Number.isFinite(ms)) {
+    return VALIDATION_DEBOUNCE_MS;
+  }
+  return Math.min(VALIDATION_DEBOUNCE_MAX_MS, Math.max(VALIDATION_DEBOUNCE_MIN_MS, Math.round(ms)));
+}
+
+function initialValidationDebounceMs(): number {
+  try {
+    const raw = window.localStorage.getItem(VALIDATION_DEBOUNCE_KEY);
+    if (raw === null) {
+      return VALIDATION_DEBOUNCE_MS;
+    }
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) ? clampValidationDebounce(parsed) : VALIDATION_DEBOUNCE_MS;
+  } catch {
+    return VALIDATION_DEBOUNCE_MS;
+  }
+}
+
+/** The persistence facade (task C9, F-PERSIST): IndexedDB in the browser, an honest no-op
+ *  backend where IndexedDB is unavailable (private mode, the unit tests' jsdom). */
+export const localData: LocalData =
+  typeof window !== 'undefined' && typeof indexedDB !== 'undefined'
+    ? createLocalData(createIndexedDbBackend())
+    : createLocalData(createUnavailableBackend());
+
 export const useWorkbench = create<WorkbenchState>((set, get) => {
   setStore = set;
 
@@ -457,8 +582,48 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
    *  arrive out of order, and only the newest one may write the results). */
   let searchGeneration = 0;
 
-  /** The pending debounced validation timer (spec section 8 F-VALIDATE: the debounce is 400 ms). */
+  /** The pending debounced validation timer (spec section 8 F-VALIDATE: the debounce is 400 ms
+   *  by default; the setting adjusts it within the clamp, task C9). */
   let validationTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /** The pending autosave timer (spec section 4.6: "the current snapshot is saved to IndexedDB,
+   *  debounced by 2 s"; task C9). */
+  const AUTOSAVE_DEBOUNCE_MS = 2000;
+  let autosaveTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /** Writes the current document's serialisation to the autosave record (spec section 4.6).
+   *  The record IS the last good serialisation: it is taken from the same `session.serialize`
+   *  the snapshot history and the save path use, so restoring it restores exactly this state
+   *  (the advisor's persistence-fidelity condition). */
+  async function writeAutosaveSnapshot(): Promise<void> {
+    const document = get().document;
+    if (document === null) {
+      return;
+    }
+    try {
+      const result = await supervisor.request({ requestId: '', type: 'session.serialize' });
+      if (!result.ok) {
+        return; // a serialisation failure is not an autosave failure worth a banner
+      }
+      await localData.writeAutosave(result.result.xml, document.fileName);
+    } catch {
+      // Crash or timeout: the supervisor recorded the incident; the autosave simply misses
+      // this round (the next edit retries).
+    }
+  }
+
+  /** Schedules the debounced autosave after a successful edit transaction (spec section 4.6). */
+  function scheduleAutosave(): void {
+    if (autosaveTimer !== null) {
+      clearTimeout(autosaveTimer);
+    }
+    autosaveTimer = setTimeout(() => {
+      autosaveTimer = null;
+      if (get().dirty) {
+        void writeAutosaveSnapshot();
+      }
+    }, AUTOSAVE_DEBOUNCE_MS);
+  }
 
   /** Validates the current document and stores the results only if the revision did not move.
    *  The revision tag is the stale-result discipline of spec section 8 F-VALIDATE: a response that
@@ -502,15 +667,20 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
     }
   }
 
-  /** Schedules the automatic validation, debounced by 400 ms (spec section 8 F-VALIDATE). */
+  /** Schedules the automatic validation, debounced (spec section 8 F-VALIDATE; the interval is
+   *  the user's setting within the clamp, task C9 F-SETTINGS). Automatic validation OFF (the
+   *  setting) schedules nothing — the top bar's Validate button still runs on demand. */
   function scheduleValidation(): void {
+    if (!get().validationEnabled) {
+      return;
+    }
     if (validationTimer !== null) {
       clearTimeout(validationTimer);
     }
     validationTimer = setTimeout(() => {
       validationTimer = null;
       void validateCurrent();
-    }, VALIDATION_DEBOUNCE_MS);
+    }, get().validationDebounceMs);
   }
 
   /** Loads the navigator outline of the current document (task C1). */
@@ -604,6 +774,9 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
     if (!moved) {
       return; // a clean no-op (undo past the oldest kept entry): nothing to refresh
     }
+    // The autosave of spec section 4.6 (task C9): the snapshot lands in IndexedDB debounced by
+    // 2 s after the edit; the record is the last good serialisation.
+    scheduleAutosave();
     void refreshDocumentFacts(result.revision);
     // The marked hook (spec section 8 F-VALIDATE: "after each edit transaction, debounced by
     // 400 ms") — every transaction, undo and redo included.
@@ -628,6 +801,7 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
           | 'edit.duplicate'
           | 'edit.move'
           | 'edit.setMath'
+          | 'edit.setNotes'
           | 'edit.renameSid'
           | 'edit.enablePackage'
           | 'history.undo'
@@ -723,6 +897,13 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
       // its answer is then dropped by the revision check above.
       scheduleValidation();
       void loadOutline();
+      // The recent-files list (spec section 8 F-PERSIST, task C9): the open is recorded (name,
+      // size, date, snapshot) and the in-memory list refreshes for the File menu — the refresh
+      // waits for the record, so the menu never shows the pre-open list.
+      void (async () => {
+        await localData.recordOpenedFile(fileName ?? UNTITLED_FILE_NAME, text);
+        await get().refreshRecentFiles();
+      })();
     } catch {
       // Crash or timeout: incident recorded, rollback done; the banner shows it.
       set({ busy: false });
@@ -759,6 +940,9 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
         return;
       }
       set({ saving: false, dirty: false });
+      // A successful save means the work is saved: the autosave record (spec section 4.6) is
+      // cleared, so a later start does not offer "unsaved work" that was saved (task C9).
+      void localData.clearAutosave();
       if (outcome.kind === 'fs-access' && outcome.name !== undefined) {
         // The picker's own name wins: the next save suggests the same file again (the spec's
         // "Save back to the same file" continuity).
@@ -791,7 +975,13 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
     searchResults: null,
     searchTruncated: false,
     route: typeof window === 'undefined' ? { view: 'welcome' } : currentRoute(),
-    theme: 'system',
+    theme: typeof window === 'undefined' ? 'system' : initialTheme(),
+    restoreCandidate: null,
+    recentFiles: [],
+    settingsOpen: false,
+    validationEnabled: typeof window === 'undefined' ? true : initialValidationEnabled(),
+    validationDebounceMs:
+      typeof window === 'undefined' ? VALIDATION_DEBOUNCE_MS : initialValidationDebounceMs(),
     labelMode: typeof window === 'undefined' ? 'name' : initialLabelMode(),
     currencyMetabolites:
       typeof window === 'undefined'
@@ -982,6 +1172,12 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
 
     setTheme(theme) {
       set({ theme });
+      // Persisted (task C9, F-SETTINGS: settings take effect live and persist across reload).
+      try {
+        window.localStorage.setItem(THEME_KEY, theme);
+      } catch {
+        // A browser that refuses localStorage: the theme still applies for this session.
+      }
     },
 
     setLabelMode(mode) {
@@ -1023,6 +1219,102 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
       } catch {
         // As above.
       }
+    },
+
+    /* ---- Persistence and settings (task C9; spec sections 4.6, 8 F-PERSIST and F-SETTINGS) ---- */
+
+    async checkForRestore() {
+      try {
+        const record = await localData.readAutosave();
+        if (record !== null) {
+          set({ restoreCandidate: record });
+        }
+      } catch {
+        // Storage unreadable: no offer (the honest degradation of the facade).
+      }
+    },
+
+    async restoreAutosave() {
+      const record = get().restoreCandidate;
+      if (record === null) {
+        return;
+      }
+      set({ restoreCandidate: null });
+      // The restored document IS the snapshot (the advisor's persistence-fidelity condition:
+      // the restore test asserts content equality against the pre-reload serialisation). The
+      // autosave record stays: the work is open but still unsaved, and the next start offers it
+      // again — the prompt never pretends work is safe when it is not.
+      await openDocument(record.fileName, record.snapshot, record.fileName);
+    },
+
+    async discardRestore() {
+      set({ restoreCandidate: null });
+      await localData.clearAutosave();
+    },
+
+    dismissRestore() {
+      set({ restoreCandidate: null });
+    },
+
+    async refreshRecentFiles() {
+      try {
+        set({ recentFiles: await localData.listRecentFiles() });
+      } catch {
+        set({ recentFiles: [] });
+      }
+    },
+
+    async openRecentFile(record) {
+      if (record.snapshot === null) {
+        // The honest refusal (decision D45): the entry exists, its snapshot does not.
+        return;
+      }
+      // A reopen goes through the normal open path: it re-records the entry (fresh date, at the
+      // front) and lands the document like any other open.
+      await openDocument(record.name, record.snapshot, record.name);
+    },
+
+    async clearRecentFilesList() {
+      await localData.clearRecentFiles();
+      set({ recentFiles: [] });
+    },
+
+    setSettingsOpen(open) {
+      set({ settingsOpen: open });
+    },
+
+    setValidationEnabled(enabled) {
+      set({ validationEnabled: enabled });
+      try {
+        window.localStorage.setItem(VALIDATION_ENABLED_KEY, enabled ? '1' : '0');
+      } catch {
+        // As above: the setting applies for this session.
+      }
+    },
+
+    setValidationDebounceMs(ms) {
+      const clamped = clampValidationDebounce(ms);
+      set({ validationDebounceMs: clamped });
+      try {
+        window.localStorage.setItem(VALIDATION_DEBOUNCE_KEY, String(clamped));
+      } catch {
+        // As above.
+      }
+    },
+
+    async clearAllLocalData() {
+      await localData.clearAllLocalData();
+      // The in-memory settings reset to their defaults too — "clearing local data" means the
+      // next load AND this session start from the defaults (no reload needed, task C9).
+      set({
+        restoreCandidate: null,
+        recentFiles: [],
+        theme: 'system',
+        labelMode: 'name',
+        currencyMetabolites: [...CURRENCY_METABOLITES_DEFAULT],
+        validationEnabled: true,
+        validationDebounceMs: VALIDATION_DEBOUNCE_MS,
+      });
     },
 
     setGraphSelection(nodeId) {
@@ -1224,6 +1516,10 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
 
     async setMath(target, field, infixText) {
       return editRequest({ requestId: '', type: 'edit.setMath', ...target, field, infixText });
+    },
+
+    async setNotes(target, xhtml) {
+      return editRequest({ requestId: '', type: 'edit.setNotes', ...target, xhtml });
     },
 
     async renameSid(old, next) {
