@@ -34,10 +34,17 @@
  *   save-notice-light/dark      — the F-SAVE first-save formatting notice (File → Save);
  *   export-menu-light/dark      — the single Export menu over cholesterol (the validation-report
  *                                 items enabled by the model's 300 issues).
+ *
+ * The C9 shots (task C9 — persistence and settings), light and dark:
+ *
+ *   settings-light/dark         — the F-SETTINGS dialog: theme, labels, validation, debounce,
+ *                                 currency list and clearing local data;
+ *   restore-prompt-light/dark   — the F-PERSIST restore offer over a seeded autosave record
+ *                                 (the real fixture text, so name/size/date are genuine).
  */
 
 import { spawn } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
@@ -213,6 +220,38 @@ async function shoot(page, name) {
   console.log(`  ${name}.png`);
 }
 
+/** C9 shot helper: seeds the autosave record with the REAL fixture text (the same record shape
+ *  the app's facade writes), so the restore prompt offers a realistic snapshot — name, date and
+ *  size all come from genuine data. */
+async function seedAutosave(page) {
+  const snapshot = readFileSync(INSPECTOR_FIXTURE, 'utf8');
+  await page.evaluate(
+    (text) =>
+      new Promise((resolvePromise, rejectPromise) => {
+        const request = indexedDB.open('sbml-workbench', 1);
+        request.onsuccess = () => {
+          const database = request.result;
+          const transaction = database.transaction('autosave', 'readwrite');
+          transaction.objectStore('autosave').put({
+            id: 'current',
+            value: {
+              snapshot: text,
+              fileName: 'inspector_notes_math_selfauthored.xml',
+              savedAt: Date.now(),
+            },
+          });
+          transaction.oncomplete = () => {
+            database.close();
+            resolvePromise(null);
+          };
+          transaction.onerror = () => rejectPromise(transaction.error);
+        };
+        request.onerror = () => rejectPromise(request.error);
+      }),
+    snapshot,
+  );
+}
+
 try {
   await waitUntilUp();
   const browser = await chromium.launch();
@@ -317,6 +356,47 @@ try {
   await shootFormulaEditor(page, 'formula-editor-dark');
   await shootSaveNotice(page, 'save-notice-dark');
   await shootExportMenu(page, 'export-menu-dark');
+
+  // --- C9 shots (task C9): the settings dialog and the restore prompt, light and dark ----------
+  // The settings dialog (F-SETTINGS): theme, labels, validation, debounce, currency list and
+  // clearing local data — the whole surface in one shot.
+  await setTheme(page, 'light');
+  await page.getByTestId('settings-button').click();
+  await page.waitForSelector('[data-testid="settings-dialog"]');
+  await page.waitForTimeout(200);
+  await shoot(page, 'settings-light');
+  await page.keyboard.press('Escape');
+  await page
+    .waitForSelector('[data-testid="settings-dialog"]', { state: 'detached' })
+    .catch(() => {});
+
+  // The restore prompt (F-PERSIST): the seeded autosave record is offered on the next start.
+  await seedAutosave(page);
+  await page.reload();
+  await page.waitForSelector('[data-testid="restore-prompt-dialog"]', { timeout: 15_000 });
+  await page.waitForTimeout(200);
+  await shoot(page, 'restore-prompt-light');
+  await page.getByTestId('restore-discard').click(); // the record is gone; the dark phase re-seeds
+  await page
+    .waitForSelector('[data-testid="restore-prompt-dialog"]', { state: 'detached' })
+    .catch(() => {});
+
+  await setTheme(page, 'dark');
+  await page.waitForTimeout(200);
+  await page.getByTestId('settings-button').click();
+  await page.waitForSelector('[data-testid="settings-dialog"]');
+  await page.waitForTimeout(200);
+  await shoot(page, 'settings-dark');
+  await page.keyboard.press('Escape');
+  await page
+    .waitForSelector('[data-testid="settings-dialog"]', { state: 'detached' })
+    .catch(() => {});
+
+  await seedAutosave(page);
+  await page.reload();
+  await page.waitForSelector('[data-testid="restore-prompt-dialog"]', { timeout: 15_000 });
+  await page.waitForTimeout(200);
+  await shoot(page, 'restore-prompt-dark');
 
   await browser.close();
   console.log(`screenshots written to ${SHOTS}`);
