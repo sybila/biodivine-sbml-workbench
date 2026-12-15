@@ -18,7 +18,9 @@
  * and the `read.mathScope` autocomplete source) landed with task C5 (GC5, spec section 8
  * F-MATH); and the references family (`read.references` — the A4 bridge's sites with the
  * workbench's `owner` — plus `edit.renameSid`, the rename refactoring as one transaction)
- * landed with task C6 (GC6, spec sections 6.2 and 8 F-EDIT/F-INSPECT).
+ * landed with task C6 (GC6, spec sections 6.2 and 8 F-EDIT/F-INSPECT); and the stored-layout read
+ * (`read.layout` — the F-PKG layout drawing and the F-NET "Use model layout" position source)
+ * landed with task C7 (GC7, spec section 8 F-PKG/F-NET).
  */
 
 import {
@@ -145,6 +147,11 @@ async function dispatch(request: WorkerRequest): Promise<unknown> {
       }
       return session.rawXml({ handle: request.handle, path: request.path });
     }
+    case 'read.layout':
+      // The stored layout (task C7): a structural walk of the listOfLayouts content, answered as
+      // plain JSON (lib/layoutWalk.ts, decision D36). A document without layout content answers
+      // `present: false` — the absence is a fact, never an error.
+      return session.layout();
     case 'read.search':
       return await session.search(request.query, request.limit ?? 100);
     case 'read.math': {

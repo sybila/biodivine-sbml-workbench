@@ -111,7 +111,7 @@ test.describe('F-SAVE: the table CSV export (spec section 8, task C4 part 2)', (
     expect(errors, `console errors: ${errors.join(' | ')}`).toEqual([]);
   });
 
-  test('the menu states are honest: no table → disabled; graph entries name C7; reports wire C2', async ({
+  test('the menu states are honest: no table → disabled; graph entries wait for the view; reports wire C2', async ({
     page,
   }) => {
     const errors = collectErrors(page);
@@ -119,7 +119,10 @@ test.describe('F-SAVE: the table CSV export (spec section 8, task C4 part 2)', (
     await openViaPicker(page, resolve(FIXTURES, 'table_export_selfauthored.xml'));
 
     // On the overview no table is mounted: "Current table" is disabled with a reason, and the
-    // graph entries are disabled naming C7 (the feature they export does not exist yet).
+    // graph entries are disabled with their reason — task C7 WIRED them (they export the network
+    // view on screen); without the view mounted they must not promise a file (the C4 part 2
+    // rule). The enabled state is pinned by e2e/network.spec.ts ("the Export menu wires the
+    // graph entries").
     await page.getByTestId('export-menu').click();
     await expect(page.getByTestId('export-table-csv')).toBeDisabled();
     await expect(page.getByTestId('export-table-csv')).toHaveAttribute(
@@ -127,9 +130,15 @@ test.describe('F-SAVE: the table CSV export (spec section 8, task C4 part 2)', (
       /Open a component table/,
     );
     await expect(page.getByTestId('export-graph-svg')).toBeDisabled();
-    await expect(page.getByTestId('export-graph-svg')).toHaveAttribute('title', /C7/);
+    await expect(page.getByTestId('export-graph-svg')).toHaveAttribute(
+      'title',
+      /Open the Reaction network view/,
+    );
     await expect(page.getByTestId('export-graph-png')).toBeDisabled();
-    await expect(page.getByTestId('export-graph-png')).toHaveAttribute('title', /C7/);
+    await expect(page.getByTestId('export-graph-png')).toHaveAttribute(
+      'title',
+      /Open the Reaction network view/,
+    );
     // This fixture has no issues: the validation-report entries are disabled too (nothing to say).
     await expect(page.getByTestId('export-issues-csv')).toBeDisabled();
     await expect(page.getByTestId('export-issues-json')).toBeDisabled();

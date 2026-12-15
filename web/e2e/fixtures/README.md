@@ -63,3 +63,19 @@ another source, so no third-party licence chain applies:
   route form for a package object (API-FINDINGS C4-4 — and the empirical correction recorded
   there: the binding's `path()` emits LOCAL names even for prefixed elements). Validated through
   the library: 0 issues. Self-authored; no third-party source, no licence chain.
+- `network_metabolites_selfauthored.xml` (task C7) — a self-authored Level 3 Version 2 metabolic
+  model: five species (A, B, C, H2O, ATP — C in a second compartment), three reactions, seven
+  species references in total. Two of its species are the spec's default currency metabolites
+  (H2O, ATP), so the F-NET currency filter has something honest to hide; the modifier edge and
+  the cross-compartment edge drive the graph's edge roles and compound parenting. Validated
+  through the library: 0 issues (pinned by `e2e/network.spec.ts`). Self-authored; no third-party
+  source, no licence chain.
+- `layout_example_library.xml` (task C7) — a COPY of the library checkout's
+  `test-inputs/test-layout/layout_example.xml` (byte-identical). Provenance, honestly: the
+  library's `test-inputs/README.md` records NO third-party provenance for `test-layout/` — its
+  files are hand-written minimal documents authored within this same project (the library is the
+  workbench's upstream; both live under the same maintainer), and the copy carries no external
+  licence chain. It is the layout fixture the F-NET "Use model layout" and F-PKG layout-drawing
+  acceptance criteria name: 8 species glyphs, 3 reaction glyphs (each with a stored curve), 1
+  compartment glyph, 8 text glyphs, 1 general glyph, and the `__s0` species that a reaction also
+  references.

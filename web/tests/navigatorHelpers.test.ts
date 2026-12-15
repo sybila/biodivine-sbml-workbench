@@ -28,6 +28,9 @@ describe('the URL-hash scheme (spec section 7.2)', () => {
         kind: 'assignmentRule',
         path: 'sbml/model[0]/listOfRules[0]/assignmentRule[0]',
       },
+      // The two view routes of task C7 (F-NET and the F-PKG layout drawing).
+      { view: 'network' },
+      { view: 'layout' },
     ];
     for (const route of routes) {
       expect(parseHash(formatHash(route))).toEqual(route);

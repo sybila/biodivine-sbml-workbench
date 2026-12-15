@@ -5,7 +5,7 @@
  * for operations over 300 ms (section 7.2), the keyboard shortcuts and the theme.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, lazy, Suspense, useEffect, useRef, useState } from 'react';
 import styles from './App.module.css';
 import { TopBar } from './components/TopBar';
 import { ExamplesGallery } from './components/ExamplesGallery';
@@ -23,6 +23,19 @@ import { InspectorPane } from './views/InspectorPane';
 import { componentGroupForRoute } from './lib/issues';
 import { supervisor, useWorkbench } from './state/store';
 import type { HashRoute } from './lib/hashRoute';
+
+/** The two view routes of task C7 (F-NET and the F-PKG layout drawing) are lazy boundaries: the
+ *  network view pulls Cytoscape + fcose (a heavy chunk that must stay out of the initial bundle —
+ *  decisions D30/D34), and the layout-drawing view stays out of it too for symmetry (the pattern
+ *  is the FormulaEditor lazy chunk). */
+const NetworkView = lazy(() =>
+  import('./views/NetworkView').then((module) => ({ default: module.NetworkView })),
+);
+const LayoutDrawingView = lazy(() =>
+  import('./views/LayoutDrawingView').then((module) => ({
+    default: module.LayoutDrawingView,
+  })),
+);
 
 /** The three panes of the desktop layout; below 900 px the user picks one at a time (tab bar). */
 type PaneTab = 'navigator' | 'main' | 'inspector';
@@ -335,6 +348,17 @@ export function App() {
         <main className={`${styles.pane} ${styles.paneMain} pane-main`} id="main">
           {openDoc === null || effectiveRoute.view === 'welcome' ? (
             <WelcomeView onOpenExamples={() => setGalleryOpen(true)} />
+          ) : effectiveRoute.view === 'network' ? (
+            // The reaction network (task C7, F-NET): a lazy boundary — Cytoscape + fcose load
+            // with the view, never with the app shell (decisions D30/D34).
+            <Suspense fallback={<p>Loading the reaction network…</p>}>
+              <NetworkView />
+            </Suspense>
+          ) : effectiveRoute.view === 'layout' ? (
+            // The stored-layout drawing (task C7, F-PKG layout item): faithful SVG, read-only.
+            <Suspense fallback={<p>Loading the stored layout…</p>}>
+              <LayoutDrawingView />
+            </Suspense>
           ) : effectiveRoute.view === 'group' ? (
             // The group route renders the component table (task C1B, F-TABLES); the overview
             // keeps the count cells that navigate here.

@@ -539,6 +539,105 @@ export const rawXmlResultSchema = z.object({
 });
 export type RawXmlResult = z.infer<typeof rawXmlResultSchema>;
 
+/* -------------------------------------------------------------------------------------------- */
+/* The layout package read (task C7; spec section 8 F-PKG layout + F-NET "Use model layout")    */
+/* -------------------------------------------------------------------------------------------- */
+
+/** A point of the layout coordinate system (`<position>`, `<start>`, `<end>`, `<basePoint1>`,
+ *  `<basePoint2>`). The coordinate convention is recorded in decision D37: the values cross as
+ *  stored — the workbench renders them in an SVG-native (y-down) space, which is how the stored
+ *  layout is consumed. `null` when the attribute is absent or unreadable (a malformed value never
+ *  fails the whole read; the drawing skips what it cannot place). */
+export const layoutPointSchema = z.object({
+  x: z.number().nullable(),
+  y: z.number().nullable(),
+});
+export type LayoutPoint = z.infer<typeof layoutPointSchema>;
+
+/** A bounding box: the position point plus the width/height of the `<dimensions>` child. */
+export const layoutBoxSchema = z.object({
+  x: z.number().nullable(),
+  y: z.number().nullable(),
+  width: z.number().nullable(),
+  height: z.number().nullable(),
+});
+export type LayoutBox = z.infer<typeof layoutBoxSchema>;
+
+/** One `<curveSegment>` of a `<curve>`: the `xsi:type` subtype name when the document states one
+ *  (`LineSegment`, `CubicBezier`, ...), the start/end points and the two Bezier base points when
+ *  the subtype carries them. An unknown subtype name crosses verbatim — the drawing degrades it
+ *  to a line between start and end (recorded in the module docs, never silently dropped). */
+export const layoutCurveSegmentSchema = z.object({
+  type: z.string().nullable(),
+  start: layoutPointSchema,
+  end: layoutPointSchema,
+  basePoint1: layoutPointSchema.nullable(),
+  basePoint2: layoutPointSchema.nullable(),
+});
+export type LayoutCurveSegment = z.infer<typeof layoutCurveSegmentSchema>;
+
+/** One `<curve>`: its ordered segments. */
+export const layoutCurveSchema = z.object({
+  segments: z.array(layoutCurveSegmentSchema),
+});
+export type LayoutCurve = z.infer<typeof layoutCurveSchema>;
+
+/** A `<speciesReferenceGlyph>` / `<referenceGlyph>`: the link between a glyph and the model
+ *  element or glyph it depicts (`speciesGlyph`, `speciesReference`, `graphicalObject`, `glyph`),
+ *  with its `role` (`substrate`, `product`, `modifier`, `inducer`, ... — verbatim, the spec's
+ *  enum is open). All references cross as nullable strings; the drawing resolves what it can. */
+export const layoutReferenceGlyphSchema = z.object({
+  id: z.string().nullable(),
+  speciesGlyph: z.string().nullable(),
+  speciesReference: z.string().nullable(),
+  graphicalObject: z.string().nullable(),
+  glyph: z.string().nullable(),
+  role: z.string().nullable(),
+});
+export type LayoutReferenceGlyph = z.infer<typeof layoutReferenceGlyphSchema>;
+
+/** One glyph of the layout package, in the shape the network view and the layout drawing read.
+ *  Every `id`-shaped field is the element's OWN `layout:id` (namespaced — the unqualified
+ *  attribute read cannot see it; the worker's layout walk reads it like `identifierOf` does). */
+export const layoutGlyphSchema = z.object({
+  kind: z.enum(['compartmentGlyph', 'speciesGlyph', 'reactionGlyph', 'textGlyph', 'generalGlyph']),
+  id: z.string().nullable(),
+  /** The element the glyph depicts: `compartment`, `species`, `reaction` (the glyph's own
+   *  reference attribute), or `graphicalObject`/`reference` for the text and general glyphs. */
+  refersTo: z.string().nullable(),
+  /** The `text` attribute of a text glyph. */
+  text: z.string().nullable(),
+  box: layoutBoxSchema,
+  /** The species-reference glyphs of a reaction glyph (and the reference glyphs of a general
+   *  glyph), in document order. */
+  referenceGlyphs: z.array(layoutReferenceGlyphSchema),
+  /** The curve of a reaction glyph (its `<curve>` child), when it carries one. */
+  curve: layoutCurveSchema.nullable(),
+});
+export type LayoutGlyph = z.infer<typeof layoutGlyphSchema>;
+
+/** One `<layout>` element: its `layout:id`, its `<dimensions>` and its glyphs in document order
+ *  (compartment, species, reaction, text, then the additional graphical objects). */
+export const storedLayoutSchema = z.object({
+  id: z.string().nullable(),
+  width: z.number().nullable(),
+  height: z.number().nullable(),
+  glyphs: z.array(layoutGlyphSchema),
+});
+export type StoredLayout = z.infer<typeof storedLayoutSchema>;
+
+/** The result of `read.layout` (task C7): every `<layout>` of the document's
+ *  `<listOfLayouts>`. `present` is `false` when the document declares no layout content at all
+ *  (the network view then offers only the automatic layout, and the layout-drawing view says so
+ *  honestly). The read is a structural walk (decision D36): it answers for every document, the
+ *  glyph references crossing as stored strings. */
+export const layoutResultSchema = z.object({
+  revision: z.number().int().nonnegative(),
+  present: z.boolean(),
+  layouts: z.array(storedLayoutSchema),
+});
+export type LayoutResult = z.infer<typeof layoutResultSchema>;
+
 /** The result of `history.state`: the history's state plus the revision it belongs to (task C4
  *  part 1; the C0 stub carried no revision). */
 export const historyStateResultSchema = z.object({
@@ -672,6 +771,12 @@ export const readMathScopeSchema = z.object({
   handle: handleSchema.optional(),
   path: z.string().optional(),
 });
+
+/** `read.layout` (task C7; spec section 8 F-PKG layout + F-NET "Use model layout"): the stored
+ *  layout of the document — every `<layout>` of its `<listOfLayouts>`, glyphs with their bounding
+ *  boxes, reference glyphs and curves, as plain JSON. The network view reads it to place nodes at
+ *  the stored glyph positions; the layout-drawing view renders it faithfully. */
+export const readLayoutSchema = z.object({ requestId, type: z.literal('read.layout') });
 
 /** The navigator reads (task C1): the document outline, and the identifier search. */
 export const readOutlineSchema = z.object({ requestId, type: z.literal('read.outline') });
@@ -945,6 +1050,7 @@ export const workerRequestSchema = z.discriminatedUnion('type', [
   readManifestSchema,
   readRulesSchema,
   readMathScopeSchema,
+  readLayoutSchema,
   readOutlineSchema,
   readSearchSchema,
   validateSchema,
@@ -1023,6 +1129,7 @@ export const resultSchemaByType: Partial<Record<WorkerRequest['type'], z.ZodType
   'read.manifest': manifestResultSchema,
   'read.rules': rulesResultSchema,
   'read.mathScope': mathScopeResultSchema,
+  'read.layout': layoutResultSchema,
   'read.outline': outlineResultSchema,
   'read.list': listResultSchema,
   'read.search': searchResultSchema,
@@ -1056,6 +1163,7 @@ export interface ResultTypeMap {
   'read.manifest': z.infer<typeof manifestResultSchema>;
   'read.rules': z.infer<typeof rulesResultSchema>;
   'read.mathScope': MathScopeResult;
+  'read.layout': LayoutResult;
   'read.outline': OutlineResult;
   'read.list': ListResult;
   'read.search': SearchResult;

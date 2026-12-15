@@ -104,7 +104,14 @@ const REACTION_SIDES: ReadonlyArray<[string, ReactionSide]> = [
 function speciesRefsOf(container: OutlineElement): SpeciesRefData[] {
   const refs: SpeciesRefData[] = [];
   for (const child of container.childElements()) {
-    if (child.localName() !== 'speciesReference') {
+    // The reactant/product sides hold `<speciesReference>`; the modifier side holds
+    // `<modifierSpeciesReference>` (task C7: the network view's modifier edges read the same
+    // equation data, and the F-TABLES `[E]` suffix needs it too — before C7 this filter dropped
+    // every modifier, silently).
+    if (
+      child.localName() !== 'speciesReference' &&
+      child.localName() !== 'modifierSpeciesReference'
+    ) {
       continue;
     }
     const stoichRaw = child.attribute('stoichiometry');

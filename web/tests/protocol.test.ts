@@ -53,6 +53,7 @@ describe('workerRequestSchema', () => {
       'read.manifest': {},
       'read.rules': {},
       'read.mathScope': {},
+      'read.layout': {},
       'read.outline': {},
       'read.search': { query: 's1' },
       validate: {},

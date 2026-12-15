@@ -21,6 +21,7 @@
     "src/vite-env.d.ts",
     "src/lib/structuralPath.ts",
     "src/lib/sbmlError.ts",
-    "src/lib/outline.ts"
+    "src/lib/outline.ts",
+    "src/lib/layoutWalk.ts"
   ]
 }

@@ -23,6 +23,7 @@ import type {
   Handle,
   InfixVerdict,
   Issue,
+  LayoutResult,
   ListResult,
   ListRow,
   MathCheckResult,
@@ -41,6 +42,7 @@ import type {
 } from '../protocol/messages';
 import { parsePath, resolveSegments } from '../lib/structuralPath';
 import type { OutlineElement } from '../lib/outline';
+import { walkLayouts } from '../lib/layoutWalk';
 import {
   referenceSiteSchema,
   renameSiteSchema,
@@ -767,6 +769,16 @@ export class DocumentSession {
   rawXml(target: ObjectTarget): RawXmlResult {
     const element = this.resolveObjectTarget(target);
     return { revision: this.revision, xml: element.toXmlString() };
+  }
+
+  /** The stored layout of the document (task C7; spec section 8 F-PKG layout and F-NET "Use model
+   *  layout"): a structural walk of the `<listOfLayouts>` content (`lib/layoutWalk.ts`, decision
+   *  D36), answered as plain JSON — the network view places its nodes from it, the layout-drawing
+   *  view renders it. A document without layout content answers `present: false` (never an
+   *  error: the absence is a fact about the document, and both views say so honestly). */
+  layout(): LayoutResult {
+    const doc = this.requireDoc();
+    return { revision: this.revision, ...walkLayouts(doc.root()) };
   }
 
   /** One MathML field as a formula tree (task C3, spec section 8 F-MATH): the worker walks the

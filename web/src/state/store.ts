@@ -23,7 +23,9 @@ import { fetchExample } from '../lib/examples';
 import { parseHash, formatHash, sameRoute, type HashRoute } from '../lib/hashRoute';
 import { parseManifest, type ManifestClass } from '../lib/manifest';
 import type { LabelMode } from '../math/renderMath';
-import { downloadTextFile, safeDocumentBaseName } from '../lib/download';
+import { downloadBlobFile, downloadTextFile, safeDocumentBaseName } from '../lib/download';
+import { getGraphExporter } from '../lib/graphExport';
+import { CURRENCY_METABOLITES_DEFAULT } from '../lib/networkGraph';
 import {
   hasSeenSaveNotice,
   markSaveNoticeSeen,
@@ -158,6 +160,14 @@ interface WorkbenchState {
    *  (spec section 8 F-SETTINGS owns the full settings view; this is the one setting F-MATH
    *  needs already, decision D19). */
   labelMode: LabelMode;
+  /** The currency-metabolite identifiers of the F-NET filter (task C7): editable and persisted
+   *  locally (the labelMode pattern, decision D19; the persistence choice is recorded in D38 —
+   *  task C9's settings view surfaces it). Matching is exact against species `id`s. */
+  currencyMetabolites: string[];
+  /** The network graph's selected node (task C7): set by a component-list row click in the
+   *  network view (the highlight-without-navigate path, decision D38) and by a graph-node click
+   *  (which also navigates to the object). `null` when nothing is selected. */
+  graphSelection: string | null;
   /** The section 5.5 manifest, deeply parsed (task C1B): the tables' columns and the inspector's
    *  form are generated from it. Loaded once per worker lifetime (the manifest is static). */
   manifest: ManifestClass[] | null;
@@ -208,6 +218,24 @@ interface WorkbenchState {
   navigate(route: HashRoute): void;
   setTheme(theme: Theme): void;
   setLabelMode(mode: LabelMode): void;
+  /** Replaces the currency-metabolite list (task C7, F-NET): normalised (trimmed, de-blanked,
+   *  de-duplicated, order kept) and persisted for the next session. */
+  setCurrencyMetabolites(list: readonly string[]): void;
+  /** Restores the spec section 8 F-NET default list (H2O, ATP, ADP, NAD(P)(H), H+, Pi — the
+   *  `NAD(P)(H)` expansion lives in `lib/networkGraph.ts`). */
+  resetCurrencyMetabolites(): void;
+  /** Sets or clears the network graph's selection (task C7). */
+  setGraphSelection(nodeId: string | null): void;
+  /** The stored layout of the open document (task C7, `read.layout`): the network view's "Use
+   *  model layout" and the layout-drawing view read it. A document without layout content answers
+   *  `present: false` — a fact, never an error. */
+  fetchLayout(): Promise<ParseResult<'read.layout'>>;
+  /** Exports the MOUNTED network graph as SVG (task C7, F-NET). A no-op with an honest notice
+   *  when no graph is mounted — the menu entry is disabled in that case too (the C4 part 2
+   *  rule: never promise what the app cannot do). */
+  exportGraphSvg(): void;
+  /** Exports the mounted network graph as PNG — the same SVG rasterised (decision D38). */
+  exportGraphPng(): Promise<void>;
   /** Loads the manifest once (the App calls it on mount; a second call is a no-op). */
   loadManifest(): Promise<void>;
   /** One component-group page (spec section 4.3 `read.list`): the tables' only source — filter,
@@ -364,6 +392,27 @@ function initialLabelMode(): LabelMode {
     return window.localStorage.getItem(LABEL_MODE_KEY) === 'id' ? 'id' : 'name';
   } catch {
     return 'name';
+  }
+}
+
+/** The localStorage key of the currency-metabolite list (task C7; decision D38 — the same
+ *  persistence story as the label mode, and task C9's settings view surfaces both). */
+const CURRENCY_METABOLITES_KEY = 'sbml-workbench:currency-metabolites';
+
+function initialCurrencyMetabolites(): string[] {
+  try {
+    const raw = window.localStorage.getItem(CURRENCY_METABOLITES_KEY);
+    if (raw === null) {
+      return [...CURRENCY_METABOLITES_DEFAULT];
+    }
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed) || parsed.some((entry) => typeof entry !== 'string')) {
+      return [...CURRENCY_METABOLITES_DEFAULT];
+    }
+    // Every entry is a string (checked above); the cast carries that fact.
+    return parsed as string[];
+  } catch {
+    return [...CURRENCY_METABOLITES_DEFAULT];
   }
 }
 
@@ -585,6 +634,8 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
       issues: null,
       issuesRevision: null,
       validating: false,
+      // The network graph's selection belonged to the previous document (decision D38).
+      graphSelection: null,
       activeIssueIndex: null,
       // A freshly opened document is clean and its history starts at the baseline (spec section
       // 4.6; the task C4 part 1 dirty marker).
@@ -707,6 +758,11 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
     route: typeof window === 'undefined' ? { view: 'welcome' } : currentRoute(),
     theme: 'system',
     labelMode: typeof window === 'undefined' ? 'name' : initialLabelMode(),
+    currencyMetabolites:
+      typeof window === 'undefined'
+        ? [...CURRENCY_METABOLITES_DEFAULT]
+        : initialCurrencyMetabolites(),
+    graphSelection: null,
     manifest: null,
     manifestError: null,
     dirty: false,
@@ -784,6 +840,8 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
         issues: null,
         issuesRevision: null,
         validating: false,
+        // As in the open path: the previous document's graph selection does not carry over.
+        graphSelection: null,
         activeIssueIndex: null,
         // A new document is clean (it has no unsaved EDITS yet — it is unsaved by nature, but the
         // dirty marker guards against losing WORK, and there is none yet) and its history starts
@@ -898,6 +956,87 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
       } catch {
         // A browser that refuses localStorage (private mode, quota): the setting still applies
         // for this session.
+      }
+    },
+
+    setCurrencyMetabolites(list) {
+      // Normalise: trim, drop blanks, de-duplicate (first spelling wins), keep the order — the
+      // list is the user's, and the graph filter reads it as-is.
+      const seen = new Set<string>();
+      const normalized: string[] = [];
+      for (const entry of list) {
+        const trimmed = entry.trim();
+        if (trimmed.length === 0 || seen.has(trimmed)) {
+          continue;
+        }
+        seen.add(trimmed);
+        normalized.push(trimmed);
+      }
+      set({ currencyMetabolites: normalized });
+      try {
+        window.localStorage.setItem(CURRENCY_METABOLITES_KEY, JSON.stringify(normalized));
+      } catch {
+        // A browser that refuses localStorage: the list still applies for this session.
+      }
+    },
+
+    resetCurrencyMetabolites() {
+      const defaults = [...CURRENCY_METABOLITES_DEFAULT];
+      set({ currencyMetabolites: defaults });
+      try {
+        window.localStorage.setItem(CURRENCY_METABOLITES_KEY, JSON.stringify(defaults));
+      } catch {
+        // As above.
+      }
+    },
+
+    setGraphSelection(nodeId) {
+      set({ graphSelection: nodeId });
+    },
+
+    async fetchLayout() {
+      return supervisor.request({ requestId: '', type: 'read.layout' });
+    },
+
+    exportGraphSvg() {
+      const exporter = getGraphExporter();
+      if (exporter === null) {
+        // The menu entry is disabled without a mounted graph; this is the belt-and-braces path
+        // (an export requested while the graph unmounts mid-click). Honest, never silent.
+        set({
+          exportNotice:
+            'The graph export needs the network view on screen — open it (Reaction network in the navigator) and try again.',
+        });
+        return;
+      }
+      try {
+        const svg = exporter.exportSvg();
+        const fileName = get().document?.fileName ?? null;
+        downloadTextFile(`${safeDocumentBaseName(fileName)}-network.svg`, svg, 'image/svg+xml');
+      } catch (error) {
+        set({
+          exportNotice: `The graph SVG export failed: ${error instanceof Error ? error.message : String(error)}`,
+        });
+      }
+    },
+
+    async exportGraphPng() {
+      const exporter = getGraphExporter();
+      if (exporter === null) {
+        set({
+          exportNotice:
+            'The graph export needs the network view on screen — open it (Reaction network in the navigator) and try again.',
+        });
+        return;
+      }
+      try {
+        const blob = await exporter.exportPng();
+        const fileName = get().document?.fileName ?? null;
+        downloadBlobFile(`${safeDocumentBaseName(fileName)}-network.png`, blob, 'image/png');
+      } catch (error) {
+        set({
+          exportNotice: `The graph PNG export failed: ${error instanceof Error ? error.message : String(error)}`,
+        });
       }
     },
 

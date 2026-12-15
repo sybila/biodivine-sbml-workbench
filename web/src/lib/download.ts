@@ -23,6 +23,21 @@ export function downloadTextFile(filename: string, text: string, mimeType: strin
   setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
+/** Triggers a download of a binary `Blob` (the network graph's PNG export, task C7) as
+ *  `filename` with the given MIME type — the same anchor mechanics as {@link downloadTextFile}. */
+export function downloadBlobFile(filename: string, blob: Blob, mimeType: string): void {
+  const typed = blob.type === '' ? blob.slice(0, blob.size, mimeType) : blob;
+  const url = URL.createObjectURL(typed);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.rel = 'noopener';
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
 /** The document's name sanitised for use in an export file name (extension stripped, unsafe
  *  characters replaced, length capped). Shared by the issue export (task C2) and the table
  *  export (task C4 part 2) so both name files the same way. */
