@@ -21,10 +21,35 @@ describe('the URL-hash scheme (spec section 7.2)', () => {
       { view: 'group', js: 'species' },
       { view: 'object', kind: 'species', id: 'glucose' },
       { view: 'object', kind: 'species', id: 'a b/c?d' }, // ids with hash-unsafe characters
+      // The `@path` form of decision D15: the id-less objects (the rules, API-FINDINGS C1-4) are
+      // addressed by their structural path, URI-encoded into one segment.
+      {
+        view: 'objectByPath',
+        kind: 'assignmentRule',
+        path: 'sbml/model[0]/listOfRules[0]/assignmentRule[0]',
+      },
     ];
     for (const route of routes) {
       expect(parseHash(formatHash(route))).toEqual(route);
     }
+  });
+
+  it('the @path form is the object route with an @-marked segment (decision D15)', () => {
+    expect(parseHash('#/object/assignmentRule/@sbml%2Fmodel%5B0%5D%2FlistOfRules%5B0%5D')).toEqual({
+      view: 'objectByPath',
+      kind: 'assignmentRule',
+      path: 'sbml/model[0]/listOfRules[0]',
+    });
+    // An id can never start with `@` (SId syntax), so the two forms cannot collide.
+    expect(formatHash({ view: 'objectByPath', kind: 'rateRule', path: 'sbml/model[0]/x' })).toBe(
+      '#/object/rateRule/@sbml%2Fmodel%5B0%5D%2Fx',
+    );
+    expect(
+      sameRoute(
+        { view: 'object', kind: 'r', id: '@x' },
+        { view: 'objectByPath', kind: 'r', path: 'x' },
+      ),
+    ).toBe(false);
   });
 
   it('parses the spec\u2019s own example', () => {

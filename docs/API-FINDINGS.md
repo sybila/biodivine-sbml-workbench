@@ -142,3 +142,41 @@ every `listOf*` container and lets `id` be null (the search simply cannot match 
 identifier until C6/B2 gives it references). Not a library gap — recorded because it shaped the
 index design and will shape C1B's tables (a rules table cannot offer "select by id").
 Priority: informational.
+
+## Findings from task C1 (part 2: tables and inspector — GC1B)
+
+### C1B-1. The typed dispatch answers the MOST specific class; the core attributes need `upcast()`
+
+For `<species>` the generated dispatch answers `FbcSpecies` (the most specific match, the A2
+convention), and that wrapper exposes only the `fbc` members — `getInitialAmount`/`getCompartment`
+are not functions on it. The core attributes live on the base class, reachable through
+`upcast()`. The workbench's inspector and table column reads therefore dispatch once, upcast, and
+try the getter on both instances (most specific first, core upcast second), freeing both after
+the page is built (`worker/document.ts`'s `typedContextFor`). This works, but it pushes a
+bindings-internal convention into every consumer: a consumer that only calls `typed()` and reads
+the documented manifest attributes gets `undefined` functions for most of them. Proposed (for the
+maintainer's call; A-task scope): either have the generated subtypes inherit/expose the supertype's
+property getters (the py-sys layer flattens views — the wasm layer could too), or give `typed()` a
+documented "read any manifest attribute of the element" helper next to it. Priority: medium (it
+is the one place where the thin-mirror principle and the dispatch convention disagree).
+
+### C1B-2. Namespaced identifiers: the unqualified attribute reads miss `qual:id` and friends
+
+Package attributes are namespaced, and the convenience accessor `XmlElement.attribute(name)`
+(unqualified) answers `undefined` for them: the `<qual:qualitativeSpecies>` element's identifier
+is only reachable through `attributes()` (which reports `namespaceUri`). The workbench reads
+identifiers with a local-name scan fallback (`lib/outline.ts`'s `identifierOf`, used by the object
+index, the table rows, the handle fallback and the annotation walk — the RDF `rdf:resource`/
+`rdf:about` attributes are namespaced the same way). Not a defect — the data is all there — but
+every consumer re-implements the same scan. Proposed: an identifier-aware convenience read
+(`attribute_any_namespace(name)`) or a documented note that package identifiers are namespaced.
+Priority: low.
+
+### C1B-3. The manifest's attribute `type` is a union the consumer must understand
+
+Spec section 5.5 allows `type` to be a primitive name or the enumeration object
+(`{ type: "enum", name, values }`), and the generated manifest uses both (e.g. `Ci`'s
+`representationType`). The workbench's manifest parser accepts the union
+(`lib/manifest.ts`'s `manifestTypeSchema`). Recorded because a consumer that types `type` as a
+plain string — the natural first guess — crashes on the first enumeration attribute. Priority:
+informational (the spec is right; the surprise is only for readers who skipped §5.5).

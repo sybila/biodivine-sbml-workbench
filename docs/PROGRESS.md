@@ -14,7 +14,7 @@ workbench tasks commit to this repository.
 | 1 | **A1** sys crate skeleton, generator, document/issue/rule/list/element/`MathNode` classes, gates | lib | done | see `TASK-LOG` A1 block (run-level) | merged into `integration/workbench` (`d0bdeeb`, tip `e324a39`); 19 wasm tests; gates green except the pre-existing py-sys rustdoc-1.100 toolchain failure |
 | 2 | **A2** manifest (without `refTargets`), dispatch table, attribute types | lib | done | see `TASK-LOG` A2 block (run-level) | merged (`282f557`); 26 wasm tests; `SIdRef` convention: plain `SId` + no `refTargets` until A4 |
 | 3 | **C0** workbench scaffold, `verify.sh`, wasm build, worker supervisor + protocol | workbench | **done** | advisor conditions in the run-level task log | repo created (`main`, 4 commits, no remote); `scripts/verify.sh` green: 0 failed, 0 skipped; smoke e2e pins the worker round trip and zero main-thread wasm |
-| 4 | **C1** opening, overview, navigator, tables, inspector (read-only) | workbench | **in progress** | part 1 (GC1A) done; see the run-level task log | C1A: shell, F-OPEN open paths, navigator, overview, hash routing; tables + inspector form are C1B |
+| 4 | **C1** opening, overview, navigator, tables, inspector (read-only) | workbench | **done** | parts GC1A + GC1B done; advisor conditions in the run-level task log | C1A: shell, F-OPEN open paths, navigator, overview, hash routing. C1B: virtualised F-TABLES (one request per page, worker-side filter/sort, equation + rate-law columns, column picker), read-only F-INSPECT (manifest-driven form, malformed-value resilience, sanitised notes, RDF annotations, SBO labels, issues-on-element, raw XML), the 5 000-species scroll budget, the inspector sweep |
 | 5 | **C2** validation panel, badges, issue navigation | workbench | planned | — | depends on C1 |
 | 6 | **C3** math display from the `MathNode` tree | workbench | planned | — | depends on C1 |
 | 7 | **B1** `math::infix` printer and parser | lib | planned | — | n/a dependencies |
@@ -63,6 +63,47 @@ issues = 150 error + 150 info, `packages()` empty), 733 rules, 108 manifest clas
 serialize → re-read → re-validate round trip that preserves the 300-issue count. The star
 re-export of the sys layer links every export into the `cdylib` (the linkage question the
 `README.md` "how a consumer links it" section poses is answered by this).
+
+### C1B — `scripts/verify.sh` run (2026-12-14/15, this machine; full log `/sandbox/verify-c1b.log`)
+
+| Gate | Result |
+| --- | --- |
+| 1. `cargo fmt -- --check` + `cargo clippy --target wasm32-unknown-unknown -D warnings` (`wasm/`) | **pass** (the Rust crate is untouched by C1B) |
+| 2. `scripts/build-wasm.sh` (wasm-pack, `--target web --release`) | **pass** (`web/src/wasm-pkg` produced) |
+| 3. `npm run lint` / `npm run typecheck` (app + worker) / `npm run format:check` | **pass** (the first run flagged two unformatted test/spec files; prettier fixed them and the gates were re-run clean) |
+| 3b. honest UI copy audit | **pass** |
+| 4. `npm test` (Vitest) | **pass — 97 tests** (protocol schemas incl. the C1B additions, structural paths, navigator helpers incl. the D15 `@path` route, outline counts, element data reads against the built wasm module, the group query, the equation formatter, the DOMPurify sanitising, the annotation/SBO helpers) |
+| 5. `npm run build` + `scripts/check-budgets.mjs` | **pass** — JS **208.2 KB gz** of all emitted `.js` (entry 139.4, worker 68.8), budget 400 KB; wasm **714.3 KB gz**, budget 900 KB |
+| 6. `npx playwright test` against `vite preview` | **pass — 24 tests** (the C1A suite green, plus: the tables' one-request-per-page/filter/sort/equation/package-visibility/malformed-cell suite, the 5 000-species scroll budget, the inspector sweep over two fixtures, the malicious-notes neutralisation, and the axe gate extended to the table and inspector states) |
+| summary | **failed: 0, skipped: 0** (the re-run after the formatting fix; the first run's only failure was gate 3's format check) |
+
+C1B acceptance criteria and how each was met (details in the run-level task log, `TASK-LOG.md`,
+GC1B block):
+
+1. **e2e sweep over every object type in two fixtures** — `inspectSweep.spec.ts`, driven from the
+   outline: cholesterol swept 7 object types (assignmentRule, compartment, functionDefinition,
+   parameter, reaction, species, unitDefinition), the qual fixture 3 (compartment,
+   qualitativeSpecies, species) — contributing `qualitativeSpecies`, which cholesterol cannot
+   have; zero console errors asserted.
+2. **5 000-species scroll budget** — `speciesScroll.spec.ts`: median 16.70 ms, p95 16.7–16.8 ms,
+   worst 16.8 ms over 240 driven frames against the D14 thresholds (median ≤ 17.5, p95 ≤ 20,
+   worst < 250); no retries.
+3. **Equation formatter unit tests** — `tests/reactionEquation.test.ts` covers the four spec'd
+   cases (stoichiometry 1, non-integer, missing, reversible/irreversible) plus modifiers and
+   broken sides.
+4. **One request per page incl. equations; package visibility** — `tables.spec.ts` hooks
+   `Worker.prototype.postMessage`: a reaction page arrives in exactly ONE `read.list` request, a
+   filter change issues exactly ONE bounded request, a sort toggle ONE; the qual fixture shows
+   `initialLevel`/`maxLevel` by default, cholesterol hides `speciesType` (the picker says
+   "multi — not declared").
+5. **DOMPurify malicious-XHTML test** — `tests/sanitize.test.ts` (jsdom) neutralises the fixture
+   payloads; `inspectSweep.spec.ts` renders them in the app and proves the injected script never
+   ran (`window.__xssFired` unset) and the DOM carries no payload.
+6. **Malformed-value resilience** — `tests/elementData.test.ts` (one malformed attribute breaks
+   only its own field, the rest of the object usable) + the tables e2e (the broken-values
+   fixture: `⛔ oops` in one cell, the row still selectable).
+7. **`scripts/verify.sh` green; the library checkout untouched** — above;
+   `git -C ../biodivine-lib-sbml status --porcelain` empty, `integration/workbench` @ `282f557`.
 
 ### C1A — `scripts/verify.sh` run (2026-12-14/15, this machine; full log `/sandbox/verify-c1a.log`)
 

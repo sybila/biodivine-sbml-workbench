@@ -65,11 +65,20 @@ timeout | internal`. `timeout` is raised by the supervisor, never by the worker.
 | Session | `session.open`, `session.newDocument`, `session.serialize`, `session.close` | **implemented** |
 | Read | `read.summary`, `read.manifest`, `read.rules` | **implemented** |
 | Read | `read.list`, `read.outline`†, `read.search`† | **implemented** (C1: navigator counts, group pages, identifier search) |
-| Read | `read.object`, `read.children`, `read.rawXml`, `read.math`, `read.references` | typed `notImplemented` (C1B/C3/C6) |
+| Read | `read.object`, `read.children`, `read.rawXml` | **implemented** (C1B: the inspector's single-request source; `read.rawXml` also takes a path) |
+| Read | `read.math`, `read.references` | typed `notImplemented` (C3/C6) |
 | Validate | `validate` → `{ revision, issues: Issue[] }`, each issue with an element **handle** | **implemented** |
 | Edit | `edit.setAttribute`, `edit.clearAttribute`, `edit.create`, `edit.remove`, `edit.duplicate`, `edit.move`, `edit.setMath`, `edit.setNotes`, `edit.renameSid`, `edit.enablePackage` | typed `notImplemented` (C4/C5/C6/C8) |
 | History | `history.undo`, `history.redo` | typed `notImplemented` (C4) |
 | History | `history.state` | implemented, honest zeros (snapshot history lands with C4) |
+
+‡ `read.list` grew the table options at C1B: `{offset, limit, sort, filter, columns}` — the
+filter and the sort run **worker-side** (the UI never pulls a whole list into memory), and the
+requested `columns` travel with the rows as typed values, so ONE request answers a whole table
+page (reaction rows carry their equation data and rate-law MathML in the same payload; the e2e
+counts the worker messages and pins it). `read.object` is addressed by handle, structural path or
+identifier (the path form carries the id-less rules, D15). `read.children` is implemented but has
+no UI consumer yet (C7's network view is its first).
 
 † `read.outline` and `read.search` are **new message types** the C1 task added to the protocol
 (beyond the spec's §4.3 list): the outline answers in one round trip everything the navigator and
@@ -119,8 +128,12 @@ One Zustand store (`web/src/state/store.ts`), no other client state at C0:
   outline: OutlineResult | null,     // the navigator outline (groups, counts, notes, annotations)
   searchResults: SearchMatch[] | null, // the identifier search (read.search)
   searchTruncated: boolean,
-  route: HashRoute,                  // the URL-hash route (SPEC §7.2, decision D8)
+  route: HashRoute,                  // the URL-hash route (SPEC §7.2, decision D8;
+                                     //  the @path object form of D15 for the id-less rules)
   theme: 'system' | 'light' | 'dark',
+  // --- added at C1B ---
+  manifest: ManifestClass[] | null,   // the §5.5 manifest, deeply parsed (once per worker)
+  manifestError: string | null,       // a shape drift fails loudly, never renders garbage
 }
 ```
 
@@ -149,6 +162,32 @@ The store is the only consumer of the supervisor; components read the store and 
   dismissible banner (`components/ErrorBanner.tsx`) with its detail JSON in a `<details>` block.
 - The supervisor owns `requestId`s (the caller's field is replaced); stale responses from a
   previous worker generation are dropped by generation check.
+
+## 4a. The tables and the inspector (SPEC §8 F-TABLES / F-INSPECT, as built at C1B)
+
+- **One request per page.** The table (`components/GroupTableView.tsx`) pages through
+  `read.list`: filter, sort and the typed column values all run worker-side, and each page —
+  rows, typed values, reaction equation data, rate-law MathML — arrives in ONE request (SPEC
+  §4.4). The page size is 200; scrolling fetches the next page 40 rows before the end. The e2e
+  hooks `Worker.prototype.postMessage` and pins the count (one request per reaction page, one
+  bounded request per filter change).
+- **Virtualisation.** TanStack Table v8 column/row models over a TanStack Virtual scroll window
+  (decision D13); ARIA grid semantics, keyboard-reachable rows.
+- **Typed reads.** The worker dispatches each row/object through `XmlElement.typed()` (+ the core
+  `upcast()`, API-FINDINGS C1B-1) and reads the manifest attributes through the generated
+  getters; a malformed value becomes the protocol's `malformed` state (raw + parse error) and
+  breaks exactly one cell or field — the "read a broken document" showcase, pinned by
+  `tests/elementData.test.ts` against the built wasm module and by the tables e2e.
+- **Package visibility.** The form and the default columns show the attributes of the declared
+  packages only; the declaration source is the outline's namespace-declaration scan
+  (API-FINDINGS C1-2 — not `packages()`). "Show all attributes" reveals the rest plus the
+  unknown raw attributes.
+- **The inspector** (`views/InspectorPane.tsx`) renders one `read.object`: identity, the
+  manifest-driven form, the MathML fields as stored source with a typeset placeholder (C3),
+  DOMPurify-sanitised notes, the `bqbiol:`/`bqmodel:` annotations as qualifier → URI lists with
+  identifiers.org links (`rel="noopener noreferrer"`), the SBO term with its bundled label, the
+  issues-on-this-element list (the C2 panel builds on it), and the collapsible raw XML (fetched
+  lazily through `read.rawXml`).
 
 ## 5. Build and gates
 
