@@ -92,6 +92,7 @@ const TRANSACTIONAL_EDITS = new Set<WorkerRequest['type']>([
   'edit.move',
   'edit.setMath',
   'edit.renameSid',
+  'edit.enablePackage',
   'history.undo',
   'history.redo',
 ]);
@@ -155,9 +156,10 @@ async function dispatch(request: WorkerRequest): Promise<unknown> {
     case 'read.qual':
     case 'read.fbc':
     case 'read.groups':
+    case 'read.comp':
       // The dedicated package views of task C8 (spec section 8 F-PKG): structural walks answered
-      // as plain JSON (lib/qualWalk.ts / fbcWalk.ts / groupsWalk.ts, decision D39). Every value
-      // crosses as the stored text; a document without the package content answers
+      // as plain JSON (lib/qualWalk.ts / fbcWalk.ts / groupsWalk.ts / compWalk.ts, decision D39).
+      // Every value crosses as the stored text; a document without the package content answers
       // `present: false` — a fact, never an error.
       if (request.type === 'read.qual') {
         return session.qual();
@@ -165,7 +167,15 @@ async function dispatch(request: WorkerRequest): Promise<unknown> {
       if (request.type === 'read.fbc') {
         return session.fbc();
       }
+      if (request.type === 'read.comp') {
+        return session.comp();
+      }
       return session.groups();
+    case 'read.unmodelledPackage':
+      // The raw-XML section of the two untyped packages (task C8 part 2; spec section 8 F-PKG
+      // render/spatial, section 1.2): the declaration, the root's package attributes and every
+      // element in the package's namespace (lib/unmodelledWalk.ts).
+      return session.unmodelledPackage(request.pkg);
     case 'read.search':
       return await session.search(request.query, request.limit ?? 100);
     case 'read.math': {
@@ -208,6 +218,7 @@ async function dispatch(request: WorkerRequest): Promise<unknown> {
         { handle: request.handle, path: request.path },
         request.name,
         request.value,
+        request.ns,
       );
     }
     case 'edit.clearAttribute': {
@@ -217,6 +228,7 @@ async function dispatch(request: WorkerRequest): Promise<unknown> {
       return await session.clearAttribute(
         { handle: request.handle, path: request.path },
         request.name,
+        request.ns,
       );
     }
     case 'edit.create':
@@ -267,6 +279,11 @@ async function dispatch(request: WorkerRequest): Promise<unknown> {
       // `SbmlValueError` with its `rename` marker; `toWorkerError` maps it to a typed
       // `valueError` whose `detail` carries the marker verbatim.
       return await session.renameSid(request.old, request.new);
+    case 'edit.enablePackage':
+      // Declaring one of the ten typed packages (task C8 part 2; spec section 8 F-EDIT "Enable
+      // package"): ONE transaction — the helper's `enablePackage` op (the library's
+      // `activate_package` + the per-package `required` policy of task B3's finding B3-1).
+      return await session.enablePackage(request.pkg, request.required);
 
     // --- The snapshot history (task C4 part 1; spec section 4.6) --------------------------------
     case 'history.undo':
@@ -278,7 +295,6 @@ async function dispatch(request: WorkerRequest): Promise<unknown> {
 
     // --- The families whose implementing task has not landed (spec section 9.1) ---------------
     case 'edit.setNotes': // C4 part 2 (P1)
-    case 'edit.enablePackage': // C8 (needs B3)
       throw new NotImplemented(request.type);
     default: {
       const exhaustive: never = request;

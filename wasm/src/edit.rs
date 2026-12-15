@@ -397,10 +397,12 @@ enum EditRequest {
         name: String,
         value: String,
         value_type: Option<String>,
+        ns: Option<String>,
     },
     ClearAttribute {
         path: String,
         name: String,
+        ns: Option<String>,
     },
     Create {
         parent_path: Option<String>,
@@ -421,6 +423,10 @@ enum EditRequest {
         field: String,
         infix_text: String,
     },
+    EnablePackage {
+        package: String,
+        required: Option<bool>,
+    },
 }
 
 fn parse_request(value: &Value) -> Result<EditRequest, EditError> {
@@ -431,10 +437,12 @@ fn parse_request(value: &Value) -> Result<EditRequest, EditError> {
             name: string_field(value, "name")?,
             value: string_field(value, "value")?,
             value_type: optional_string(value, "valueType")?,
+            ns: optional_string(value, "ns")?,
         }),
         "clearAttribute" => Ok(EditRequest::ClearAttribute {
             path: string_field(value, "path")?,
             name: string_field(value, "name")?,
+            ns: optional_string(value, "ns")?,
         }),
         "create" => {
             // The item may be nested under "item" or carried flat in the request (the worker's
@@ -476,9 +484,24 @@ fn parse_request(value: &Value) -> Result<EditRequest, EditError> {
             field: string_field(value, "field")?,
             infix_text: string_field(value, "infixText")?,
         }),
+        "enablePackage" => {
+            let required = match value.get("required") {
+                Some(Value::Bool(flag)) => Some(*flag),
+                None => None,
+                _ => {
+                    return Err(EditError::invalid(
+                        "the enablePackage request's \"required\" must be a boolean",
+                    ))
+                }
+            };
+            Ok(EditRequest::EnablePackage {
+                package: string_field(value, "package")?,
+                required,
+            })
+        }
         other => Err(EditError::invalid(format!(
             "unknown edit operation \"{other}\" (the operations are setAttribute, \
-             clearAttribute, create, remove, duplicate, move and setMath)"
+             clearAttribute, create, remove, duplicate, move, setMath and enablePackage)"
         ))),
     }
 }
@@ -621,7 +644,22 @@ fn create_subtree_with(
     let element = create_element(target.element(), local, namespace_uri.as_deref())?;
     let element = XmlElement::new(element);
     for (name, value) in &item.initial {
-        set_attribute_raw(&element, name, value)?;
+        // A qualified initial key (`qual:id`, the create dialog's spelling for a package
+        // attribute — task C8) resolves its prefix in the CONTEXT's scope: the new element is not
+        // attached yet, and the package's declaration is an ancestor of it. (The rule "a manifest
+        // member whose package is not core is written namespaced by the library" is what lets the
+        // dialog qualify exactly those keys; recorded in `docs/API-FINDINGS.md`.)
+        if name.contains(':') {
+            let qualified = attribute_qname(target.element(), name, None)?;
+            element
+                .element()
+                .set_attribute_checked(qualified, value)
+                .map_err(|error| {
+                    EditError::value(format!("the attribute \"{name}\" was refused: {error}"))
+                })?;
+        } else {
+            set_attribute_raw(&element, name, value)?;
+        }
     }
     if let Some(text) = &item.text {
         element.element().set_text_content(text)?;
@@ -642,8 +680,8 @@ fn create_subtree_with(
 fn set_attribute_raw(element: &XmlElement, name: &str, value: &str) -> Result<(), EditError> {
     if name.contains(':') {
         return Err(EditError::value(format!(
-            "editing the namespaced attribute \"{name}\" is not supported yet (it arrives with \
-             task C8); the attribute is shown read-only until then"
+            "\"{name}\" is a qualified name; the unqualified setter refuses it (resolve it with \
+             `attribute_qname` first)"
         )));
     }
     let qualified = QualifiedName::without_namespace(name).map_err(|error| {
@@ -658,6 +696,63 @@ fn set_attribute_raw(element: &XmlElement, name: &str, value: &str) -> Result<()
     Ok(())
 }
 
+/** Resolves the qualified name of the attribute `name` in the scope of `scope` (task C8: the
+ *  namespaced attribute editing the inspector's package attributes need — `fbc:charge`,
+ *  `qual:compartment`, ...).
+ *
+ *  Two spellings, in this order:
+ *
+ *  - the name is qualified (`prefix:local`): the prefix's in-scope binding carries the namespace;
+ *  - an explicit namespace URI (`ns`): the in-scope binding OF that URI carries the namespace
+ *    (the inspector passes the `namespaceUri` the raw attribute read reported).
+ *
+ *  A prefix or URI the document does not bind in scope is an honest refusal — writing the
+ *  attribute would create a name the document's validation rules do not recognise. */
+fn attribute_qname(
+    scope: &biodivine_lib_xml_dom::Element,
+    name: &str,
+    ns: Option<&str>,
+) -> Result<QualifiedName, EditError> {
+    if let Some((prefix_name, local)) = name.split_once(':') {
+        let binding = scope
+            .namespaces_in_scope()
+            .into_iter()
+            .find_map(|(binding_prefix, binding)| {
+                if binding_prefix
+                    .as_ref()
+                    .is_some_and(|prefix| prefix.as_str() == prefix_name)
+                {
+                    binding
+                } else {
+                    None
+                }
+            })
+            .ok_or_else(|| {
+                EditError::invalid(format!(
+                    "the namespace prefix \"{prefix_name}\" is not declared in this document"
+                ))
+            })?;
+        return QualifiedName::with_namespace(local, &binding).map_err(|error| {
+            EditError::value(format!("\"{name}\" is not a valid attribute name: {error}"))
+        });
+    }
+    match ns {
+        Some(uri) if !uri.is_empty() => {
+            let binding = namespace_binding_in_scope(scope, uri).ok_or_else(|| {
+                EditError::invalid(format!(
+                    "the namespace \"{uri}\" is not declared in this document"
+                ))
+            })?;
+            QualifiedName::with_namespace(name, &binding).map_err(|error| {
+                EditError::value(format!("\"{name}\" is not a valid attribute name: {error}"))
+            })
+        }
+        _ => QualifiedName::without_namespace(name).map_err(|error| {
+            EditError::value(format!("\"{name}\" is not a valid attribute name: {error}"))
+        }),
+    }
+}
+
 /* -------------------------------------------------------------------------------------------- */
 /* The operations                                                                                */
 /* -------------------------------------------------------------------------------------------- */
@@ -668,23 +763,28 @@ fn op_set_attribute(
     name: &str,
     value: &str,
     value_type: Option<&str>,
+    ns: Option<&str>,
 ) -> Result<(), EditError> {
     let element = resolve_path(root, path)?;
     validate_value(value_type, value)?;
-    set_attribute_raw(&element, name, value)
+    let qualified = attribute_qname(element.element(), name, ns)?;
+    element
+        .element()
+        .set_attribute_checked(qualified, value)
+        .map_err(|error| {
+            EditError::value(format!("the attribute \"{name}\" was refused: {error}"))
+        })?;
+    Ok(())
 }
 
-fn op_clear_attribute(root: &XmlElement, path: &str, name: &str) -> Result<(), EditError> {
+fn op_clear_attribute(
+    root: &XmlElement,
+    path: &str,
+    name: &str,
+    ns: Option<&str>,
+) -> Result<(), EditError> {
     let element = resolve_path(root, path)?;
-    if name.contains(':') {
-        return Err(EditError::value(format!(
-            "clearing the namespaced attribute \"{name}\" is not supported yet (it arrives with \
-             task C8)"
-        )));
-    }
-    let qualified = QualifiedName::without_namespace(name).map_err(|error| {
-        EditError::value(format!("\"{name}\" is not a valid attribute name: {error}"))
-    })?;
+    let qualified = attribute_qname(element.element(), name, ns)?;
     element.element().remove_attribute(&qualified);
     Ok(())
 }
@@ -978,6 +1078,109 @@ fn op_set_math(
 /* -------------------------------------------------------------------------------------------- */
 /* The entry points                                                                              */
 /* -------------------------------------------------------------------------------------------- */
+/* The enable-package operation (task C8, spec section 8 F-EDIT "Enable package")               */
+/* -------------------------------------------------------------------------------------------- */
+
+/** The `required` policy of a package, derived from the library's OWN value rules for the
+ *  `<prefix>:required` attribute (task C8 part 2; correcting task B3's finding B3-1, whose probe
+ *  tested only the DEFAULT value and so missed the two packages whose rule demands `"false"`):
+ *
+ *  - `RuleTrue` — a rule REQUIRES `required="true"`: arrays-10203, comp-20212, distrib-20103,
+ *    dyn-10203, multi-20103 (`activate_package`'s default `"false"` would fail exactly those);
+ *  - `RuleFalse` — a rule REQUIRES `required="false"`: groups-20103, req-10103 (a requested
+ *    `"true"` would fail exactly those);
+ *  - `Either` — no value rule (only the boolean-type rules): fbc, qual, layout honour the
+ *    request and default to `"false"`.
+ *
+ *  Recorded in `docs/API-FINDINGS.md` (C8B-1) — the correction is the workbench's, the rules are
+ *  the library's own (`src/constants/package_value_rules.rs`). */
+enum RequiredPolicy {
+    RuleTrue,
+    RuleFalse,
+    Either,
+}
+
+/** The ten packages the library types, with the `required` policy of each. */
+fn package_policy(name: &str) -> Option<(biodivine_lib_sbml::xml::Namespace, RequiredPolicy)> {
+    match name {
+        "qual" => Some((biodivine_lib_sbml::NS_QUAL, RequiredPolicy::Either)),
+        "fbc" => Some((biodivine_lib_sbml::NS_FBC, RequiredPolicy::Either)),
+        "comp" => Some((biodivine_lib_sbml::NS_COMP, RequiredPolicy::RuleTrue)),
+        "layout" => Some((biodivine_lib_sbml::NS_LAYOUT, RequiredPolicy::Either)),
+        "groups" => Some((biodivine_lib_sbml::NS_GROUPS, RequiredPolicy::RuleFalse)),
+        "multi" => Some((biodivine_lib_sbml::NS_MULTI, RequiredPolicy::RuleTrue)),
+        "distrib" => Some((biodivine_lib_sbml::NS_DISTRIB, RequiredPolicy::RuleTrue)),
+        "arrays" => Some((biodivine_lib_sbml::NS_ARRAYS, RequiredPolicy::RuleTrue)),
+        "dyn" => Some((biodivine_lib_sbml::NS_DYN, RequiredPolicy::RuleTrue)),
+        "req" => Some((biodivine_lib_sbml::NS_REQ, RequiredPolicy::RuleFalse)),
+        _ => None,
+    }
+}
+
+/** Declares one of the ten typed packages on the document: the library's `activate_package`
+ *  declares the conventional prefix and keeps an existing `required="true"`, then the policy
+ *  above corrects the `required` attribute to the applied value (the root's
+ *  `<prefix>:required` in the package's namespace — found by its local name and namespace URI, so
+ *  a document that bound the package under an unconventional prefix is corrected consistently on
+ *  every `required` attribute it carries). Answers what was applied, for the worker's record. */
+fn op_enable_package(
+    document: &Sbml,
+    package: &str,
+    required: Option<bool>,
+) -> Result<Value, EditError> {
+    let Some((namespace, policy)) = package_policy(package) else {
+        return Err(EditError::invalid(format!(
+            "\"{package}\" is not one of the ten packages the library types (the enable-package \
+             operation knows qual, fbc, comp, layout, groups, multi, distrib, arrays, dyn and \
+             req); the untyped packages (render, spatial) carry no typed content to enable"
+        )));
+    };
+    let applied = match policy {
+        RequiredPolicy::RuleTrue => true,
+        RequiredPolicy::RuleFalse => false,
+        RequiredPolicy::Either => required.unwrap_or(false),
+    };
+    document.activate_package(namespace).map_err(|error| {
+        EditError::internal(format!(
+            "the library refused to declare the package \"{package}\": {error}"
+        ))
+    })?;
+    let root: XmlElement = document.xml_element().clone();
+    let wanted = if applied { "true" } else { "false" };
+    let package_uri = namespace.1;
+    let mut corrections = Vec::new();
+    for (name, value) in root.element().attributes() {
+        let is_package_required = name.local_name_str() == "required"
+            && name
+                .namespace()
+                .is_some_and(|namespace| namespace.uri() == package_uri);
+        if is_package_required && value.as_str() != wanted {
+            corrections.push(name.clone());
+        }
+    }
+    for name in corrections {
+        root.element()
+            .set_attribute_checked(name, wanted)
+            .map_err(|error| {
+                EditError::internal(format!(
+                "the package \"{package}\" is declared but its required attribute could not be \
+                 set: {error}"
+            ))
+            })?;
+    }
+    Ok(json!({
+        "kind": "done",
+        "package": package,
+        "required": applied,
+        "policy": match policy {
+            RequiredPolicy::RuleTrue => "ruleTrue",
+            RequiredPolicy::RuleFalse => "ruleFalse",
+            RequiredPolicy::Either => "either",
+        },
+    }))
+}
+
+/* -------------------------------------------------------------------------------------------- */
 
 /** The core of `editApply`, without any wasm type in its signature (so the worker's Node tests
  *  and any future host-side use share one code path). Applies ONE operation to the document text
@@ -997,12 +1200,20 @@ pub fn apply_edit(text: &str, request_json: &str) -> Result<String, EditError> {
             name,
             value,
             value_type,
+            ns,
         } => {
-            op_set_attribute(&root, &path, &name, &value, value_type.as_deref())?;
+            op_set_attribute(
+                &root,
+                &path,
+                &name,
+                &value,
+                value_type.as_deref(),
+                ns.as_deref(),
+            )?;
             json!({ "kind": "done" })
         }
-        EditRequest::ClearAttribute { path, name } => {
-            op_clear_attribute(&root, &path, &name)?;
+        EditRequest::ClearAttribute { path, name, ns } => {
+            op_clear_attribute(&root, &path, &name, ns.as_deref())?;
             json!({ "kind": "done" })
         }
         EditRequest::Create { parent_path, item } => {
@@ -1024,6 +1235,9 @@ pub fn apply_edit(text: &str, request_json: &str) -> Result<String, EditError> {
         } => {
             op_set_math(&root, &path, &field, &infix_text)?;
             json!({ "kind": "done" })
+        }
+        EditRequest::EnablePackage { package, required } => {
+            op_enable_package(&document, &package, required)?
         }
     };
     let xml = document.to_xml_string().map_err(|error| {

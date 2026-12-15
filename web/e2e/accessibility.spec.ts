@@ -408,3 +408,45 @@ test('no serious or critical axe violations in the dedicated package views (task
   await expect(page.getByTestId('groups-view')).toBeVisible({ timeout: 20_000 });
   expect(await analyze(), 'groups view').toEqual([]);
 });
+
+test('no serious or critical axe violations in the C8 part 2 states (task C8 part 2)', async ({
+  page,
+}) => {
+  const analyze = async (): Promise<string[]> => {
+    const state = await new AxeBuilder({ page }).analyze();
+    return state.violations
+      .filter((violation) => violation.impact === 'serious' || violation.impact === 'critical')
+      .map((violation) => violation.id);
+  };
+
+  // The comp view: the definition cards with their port lists, the submodel cards and the
+  // replacement table with its link buttons.
+  await page.goto('/');
+  await page
+    .getByTestId('file-input')
+    .setInputFiles(new URL('./fixtures/comp_eg_replacement_library.xml', import.meta.url).pathname);
+  await expect(page.getByTestId('summary-level')).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId('nav-comp-view').click();
+  await expect(page.getByTestId('comp-view')).toBeVisible({ timeout: 20_000 });
+  expect(await analyze(), 'comp view').toEqual([]);
+
+  // The untyped raw-XML section (spatial): the explanation, the root attributes table and the
+  // element details with their raw XML.
+  await page
+    .getByTestId('file-input')
+    .setInputFiles(new URL('./fixtures/spatial_raw_selfauthored.xml', import.meta.url).pathname);
+  await expect(page.getByTestId('summary-level')).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId('nav-untyped-spatial').click();
+  await expect(page.getByTestId('untyped-view')).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId('untyped-element').locator('summary').click();
+  expect(await analyze(), 'untyped raw section').toEqual([]);
+
+  // The enable-package dialog on a blank document: the labelled dialog, the locked rows and the
+  // checkboxes of the either-value packages.
+  await page.getByTestId('file-menu').click();
+  await page.getByTestId('new-document').click();
+  await expect(page.getByTestId('summary-level')).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId('enable-package-open').click();
+  await expect(page.getByTestId('enable-package-dialog')).toBeVisible({ timeout: 20_000 });
+  expect(await analyze(), 'enable-package dialog').toEqual([]);
+});

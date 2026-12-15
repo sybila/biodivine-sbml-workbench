@@ -17,10 +17,19 @@
  * browser's back and forward buttons walk the session's navigation history.
  */
 
-/** The dedicated package views of task C8 (spec section 8 F-PKG). C8B adds the remaining
- *  showcase packages (comp, layout's dedicated drawing already lives at `#/layout`, multi). */
-export const PACKAGE_VIEW_NAMES = ['qual', 'fbc', 'groups'] as const;
+/** The dedicated package views of task C8 (spec section 8 F-PKG). C8 part 2 adds `comp`;
+ *  layout's dedicated drawing already lives at `#/layout` (task C7), and `multi` keeps the
+ *  manifest-driven generic tables (its dedicated view is the P2 stretch item). */
+export const PACKAGE_VIEW_NAMES = ['qual', 'fbc', 'groups', 'comp'] as const;
 export type PackageViewName = (typeof PACKAGE_VIEW_NAMES)[number];
+
+/** The two UNTYPED packages (render, spatial — spec section 1.2: untyped in the library, shown
+ *  as raw XML only). They get a raw-XML section instead of a typed view (task C8 part 2, spec
+ *  section 8 F-PKG render/spatial items), addressed by their own route family `#/untyped/<name>`.
+ *  The navigator offers the entry only when the document DECLARES the package (the outline's
+ *  declaration scan classifies the URL as untyped — the same source the overview's badges use). */
+export const RAW_PACKAGE_NAMES = ['render', 'spatial'] as const;
+export type RawPackageName = (typeof RAW_PACKAGE_NAMES)[number];
 
 /** What the hash points at. */
 export type HashRoute =
@@ -32,10 +41,14 @@ export type HashRoute =
   | { view: 'network' }
   | { view: 'layout' }
   /** A dedicated package view (task C8, spec section 8 F-PKG): `#/package/qual`,
-   *  `#/package/fbc`, `#/package/groups`. The route always parses; the VIEW gates on the
-   *  document's declaration scan (a route for an undeclared package shows the honest
-   *  not-declared state — decision D40). */
-  | { view: 'package'; name: PackageViewName };
+   *  `#/package/fbc`, `#/package/groups`, `#/package/comp`. The route always parses; the VIEW
+   *  gates on the document's declaration scan (a route for an undeclared package shows the
+   *  honest not-declared state — decision D40). */
+  | { view: 'package'; name: PackageViewName }
+  /** The raw-XML section of one of the two untyped packages (task C8 part 2; spec section 8
+   *  F-PKG render/spatial, section 1.2): `#/untyped/render`, `#/untyped/spatial`. The route
+   *  always parses; the view gates on the declaration scan like the package views do. */
+  | { view: 'untypedPackage'; name: RawPackageName };
 
 /** Parses a `location.hash` into a route. An unparseable hash is the welcome route (the caller
  *  decides whether an open document promotes it to `#/overview`). */
@@ -60,6 +73,12 @@ export function parseHash(hash: string): HashRoute {
     const name = safeDecode(parts[1]);
     if ((PACKAGE_VIEW_NAMES as readonly string[]).includes(name)) {
       return { view: 'package', name: name as PackageViewName };
+    }
+  }
+  if (parts[0] === 'untyped' && parts.length === 2 && parts[1] !== undefined) {
+    const name = safeDecode(parts[1]);
+    if ((RAW_PACKAGE_NAMES as readonly string[]).includes(name)) {
+      return { view: 'untypedPackage', name: name as RawPackageName };
     }
   }
   if (parts[0] === 'group' && parts.length === 2 && parts[1] !== undefined) {
@@ -111,6 +130,8 @@ export function formatHash(route: HashRoute): string {
       return '#/layout';
     case 'package':
       return `#/package/${route.name}`;
+    case 'untypedPackage':
+      return `#/untyped/${route.name}`;
   }
 }
 

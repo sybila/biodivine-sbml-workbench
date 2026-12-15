@@ -19,11 +19,13 @@ import type { PackageViewName } from '../lib/hashRoute';
 import { QualView } from './QualView';
 import { FbcView } from './FbcView';
 import { GroupsView } from './GroupsView';
+import { CompView } from './CompView';
 
 const TITLES: Record<PackageViewName, string> = {
   qual: 'Qualitative Models (qual)',
   fbc: 'Flux Balance Constraints (fbc)',
   groups: 'Groups',
+  comp: 'Composed Models (comp)',
 };
 
 export function PackageView({ name }: { name: PackageViewName }): React.ReactElement {
@@ -50,5 +52,7 @@ export function PackageView({ name }: { name: PackageViewName }): React.ReactEle
       return <FbcView />;
     case 'groups':
       return <GroupsView />;
+    case 'comp':
+      return <CompView />;
   }
 }

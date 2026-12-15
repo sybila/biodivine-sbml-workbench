@@ -42,6 +42,8 @@ import type {
   QualResult,
   FbcResult,
   GroupsResult,
+  CompResult,
+  UnmodelledResult,
 } from '../protocol/messages';
 import { parsePath, resolveSegments } from '../lib/structuralPath';
 import type { OutlineElement } from '../lib/outline';
@@ -49,6 +51,8 @@ import { walkLayouts } from '../lib/layoutWalk';
 import { walkQual } from '../lib/qualWalk';
 import { walkFbc } from '../lib/fbcWalk';
 import { walkGroups } from '../lib/groupsWalk';
+import { walkComp } from '../lib/compWalk';
+import { walkUnmodelled } from '../lib/unmodelledWalk';
 import {
   referenceSiteSchema,
   renameSiteSchema,
@@ -841,6 +845,27 @@ export class DocumentSession {
     return { revision: this.revision, ...walkGroups(doc.root(), resolve) };
   }
 
+  /** The comp-package content of the document (task C8 part 2; spec section 8 F-PKG comp item): a
+   *  structural walk (`lib/compWalk.ts`, decision D39) — model definitions with their ports,
+   *  external model definitions, submodels with their deletions, and every replacement site with
+   *  its references resolved STRUCTURALLY inside the walk (the comp chain attributes are among
+   *  the reference-table rows the manifest does not type — API-FINDINGS A4 — so they are read off
+   *  the raw elements, as the task brief prescribes). */
+  comp(): CompResult {
+    const doc = this.requireDoc();
+    return { revision: this.revision, ...walkComp(doc.root()) };
+  }
+
+  /** The raw-XML content of one of the two UNTYPED packages (task C8 part 2; spec section 8
+   *  F-PKG render/spatial items, section 1.2): the declaration, the root's package attributes and
+   *  every element in the package's namespace (`lib/unmodelledWalk.ts`). A document that declares
+   *  the package but carries no content in it answers an empty `elements` list — the honest empty
+   *  state, never an error. */
+  unmodelledPackage(pkg: 'render' | 'spatial'): UnmodelledResult {
+    const doc = this.requireDoc();
+    return { revision: this.revision, ...walkUnmodelled(doc.root(), pkg) };
+  }
+
   /** One MathML field as a formula tree (task C3, spec section 8 F-MATH): the worker walks the
    *  A1 `MathNode` wrapper of the field's `<math>` element and answers a plain JSON tree
    *  (read-convert-drop: every wrapper the walk creates is freed before the method returns).
@@ -1477,6 +1502,7 @@ export class DocumentSession {
     target: { handle?: Handle; path?: string },
     name: string,
     value: string,
+    ns?: string,
   ): Promise<EditResult> {
     const address = this.editAddress(target);
     const valueType = await this.valueTypeFor(address.kind, name);
@@ -1486,6 +1512,9 @@ export class DocumentSession {
       name,
       value,
       valueType,
+      // The namespaced-attribute path (task C8 part 2): the inspector passes the raw attribute's
+      // namespaceUri; absent/empty keeps the unqualified (core) spelling.
+      ...(ns === undefined || ns.length === 0 ? {} : { ns }),
     });
   }
 
@@ -1494,9 +1523,15 @@ export class DocumentSession {
   async clearAttribute(
     target: { handle?: Handle; path?: string },
     name: string,
+    ns?: string,
   ): Promise<EditResult> {
     const address = this.editAddress(target);
-    return this.applyEditTransaction({ op: 'clearAttribute', path: address.path, name });
+    return this.applyEditTransaction({
+      op: 'clearAttribute',
+      path: address.path,
+      name,
+      ...(ns === undefined || ns.length === 0 ? {} : { ns }),
+    });
   }
 
   /** Creates one object (spec section 8 F-EDIT). The `items` tree carries the structured children
@@ -1608,6 +1643,40 @@ export class DocumentSession {
     }
     // The commit half: parse first, then history + revision (the applyEditTransaction discipline).
     return this.commitEditedState(xml, { renameSites: sites });
+  }
+
+  /** Declares one of the ten typed packages on the document (task C8 part 2; spec section 8
+   *  F-EDIT "Enable package"): ONE transaction through the helper's `enablePackage` op — the
+   *  library's `activate_package` plus the per-package `required` policy (task B3's finding
+   *  B3-1: arrays/comp/distrib/dyn/multi carry a rule that REQUIRES `"true"`, so the helper
+   *  writes it whatever is requested; the other five honour the request, default `"false"`).
+   *  Enabling a package an already-declared one with the same values is a clean no-op: no history
+   *  entry, the revision does not move (the dialog disables declared packages, so the path is a
+   *  backstop, not the flow). */
+  async enablePackage(pkg: string, required?: boolean): Promise<EditResult> {
+    const wasm = await ensureWasm();
+    const current = this.history.current;
+    if (current === null) {
+      throw new NoDocument('edit.enablePackage');
+    }
+    let raw: string;
+    try {
+      raw = wasm.editApply(
+        current,
+        JSON.stringify({
+          op: 'enablePackage',
+          package: pkg,
+          ...(required === undefined ? {} : { required }),
+        }),
+      );
+    } catch (error) {
+      rethrowEditError(error);
+    }
+    const envelope = this.parseEditEnvelope(raw);
+    if (envelope.xml === current) {
+      return this.noopHistoryResult();
+    }
+    return this.commitEditedState(envelope.xml, {});
   }
 
   /** Undo (spec section 4.6): re-parses the previous snapshot. A clean no-op (the current state,

@@ -17,6 +17,7 @@ import { useWorkbench } from '../state/store';
 import { fetchRules, groupRulesByPackage } from '../lib/rules';
 import { sanitizeNotes } from '../lib/sanitize';
 import { CreateObjectDialog } from '../components/CreateObjectDialog';
+import { EnablePackageDialog } from '../components/EnablePackageDialog';
 import type { OutlineGroup, RuleInfo } from '../protocol/messages';
 import type { HashRoute } from '../lib/hashRoute';
 
@@ -65,6 +66,8 @@ export function OverviewView({ route }: { route: HashRoute }) {
   const [rulesError, setRulesError] = useState<string | null>(null);
   /** The group of the open "Create an object" dialog (task C4 part 1). */
   const [creating, setCreating] = useState<OutlineGroup | null>(null);
+  /** The open "Enable a package" dialog (task C8 part 2, spec section 8 F-EDIT). */
+  const [enableOpen, setEnableOpen] = useState(false);
   useEffect(() => {
     let live = true;
     fetchRules()
@@ -171,7 +174,15 @@ export function OverviewView({ route }: { route: HashRoute }) {
           ) : null}
           <dt>Declared packages</dt>
           <dd>
-            <PackageBadges />
+            <PackageBadges />{' '}
+            <button
+              type="button"
+              data-testid="enable-package-open"
+              title="Declare one of the ten typed packages on this document (one undoable transaction)"
+              onClick={() => setEnableOpen(true)}
+            >
+              Enable package…
+            </button>
           </dd>
         </dl>
       </section>
@@ -230,7 +241,8 @@ export function OverviewView({ route }: { route: HashRoute }) {
           </div>
           <p className={styles.cardHint}>
             Each create is one transaction — undo (Ctrl/Cmd+Z) removes it in one step. Package
-            objects arrive with task C8 (enable package).
+            objects are created from their component group&apos;s table once the package is declared
+            — use “Enable package…” above to declare one.
           </p>
         </section>
       ) : null}
@@ -316,6 +328,7 @@ export function OverviewView({ route }: { route: HashRoute }) {
         </section>
       ) : null}
 
+      {enableOpen ? <EnablePackageDialog onClose={() => setEnableOpen(false)} /> : null}
       {creating !== null ? (
         <CreateObjectDialog group={creating} onClose={() => setCreating(null)} />
       ) : null}

@@ -118,3 +118,41 @@ another source, so no third-party licence chain applies:
   `value`, a bound naming no parameter, and two gene-product associations outside the printer's
   grammar (an unknown child element; a ref without its `geneProduct` attribute). Well-formed XML
   throughout; the library reads it (it reports issues — the fixture is deliberately not clean).
+- `comp_eg_replacement_library.xml`, `comp_eg_ports_library.xml`, `comp_21001_library.xml`
+  (task C8 part 2) — COPYs of the library checkout's `test-inputs/comp/eg-replacement.xml`
+  (SHA-256 `760f7ec2c7e5ca608a77c800094c2f327fbc3b37dde19769bdd7ed6e2a008c82`),
+  `test-inputs/comp/eg-ports.xml` (`e582d12b01019eec5117c54e7c151044e189fc3460ec5b6677776576577e51b9`)
+  and `test-inputs/comp/comp-21001-pass-00-01-sev1-l3v1.xml`
+  (`2e52a772a9900f8a34091d99b73a866b37911d09f19dd226f8c95dae05425324`). Provenance: the
+  library's `test-inputs/README.md` records `eg-replacement.xml` and `eg-ports.xml` as copies of
+  the sources of release 3 of the comp Version 1 specification
+  (`sbml-level-3/version-1/comp/spec/figs/`) and `comp-21001-...` as a document of the SBML
+  syntactic test suite, with their hashes recorded there. They are the comp fixtures the F-PKG
+  comp acceptance criteria exercise: the replacement-rich figure (both replacement spellings,
+  ports, two submodels), the external-model-definition figure, and the L3V1 syntactic document
+  with the chain reference the task brief names.
+- `multi_example4_library.xml`, `distrib_example1_library.xml`, `arrays_example1_library.xml`,
+  `dyn_example1_library.xml`, `req_example1_library.xml` (task C8 part 2) — COPYs of the
+  library checkout's `test-inputs/multi/multi_example4.xml` (SHA-256
+  `572880ecd10bbff3c1f05ee970f11704a1f0d968aaba527613d510e873e9a9b6`),
+  `test-inputs/distrib/distrib-example1.xml` (`7f77e090637facbfe1477f272f02b099f7ff7d272308c450f5c2c51cdabf4022`),
+  `test-inputs/arrays/arrays-example1.xml` (`4d02d50e11d61a9f834fbf7918ec81f9ebc444548f859c0bd92be468e2d82bb8`),
+  `test-inputs/dyn/dyn-example1.xml` (`51300f8db0d515a4540778b78b56e8b2d9f576051a61a59d5df5fe7c79ba44af`)
+  and `test-inputs/req/req_example1.xml`
+  (`a120e381e82516b394d96f65f9cec83be91a3d91477b7ce48766049b5f8a6889`). Provenance: the
+  library's `test-inputs/README.md` records all five as copies of the RelaxNG schema-distribution
+  test data of their packages (`RelaxNG/test-data/<pkg>/`), with their hashes recorded there.
+  They drive the generic package tables sweep (the F-PKG distrib/arrays/dyn/req/multi items):
+  multi carries the model-level `multi:listOfSpeciesTypes` list and the `<ci multi:...>`
+  formulas the not-lossless verdict flags; the other four carry their package content on core
+  objects (distrib inputs and drawFromDistribution on function definitions, dimensions/indices on
+  compartments and species, the two event extensions on events, changed maths on a function
+  definition).
+- `spatial_raw_selfauthored.xml` (task C8 part 2) — SELF-AUTHORED, labelled per the D4/D11
+  precedent: no third-party source, no licence chain. A minimal Level 3 Version 2 document
+  declaring the `spatial` package (`xmlns:spatial` + `spatial:required="false"`) with one element
+  in the package's namespace (`spatial:region` — a SELF-AUTHORED spelling: the Spatial package is
+  untyped in the library, so no specification content model is exercised or claimed). It drives
+  the spatial raw-XML section's e2e: `test-inputs/` carries NO spatial fixture (the gap is
+  recorded in `docs/API-FINDINGS.md`, C8B-2), and the library reports exactly one issue on the
+  document — its `unmodelled-package` lint, which the raw section shows.

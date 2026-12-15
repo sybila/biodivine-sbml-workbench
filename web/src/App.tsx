@@ -42,6 +42,12 @@ const LayoutDrawingView = lazy(() =>
 const PackageView = lazy(() =>
   import('./views/PackageView').then((module) => ({ default: module.PackageView })),
 );
+// The raw-XML sections of the two untyped packages (task C8 part 2, F-PKG render/spatial) are
+// their own lazy boundary (the D34 accounting; they stay out of the initial bundle like every
+// view that is not the shell).
+const RawPackageView = lazy(() =>
+  import('./views/RawPackageView').then((module) => ({ default: module.RawPackageView })),
+);
 
 /** The three panes of the desktop layout; below 900 px the user picks one at a time (tab bar). */
 type PaneTab = 'navigator' | 'main' | 'inspector';
@@ -366,10 +372,17 @@ export function App() {
               <LayoutDrawingView />
             </Suspense>
           ) : effectiveRoute.view === 'package' ? (
-            // The dedicated package views (task C8, F-PKG): qual, fbc, groups. Lazy for the
-            // budget (D34); the view itself answers the not-declared case honestly.
+            // The dedicated package views (task C8, F-PKG): qual, fbc, groups, comp. Lazy for
+            // the budget (D34); the view itself answers the not-declared case honestly.
             <Suspense fallback={<p>Loading the package view…</p>}>
               <PackageView name={effectiveRoute.name} />
+            </Suspense>
+          ) : effectiveRoute.view === 'untypedPackage' ? (
+            // The raw-XML sections of the untyped packages (task C8 part 2, F-PKG render/spatial,
+            // section 1.2): the library types none of their content, so the section shows it raw
+            // with the library's unmodelled-package explanation.
+            <Suspense fallback={<p>Loading the raw XML…</p>}>
+              <RawPackageView name={effectiveRoute.name} />
             </Suspense>
           ) : effectiveRoute.view === 'group' ? (
             // The group route renders the component table (task C1B, F-TABLES); the overview

@@ -243,6 +243,20 @@ interface WorkbenchState {
    *  F-PKG groups): every group with its members resolved against the object index. The
    *  component tables read it too (the membership badges). */
   fetchGroups(): Promise<ParseResult<'read.groups'>>;
+  /** The comp-package content of the open document (task C8 part 2, `read.comp`, spec section 8
+   *  F-PKG comp): model definitions with their ports, external model definitions, submodels and
+   *  the replacement sites with their references resolved. A document without comp content
+   *  answers `present: false` — a fact, never an error. */
+  fetchComp(): Promise<ParseResult<'read.comp'>>;
+  /** The raw-XML content of one of the two untyped packages (task C8 part 2,
+   *  `read.unmodelledPackage`, spec section 8 F-PKG render/spatial, section 1.2): the
+   *  declaration, the root's package attributes and every element in the package's namespace. */
+  fetchUnmodelled(pkg: 'render' | 'spatial'): Promise<ParseResult<'read.unmodelledPackage'>>;
+  /** Declares one of the ten typed packages on the document (task C8 part 2; spec section 8
+   *  F-EDIT "Enable package"): ONE transaction; the declaration scan re-runs afterwards (the
+   *  navigator's package sections and the tables' column gating follow the document's
+   *  declarations). */
+  enablePackage(pkg: string, required?: boolean): Promise<EditOutcome>;
   /** Exports the MOUNTED network graph as SVG (task C7, F-NET). A no-op with an honest notice
    *  when no graph is mounted — the menu entry is disabled in that case too (the C4 part 2
    *  rule: never promise what the app cannot do). */
@@ -292,9 +306,16 @@ interface WorkbenchState {
     target: { handle?: Handle; path?: string },
     name: string,
     value: string,
+    ns?: string,
   ): Promise<EditOutcome>;
-  /** Clears one attribute (the repair path's escape hatch and the "unset" of an optional one). */
-  clearAttribute(target: { handle?: Handle; path?: string }, name: string): Promise<EditOutcome>;
+  /** Clears one attribute (the repair path's escape hatch and the "unset" of an optional one).
+   *  `ns` is the attribute's namespace URI (task C8 part 2: namespaced attributes — `fbc:charge`,
+   *  `qual:compartment` — edit through the same path; absent = unqualified). */
+  clearAttribute(
+    target: { handle?: Handle; path?: string },
+    name: string,
+    ns?: string,
+  ): Promise<EditOutcome>;
   /** Creates one object; `items` carries its structured children (a reaction's reactants, its
    *  kinetic law) in the SAME transaction (spec section 4.6). */
   createObject(params: {
@@ -608,6 +629,7 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
           | 'edit.move'
           | 'edit.setMath'
           | 'edit.renameSid'
+          | 'edit.enablePackage'
           | 'history.undo'
           | 'history.redo';
       }
@@ -1023,6 +1045,23 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
       return supervisor.request({ requestId: '', type: 'read.groups' });
     },
 
+    async fetchComp() {
+      return supervisor.request({ requestId: '', type: 'read.comp' });
+    },
+
+    async fetchUnmodelled(pkg) {
+      return supervisor.request({ requestId: '', type: 'read.unmodelledPackage', pkg });
+    },
+
+    async enablePackage(pkg, required) {
+      return editRequest({
+        requestId: '',
+        type: 'edit.enablePackage',
+        pkg,
+        ...(required === undefined ? {} : { required }),
+      });
+    },
+
     exportGraphSvg() {
       const exporter = getGraphExporter();
       if (exporter === null) {
@@ -1146,18 +1185,25 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
       scheduleValidation();
     },
 
-    async setAttribute(target, name, value) {
+    async setAttribute(target, name, value, ns) {
       return editRequest({
         requestId: '',
         type: 'edit.setAttribute',
         ...target,
         name,
         value,
+        ...(ns === undefined ? {} : { ns }),
       });
     },
 
-    async clearAttribute(target, name) {
-      return editRequest({ requestId: '', type: 'edit.clearAttribute', ...target, name });
+    async clearAttribute(target, name, ns) {
+      return editRequest({
+        requestId: '',
+        type: 'edit.clearAttribute',
+        ...target,
+        name,
+        ...(ns === undefined ? {} : { ns }),
+      });
     },
 
     async createObject(params) {
