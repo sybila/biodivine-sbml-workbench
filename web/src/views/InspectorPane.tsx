@@ -42,7 +42,6 @@ import { useWorkbench } from '../state/store';
 import { buildClassIndex, classesForElement, unifiedAttributes } from '../lib/manifest';
 import { sanitizeNotes } from '../lib/sanitize';
 import { sboLabel } from '../lib/sbo';
-import { renderStatement } from '../lib/annotations';
 import { markIssueLines, type IssueLineMark } from '../lib/issueLines';
 import { severityIcon } from '../lib/issues';
 import { MathFieldView } from '../math/MathFieldView';
@@ -52,6 +51,7 @@ import { ReactionReferencesSection } from '../components/ReactionReferencesSecti
 import { ApiPeekPanel } from '../components/ApiPeekPanel';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { NotesEditor } from '../components/NotesEditor';
+import { AnnotationSection } from '../components/AnnotationSection';
 import { RenameDialog, siteLabel } from '../components/RenameDialog';
 import type { HashRoute } from '../lib/hashRoute';
 import type { ManifestClass } from '../lib/manifest';
@@ -312,6 +312,7 @@ function ObjectDetails({
   const revision = useWorkbench((state) => state.document?.revision ?? -1);
   const removeObject = useWorkbench((state) => state.removeObject);
   const duplicateObject = useWorkbench((state) => state.duplicateObject);
+  const moveObject = useWorkbench((state) => state.moveObject);
   const navigate = useWorkbench((state) => state.navigate);
   const fetchReferences = useWorkbench((state) => state.fetchReferences);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -408,7 +409,6 @@ function ObjectDetails({
     ? data.attributes.filter((attribute) => !knownNames.has(attribute.name))
     : [];
 
-  const statements = data.annotation.rdfStatements.map(renderStatement);
   const myIssues =
     issues !== null && issuesRevision !== null
       ? issues.filter((issue) => issue.element.path === data.path)
@@ -427,6 +427,66 @@ function ObjectDetails({
           and the rename refactoring with its preview). Hidden for an unmodelled level (F-OPEN:
           read-only generic views). */}
       <div className={styles.objectActions} data-testid="object-actions" hidden={readOnly}>
+        {/* The reordering controls (task C10.3.1; spec section 8 F-EDIT P2 "Reorder within a
+            list"): up/down move the object within its parent list, ONE undoable transaction per
+            move. The structural path carries the list index, so a successful move re-routes the
+            selection to the object's NEW path — the route stays on the moved object, and the
+            issue badges follow it through the revalidation (the worker-level pins are
+            `tests/listReorder.test.ts`). The scope of the reorderable lists is decision D65. */}
+        {!readOnly && data.siblingCount > 1 ? (
+          <>
+            <button
+              type="button"
+              data-testid="move-object-up"
+              disabled={data.indexInParent === 0}
+              title="Move this object one position earlier in its list — one undoable edit transaction"
+              onClick={() => {
+                setActionError(null);
+                void (async () => {
+                  const outcome = await moveObject({ path: data.path }, data.indexInParent - 1);
+                  if (outcome === null) {
+                    setActionError('the request failed (a worker incident was recorded).');
+                    return;
+                  }
+                  if (!outcome.ok) {
+                    setActionError(outcome.message);
+                    return;
+                  }
+                  if (outcome.result.path !== null) {
+                    navigate({ view: 'objectByPath', kind: data.kind, path: outcome.result.path });
+                  }
+                })();
+              }}
+            >
+              Move up
+            </button>
+            <button
+              type="button"
+              data-testid="move-object-down"
+              disabled={data.indexInParent >= data.siblingCount - 1}
+              title="Move this object one position later in its list — one undoable edit transaction"
+              onClick={() => {
+                setActionError(null);
+                void (async () => {
+                  const outcome = await moveObject({ path: data.path }, data.indexInParent + 1);
+                  if (outcome === null) {
+                    setActionError('the request failed (a worker incident was recorded).');
+                    return;
+                  }
+                  if (!outcome.ok) {
+                    setActionError(outcome.message);
+                    return;
+                  }
+                  if (outcome.result.path !== null) {
+                    navigate({ view: 'objectByPath', kind: data.kind, path: outcome.result.path });
+                  }
+                })();
+              }}
+            >
+              Move down
+            </button>
+          </>
+        ) : null}
         <button
           type="button"
           data-testid="duplicate-object"
@@ -749,66 +809,13 @@ function ObjectDetails({
         )}
       </section>
 
-      <section aria-label="Annotation">
-        <h3 className={styles.sectionTitle}>Annotation</h3>
-        {statements.length === 0 && data.annotation.annotationTexts.length === 0 ? (
-          <p className={styles.inspectorHint}>
-            {data.annotation.rawXml === null
-              ? 'No annotation.'
-              : 'No RDF statements; the raw annotation XML is below.'}
-          </p>
-        ) : (
-          <>
-            {statements.length > 0 ? (
-              <dl className={styles.formGrid} data-testid="inspector-rdf">
-                {statements.map((statement, index) => (
-                  <div
-                    key={`${statement.qualifier}-${statement.resource}-${index}`}
-                    className={styles.formRow}
-                  >
-                    <dt className={styles.formLabel}>
-                      <span className={styles.mono}>{statement.qualifierLabel}</span>
-                    </dt>
-                    <dd className={styles.formValue}>
-                      <a
-                        href={statement.href}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        title={statement.resource}
-                      >
-                        <span className={styles.mono}>{statement.label}</span>
-                      </a>
-                      {statement.about !== null ? (
-                        <span className={styles.aboutTag} title={`rdf:about ${statement.about}`}>
-                          about {statement.about}
-                        </span>
-                      ) : null}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            ) : null}
-            {data.annotation.annotationTexts.length > 0 ? (
-              <dl className={styles.formGrid}>
-                {data.annotation.annotationTexts.map((entry, index) => (
-                  <div key={`${entry.term}-${index}`} className={styles.formRow}>
-                    <dt className={styles.formLabel}>
-                      <span className={styles.mono}>{entry.term}</span>
-                    </dt>
-                    <dd className={styles.formValue}>{entry.text}</dd>
-                  </div>
-                ))}
-              </dl>
-            ) : null}
-          </>
-        )}
-        {data.annotation.rawXml !== null ? (
-          <details className={styles.rawDetails} data-testid="annotation-raw">
-            <summary>Raw annotation XML</summary>
-            <pre className={styles.xmlBlock}>{data.annotation.rawXml}</pre>
-          </details>
-        ) : null}
-      </section>
+      {/* The annotation section (spec section 8 F-INSPECT "Annotations" + F-EDIT "Edit
+          annotations (P2)"; task C10.3.1 moved it into components/AnnotationSection.tsx and added
+          the qualifier add/remove and the raw-XML editing on top of the read side — the rendering
+          rails (DOMPurify-adjacent: the links carry rel="noopener noreferrer", the identifiers.org
+          mapping is lib/annotations.ts) are unchanged, and the read-only e2e of task C1B
+          regression-pins them. */}
+      <AnnotationSection path={data.path} annotation={data.annotation} readOnly={readOnly} />
 
       {/* The "Used by" section (task C6; spec section 8 F-INSPECT: "reference sites from B2,
           each clickable"). Every site of the library's reference scan that spells this object's

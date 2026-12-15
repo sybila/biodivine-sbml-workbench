@@ -198,3 +198,12 @@ another source, so no third-party licence chain applies:
   D60. The documents ride the file input as buffers; a generated file, if written at all, lands
   under the gitignored `web/test-results/`. Nothing is downloaded at test time; no third-party
   source, so no licence chain applies.
+- `annotation_reorder_selfauthored.xml` (task C10.3.1) — SELF-AUTHORED, no third-party source,
+  no licence chain: a minimal Level 3 Version 2 document driving both halves of the task in one
+  file — species `alpha` carries a canonical bqbiol annotation with TWO statements (one
+  identifiers.org-mapped resource, one plain URN; species `beta`/`gamma` carry none), and the
+  three species sit in a known order for the inspector's up/down reordering controls.
+  Deliberate imperfection: `beta` omits the required `constant` attribute, so the library reports
+  rule 20623 on it (plus its not-validated companion) — the issue the badges key off while the
+  reorder tests move it (spec section 8 F-EDIT "Edit annotations (P2)" + "Reorder within a
+  list").

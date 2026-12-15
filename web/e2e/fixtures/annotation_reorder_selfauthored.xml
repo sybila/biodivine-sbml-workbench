@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Self-authored for this repository (task C10.3.1; the D4/D11 labelling the fixtures README
+  uses): a minimal Level 3 Version 2 document that drives BOTH halves of the task in one file —
+  the annotation editing (species `alpha` carries a canonical bqbiol annotation with TWO
+  statements, one identifiers.org resource and one plain URN; species `beta` and `gamma` carry
+  none) and the list reordering (three species in a known order, so the inspector's up/down
+  controls have a list to move within).
+
+  Deliberate imperfection: `beta` omits the required `constant` attribute, so the library reports
+  rule 20623 on it (plus its not-validated companion) — the issue the badges key off while the
+  reorder tests move it. Nothing is copied from another source; no third-party licence chain
+  applies.
+-->
+<sbml xmlns="http://www.sbml.org/sbml/level3/version2/core" level="3" version="2">
+  <model id="c10Demo" name="Annotation and reorder demo">
+    <listOfCompartments>
+      <compartment id="c" name="default compartment" size="1.0" constant="true"/>
+    </listOfCompartments>
+    <listOfSpecies>
+      <species id="alpha" name="Alpha" compartment="c" initialConcentration="1.0"
+               boundaryCondition="false" constant="false" hasOnlySubstanceUnits="false">
+        <annotation>
+          <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+                   xmlns:bqbiol="http://biomodels.net/biology-qualifiers/">
+            <rdf:Description rdf:about="#alpha">
+              <bqbiol:is>
+                <rdf:Bag>
+                  <rdf:li rdf:resource="http://purl.obolibrary.org/obo/CHEBI_17234"/>
+                  <rdf:li rdf:resource="urn:miriam:go:0008150"/>
+                </rdf:Bag>
+              </bqbiol:is>
+              <bqbiol:isDescribedBy>
+                <rdf:Bag>
+                  <rdf:li rdf:resource="urn:miriam:go:0006351"/>
+                </rdf:Bag>
+              </bqbiol:isDescribedBy>
+            </rdf:Description>
+          </rdf:RDF>
+        </annotation>
+      </species>
+      <species id="beta" name="Beta" compartment="c" initialConcentration="1.0"
+               boundaryCondition="false" hasOnlySubstanceUnits="false"/>
+      <species id="gamma" name="Gamma" compartment="c" initialConcentration="1.0"
+               boundaryCondition="false" constant="false" hasOnlySubstanceUnits="false"/>
+    </listOfSpecies>
+  </model>
+</sbml>
