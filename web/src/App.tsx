@@ -61,6 +61,13 @@ const RawPackageView = lazy(() =>
 const AboutView = lazy(() =>
   import('./views/AboutView').then((module) => ({ default: module.AboutView })),
 );
+// The document comparison view (task C10.1.1, spec section 8 F-DIFF, P2) is a lazy boundary
+// too: one File-menu entry from the top bar, and its table code stays out of the initial bundle
+// (the D30/D34 accounting; the diff LOGIC lives worker-side in the pure `lib/docDiff.ts`, so the
+// lazy chunk carries the presentation only).
+const DiffView = lazy(() =>
+  import('./views/DiffView').then((module) => ({ default: module.DiffView })),
+);
 
 /** The panes of the desktop layout; below 900 px the user picks one at a time (tab bar). The
  *  walkthrough pane (task C9 part 2, spec section 8 F-SHOWCASE) joins while the "Fix a broken
@@ -435,6 +442,13 @@ export function App() {
             // with the library's unmodelled-package explanation.
             <Suspense fallback={<p>Loading the raw XML…</p>}>
               <RawPackageView name={effectiveRoute.name} />
+            </Suspense>
+          ) : effectiveRoute.view === 'diff' ? (
+            // The document comparison (task C10.1.1, F-DIFF P2): a lazy boundary; the comparison
+            // runs in the worker against a temporary parse and never touches the open document
+            // (decision D56).
+            <Suspense fallback={<p>Loading the comparison view…</p>}>
+              <DiffView />
             </Suspense>
           ) : effectiveRoute.view === 'group' ? (
             // The group route renders the component table (task C1B, F-TABLES); the overview

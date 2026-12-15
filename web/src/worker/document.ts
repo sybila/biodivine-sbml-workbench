@@ -39,6 +39,7 @@ import type {
   SearchMatch,
   SearchResult,
   Summary,
+  DiffResult,
   QualResult,
   FbcResult,
   GroupsResult,
@@ -46,6 +47,12 @@ import type {
   UnmodelledResult,
 } from '../protocol/messages';
 import { parsePath, resolveSegments } from '../lib/structuralPath';
+import {
+  diffDocuments,
+  type DiffIndexedAttribute,
+  type DiffIndexedDocument,
+  type DiffIndexedEntry,
+} from '../lib/docDiff';
 import type { OutlineElement } from '../lib/outline';
 import { walkLayouts } from '../lib/layoutWalk';
 import { walkQual } from '../lib/qualWalk';
@@ -1402,6 +1409,119 @@ export class DocumentSession {
       current = current.parent?.();
     }
     return null;
+  }
+
+  /* ------------------------------------------------------------------------------------------ */
+  /* The document comparison (task C10.1.1; workbench spec section 8 F-DIFF, P2; decision D56)   */
+  /* ------------------------------------------------------------------------------------------ */
+
+  /** The STATELESS document comparison: parse `text` into a TEMPORARY document, extract one
+   *  structured index per side, diff them with the pure {@link diffDocuments} and free the
+   *  temporary document. The live document is only READ (its object index and typed getters are
+   *  walk-and-read calls): the revision, the registry, the outline cache, the selection and the
+   *  snapshot history never move, and no snapshot notification is posted — `diff.compare` is not
+   *  in the worker's `TRANSACTIONAL_EDITS`. A comparison text that is not well-formed XML or not
+   *  readable SBML throws the binding layer's error, which `toWorkerError` maps to a typed
+   *  `parseError` carrying the message as reported (the advisor's condition: honest error, app
+   *  stays usable). The invariant test (`tests/workerDiff.test.ts`) pins serialisation +
+   *  revision + history depth around a diff. */
+  async compare(text: string): Promise<DiffResult> {
+    const live = this.requireDoc();
+    const wasm = await ensureWasm();
+    const probe = wasm.SbmlDocument.read(text);
+    try {
+      const left = await this.diffSideOf(live);
+      const right = await this.diffSideOf(probe);
+      const diff = diffDocuments(left, right);
+      return {
+        left: { ...left.facts, objectCount: left.entries.length },
+        right: { ...right.facts, objectCount: right.entries.length },
+        ...diff,
+      };
+    } finally {
+      probe.free(); // read, extract, drop (spec section 5.1 rule 6)
+    }
+  }
+
+  /** One side's structured index: the document facts plus every indexed object with its
+   *  attributes, each carrying its typed read (the ok/malformed/untyped states — a malformed
+   *  value crosses as its raw text and the parse error, so the diff shows it honestly). The
+   *  manifest lookup is per element KIND and cached for the walk; the typed dispatch is
+   *  released per element (read-convert-drop). */
+  private async diffSideOf(doc: SbmlDocument): Promise<DiffIndexedDocument> {
+    let level: number | null = null;
+    let version: number | null = null;
+    try {
+      level = doc.level();
+    } catch {
+      level = null; // a broken root still compares (the C0 pattern)
+    }
+    try {
+      version = doc.version();
+    } catch {
+      version = null;
+    }
+    const model = doc.model();
+    const modelId = model === undefined ? null : nullableString(model.getId());
+    const modelName = model === undefined ? null : nullableString(model.getName());
+    const hasModel = model !== undefined;
+    model?.free();
+
+    const classIndex = await this.classes();
+    const attributesByKind = new Map<string, Map<string, ManifestAttribute>>();
+    const entries: DiffIndexedEntry[] = [];
+    for (const indexed of buildObjectIndex(doc.root())) {
+      let attributeByName = attributesByKind.get(indexed.kind);
+      if (attributeByName === undefined) {
+        attributeByName = new Map();
+        const unified = unifiedAttributes(classesForElement(classIndex, indexed.kind));
+        for (const attribute of unified) {
+          if (!attributeByName.has(attribute.name)) {
+            attributeByName.set(attribute.name, {
+              name: attribute.name,
+              js: attribute.js,
+              type: attribute.type,
+              required: attribute.required,
+              package: attribute.packageName,
+            });
+          }
+        }
+        attributesByKind.set(indexed.kind, attributeByName);
+      }
+      const context = this.typedContextFor(indexed.element);
+      const attributes: DiffIndexedAttribute[] = [];
+      try {
+        for (const attr of indexed.element.attributes()) {
+          const record = attributeByName.get(attr.name);
+          let typed =
+            record === undefined
+              ? ({ state: 'untyped', raw: attr.value } as AttributeValueRead)
+              : typedAttributeRead(record, context);
+          if (typed.state === 'untyped') {
+            typed = { state: 'untyped', raw: attr.value };
+          }
+          attributes.push({
+            name: attr.name,
+            namespaceUri: attr.namespaceUri,
+            raw: attr.value,
+            typed,
+          });
+        }
+      } finally {
+        this.releaseTyped(context);
+      }
+      entries.push({
+        listName: indexed.listName,
+        kind: indexed.kind,
+        id: indexed.id,
+        name: indexed.name,
+        metaid: indexed.metaid,
+        path: indexed.path,
+        ...(indexed.definitionPath === undefined ? {} : { definitionPath: indexed.definitionPath }),
+        attributes,
+      });
+    }
+    return { facts: { modelId, modelName, level, version, hasModel }, entries };
   }
 
   /* ------------------------------------------------------------------------------------------ */

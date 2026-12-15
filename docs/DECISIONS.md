@@ -1320,3 +1320,82 @@ Decision:
    Nothing about the target classes is hardcoded.
 5. **The equation column and the issue badges refresh through the revision-tagged discipline**
    (the e2e asserts the equation text changes after an add — the advisor's condition).
+
+## D56 — the document comparison is a STATELESS worker request over a temporary parse; the diff logic is a pure lib function; the view is a lazy chunk (task C10.1.1, F-DIFF)
+
+**Date:** 2026-12-15 (task C10.1.1, GC10). **Status:** taken.
+
+F-DIFF (spec section 8, P2) needs a second document compared against the open one. The
+worker owns ONE live document (§4.1) and the store's open path is wired to the autosave, the
+recent-files list and the supervisor's snapshot — so the comparison document MUST NOT go
+through it.
+
+Decision:
+
+1. **A stateless request, `diff.compare(text)`** (protocol message 39). The worker parses the
+   comparison text into a TEMPORARY `SbmlDocument`, extracts one structured index per side
+   (`DocumentSession.diffSideOf`: the document facts + every object of `buildObjectIndex` with
+   its attributes, each carrying its typed read — the ok/malformed/untyped states, a malformed
+   value crossing as its raw text and parse error), runs the pure diff and frees the temporary
+   document (read-convert-drop). It is NOT in `TRANSACTIONAL_EDITS`: no snapshot notification,
+   no revision move, no history entry. The live document is only read. The alternative (a pure
+   TS diff over two UI-fetched indexes) would have needed a live-document index read anyway —
+   the worker already owns the typed reads and the manifest cache, and one request keeps the
+   UI honest about what ran.
+2. **The invariant is tested, not argued** (the advisor's condition): `tests/workerDiff.test.ts`
+   pins serialisation byte-identical + revision unchanged + history depth and cursor unchanged
+   around a successful diff AND a failing one; `e2e/diff.spec.ts` re-pins it in the browser
+   through the `window.sbmlWorkbench` oracle. The comparison document structurally cannot reach
+   the IndexedDB stores (it never passes the store's open path) nor the console handle (no
+   comparison surface there).
+3. **The diff logic is pure** (`web/src/lib/docDiff.ts`): two indexed sides in, the
+   added/removed/changed tables out — no document, no wasm, no DOM. The unit test crafts the
+   pairs; the worker-level test runs the full path on crafted SBML strings.
+4. **The malformed comparison text is a hard, honest error**: `SbmlDocument.read` throws the
+   binding layer's parse error and `toWorkerError` maps it to `parseError` for `diff.compare`
+   exactly as for `session.open` (the kind distinction extended by request type — a getter
+   failure inside the diff walk cannot surface, `typedAttributeRead` catches those per
+   attribute). The view shows the kind badge + the message as reported; the e2e pins that the
+   app stays usable afterwards and the strict zero-console-error assertion holds.
+5. **The view is a lazy chunk** (D34's accounting): `views/DiffView.tsx` behind `#/diff`,
+   reached from the File menu's "Compare with…" entry; the measured lazy chunk is 2.6 KB gz
+   and the diff logic rides the worker chunk (+1.2 KB; initial JS 374.6/400 KB gz at the merge).
+   The UI copy states the invariant ("the open document is not changed, gets no history entry
+   and is not autosaved") instead of implying otherwise.
+
+## D57 — the comparison's matching rules: id, then metaid, then structural path; duplicate ids pair positionally and are reported (task C10.1.1)
+
+**Date:** 2026-12-15 (task C10.1.1, GC10). **Status:** taken.
+
+The spec says only "matched by id". The fixtures and the library's own object index show why
+that is not enough: rules and references carry no `id` (API-FINDINGS C1-4 — the D15 `@path`
+route form exists for exactly them), package objects qualify their identifiers, and a document
+may carry a duplicate id (the library reads it; validation reports it).
+
+Decision — the matching, in order, within a component group (the `comp` definition path + the
+`listOf*` container name + the element kind; a scope boundary so an object never matches
+across lists or between a model and a model definition):
+
+1. **`id`** when the object carries one (the spec's rule).
+2. **`metaid`** when the object has no `id` but carries one — the specification's own
+   alternative identifier, and stable across list reordering.
+3. **The structural path** (the D15 form) otherwise. The path carries the list index, so an
+   id-less INSERTION before another object mispairs the survivor (it matches the inserted
+   object's path) — the documented cost of structural matching, pinned as behaviour in
+   `tests/docDiff.test.ts` so a future refinement (e.g. content-based matching per kind) is a
+   deliberate, tested change. Ids and metaids are unaffected.
+4. **Duplicate ids** (the same `id` more than once within one scope on at least one side) pair
+   POSITIONALLY — first with first — and the id is reported in the result's `duplicateIds`
+   (kind, id, list, both counts) so the view says the pairing is positional instead of
+   pretending it is semantic. Occurrences beyond the other side's count fall out as plain
+   added/removed. (The alternative — refusing to match duplicates — would hide real changes
+   behind "removed + added" noise; reporting beats both silence and false confidence.)
+5. **Attribute differences** are keyed by (namespace URI, local name) — a package attribute
+   never collides with a same-named core one — and compared on the STORED text AND the typed
+   state: a malformed → ok transition IS a change even when the raw texts happen to match
+   (the states are compared, never just the texts); an absent attribute is `null` on that
+   side; unknown/raw attributes (`untyped`) participate like any other.
+6. **The comparison is attribute-level only.** Child elements (a kinetic law's formula, a
+   reaction's sides, notes) are not diffed: the F-DIFF table is "attribute-level differences"
+   per the spec's wording, and a formula diff would be a formula-language feature, not a
+   comparison one. The facts row states the level/version/model-id differences as facts.

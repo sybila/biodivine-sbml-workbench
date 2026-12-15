@@ -181,6 +181,11 @@ async function dispatch(request: WorkerRequest): Promise<unknown> {
       return session.unmodelledPackage(request.pkg);
     case 'read.search':
       return await session.search(request.query, request.limit ?? 100);
+    case 'diff.compare':
+      // The document comparison (task C10.1.1, spec section 8 F-DIFF): STATELESS — a temporary
+      // parse of the comparison text, diffed against a read-only index of the live document
+      // (decision D56). Not a transaction: no history entry, no snapshot notification.
+      return await session.compare(request.text);
     case 'read.math': {
       if (request.handle === undefined && request.path === undefined) {
         throw new InvalidRequest('read.math needs at least one of handle or path');

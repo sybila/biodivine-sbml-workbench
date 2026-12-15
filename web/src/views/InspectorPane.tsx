@@ -124,7 +124,8 @@ function InspectorBody({
     route.view === 'network' ||
     route.view === 'layout' ||
     route.view === 'package' ||
-    route.view === 'untypedPackage'
+    route.view === 'untypedPackage' ||
+    route.view === 'diff'
   ) {
     return (
       <div className={styles.inspectorEmpty} data-testid="inspector">

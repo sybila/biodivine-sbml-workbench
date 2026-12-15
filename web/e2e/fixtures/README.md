@@ -156,3 +156,10 @@ another source, so no third-party licence chain applies:
   the spatial raw-XML section's e2e: `test-inputs/` carries NO spatial fixture (the gap is
   recorded in `docs/API-FINDINGS.md`, C8B-2), and the library reports exactly one issue on the
   document — its `unmodelled-package` lint, which the raw section shows.
+- `diff_baseline_selfauthored.xml` and `diff_comparison_selfauthored.xml` (task C10.1.1) —
+  SELF-AUTHORED, no third-party source, no licence chain: a small Level 3 Version 2 pair whose
+  differences are known and small (the comparison removes `s_gone`, adds `s_new`, renames the
+  model, moves `p1`'s value 3 → 4, and makes `s1`'s `initialAmount` malformed — `"oops"`). They
+  drive the F-DIFF e2e: the diff table through the File menu's "Compare with…" entry, the
+  paste path, the malformed-comparison parse error, and the single-document invariant through
+  the `window.sbmlWorkbench` oracle (spec section 8 F-DIFF; decision D56).

@@ -986,6 +986,98 @@ export const historyStateResultSchema = z.object({
   depth: z.number().int().nonnegative(),
 });
 
+/* -------------------------------------------------------------------------------------------- */
+/* The document comparison (task C10.1.1; spec section 8 F-DIFF, P2). The comparison is a        */
+/* STATELESS request: the worker parses the comparison text into a temporary document, extracts  */
+/* a structured object index (decision D56), diffs it against a read-only index of the live     */
+/* document and frees the temporary one. The live document's revision, selection and history    */
+/* never move (the invariant test pins serialisation + revision + history depth).               */
+/* -------------------------------------------------------------------------------------------- */
+
+/** One side of a compared object's identity, as the diff table shows it. `ordinal`/`groupSize`
+ *  disambiguate duplicate ids: the occurrence index (0-based) of this entry among the entries of
+ *  its component group that share its match key, and how many share it on this side (1 = unique;
+ *  decision D57). */
+export const diffEntrySchema = z.object({
+  listName: z.string().nullable(),
+  kind: z.string(),
+  id: z.string().nullable(),
+  name: z.string().nullable(),
+  metaid: z.string().nullable(),
+  /** The structural path (spec section 4.4) — the match key of an id-less object (D57). */
+  path: z.string(),
+  ordinal: z.number().int().nonnegative(),
+  groupSize: z.number().int().positive(),
+  /** The `comp` model definition the entry comes from, or `null` for a top-level model object. */
+  definitionPath: z.string().nullable(),
+});
+export type DiffEntry = z.infer<typeof diffEntrySchema>;
+
+/** One side of an attribute-level difference: the stored text and its typed read (the
+ *  ok/malformed/untyped states of `attributeValueSchema` — a malformed value shows its raw text
+ *  and the parse error, honestly), or `null` when the attribute is absent on that side. */
+export const diffAttributeValueSchema = z.object({
+  raw: z.string(),
+  typed: attributeValueSchema,
+});
+export type DiffAttributeValue = z.infer<typeof diffAttributeValueSchema>;
+
+/** One attribute-level difference of a matched pair: the attribute keyed by (namespaceUri,
+ *  name); `left`/`right` as above. A present-but-malformed value participates with its raw text;
+ *  an absent attribute is `null`. */
+export const diffAttributeChangeSchema = z.object({
+  name: z.string(),
+  namespaceUri: z.string(),
+  left: diffAttributeValueSchema.nullable(),
+  right: diffAttributeValueSchema.nullable(),
+});
+export type DiffAttributeChange = z.infer<typeof diffAttributeChangeSchema>;
+
+/** One matched pair with its attribute-level differences (an object that exists on both sides
+ *  and differs). `entry` is the LEFT side's identity (the id may have changed — the change list
+ *  then carries the `id` attribute itself). */
+export const diffObjectChangeSchema = z.object({
+  entry: diffEntrySchema,
+  changes: z.array(diffAttributeChangeSchema),
+});
+export type DiffObjectChange = z.infer<typeof diffObjectChangeSchema>;
+
+/** One side's document facts, as the diff view's header shows them (the honest framing: level
+ *  and version differences are facts to see, never an error). */
+export const diffDocFactsSchema = z.object({
+  modelId: z.string().nullable(),
+  modelName: z.string().nullable(),
+  level: z.number().nullable(),
+  version: z.number().nullable(),
+  hasModel: z.boolean(),
+  objectCount: z.number().int().nonnegative(),
+});
+export type DiffDocFacts = z.infer<typeof diffDocFactsSchema>;
+
+/** One duplicate-id report (decision D57): an `id` that occurs more than once within one
+ *  component group on at least one side. The diff paired the occurrences POSITIONALLY (in
+ *  document order); the view says so instead of pretending the pairing is meaningful. */
+export const diffDuplicateIdSchema = z.object({
+  kind: z.string(),
+  id: z.string(),
+  listName: z.string().nullable(),
+  leftCount: z.number().int().nonnegative(),
+  rightCount: z.number().int().nonnegative(),
+});
+export type DiffDuplicateId = z.infer<typeof diffDuplicateIdSchema>;
+
+/** The result of `diff.compare` (spec section 8 F-DIFF): the added/removed/changed tables of
+ *  matched objects with attribute-level differences, plus the duplicate-id reports. */
+export const diffResultSchema = z.object({
+  left: diffDocFactsSchema,
+  right: diffDocFactsSchema,
+  added: z.array(diffEntrySchema),
+  removed: z.array(diffEntrySchema),
+  changed: z.array(diffObjectChangeSchema),
+  duplicateIds: z.array(diffDuplicateIdSchema),
+});
+export type DiffResult = z.infer<typeof diffResultSchema>;
+
 /** The result of `session.close`. */
 export const closeResultSchema = z.object({});
 
@@ -1159,6 +1251,19 @@ export const readSearchSchema = z.object({
   type: z.literal('read.search'),
   query: z.string(),
   limit: z.number().int().positive().optional(),
+});
+
+/** `diff.compare` (task C10.1.1; spec section 8 F-DIFF, P2): the STATELESS document comparison.
+ *  The worker parses `text` into a TEMPORARY document, extracts a structured object index, diffs
+ *  it against a read-only index of the live document and frees the temporary one (decision D56).
+ *  It is not a transaction: the live document's revision, selection, history and autosave never
+ *  move, and the comparison document never reaches the IndexedDB stores or the console handle.
+ *  A comparison text that is not well-formed XML or not readable SBML answers the binding
+ *  layer's parse error as a typed `parseError` — the message as reported, never a crash. */
+export const diffCompareSchema = z.object({
+  requestId,
+  type: z.literal('diff.compare'),
+  text: z.string(),
 });
 
 /** Validate family. */
@@ -1460,6 +1565,7 @@ export const workerRequestSchema = z.discriminatedUnion('type', [
   readUnmodelledPackageSchema,
   readOutlineSchema,
   readSearchSchema,
+  diffCompareSchema,
   validateSchema,
   editSetAttributeSchema,
   editClearAttributeSchema,
@@ -1547,6 +1653,7 @@ export const resultSchemaByType: Partial<Record<WorkerRequest['type'], z.ZodType
   'read.outline': outlineResultSchema,
   'read.list': listResultSchema,
   'read.search': searchResultSchema,
+  'diff.compare': diffResultSchema,
   'read.object': objectResultSchema,
   'read.children': childrenResultSchema,
   'read.rawXml': rawXmlResultSchema,
@@ -1589,6 +1696,7 @@ export interface ResultTypeMap {
   'read.outline': OutlineResult;
   'read.list': ListResult;
   'read.search': SearchResult;
+  'diff.compare': DiffResult;
   'read.object': ObjectResult;
   'read.children': ChildrenResult;
   'read.rawXml': RawXmlResult;
