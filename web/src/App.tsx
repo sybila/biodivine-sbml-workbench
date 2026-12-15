@@ -11,6 +11,7 @@ import { TopBar } from './components/TopBar';
 import { ExamplesGallery } from './components/ExamplesGallery';
 import { ErrorBanner } from './components/ErrorBanner';
 import { ErrorDialog } from './components/ErrorDialog';
+import { SaveNoticeDialog } from './components/SaveNoticeDialog';
 import { ShortcutsDialog } from './components/ShortcutsDialog';
 import { Navigator } from './components/Navigator';
 import { StatusBar } from './components/StatusBar';
@@ -42,6 +43,10 @@ export function App() {
   const fileName = useWorkbench((state) => state.document?.fileName ?? null);
   const undo = useWorkbench((state) => state.undo);
   const redo = useWorkbench((state) => state.redo);
+  const requestSave = useWorkbench((state) => state.requestSave);
+  const saveNoticeOpen = useWorkbench((state) => state.saveNoticeOpen);
+  const confirmSaveNotice = useWorkbench((state) => state.confirmSaveNotice);
+  const cancelSaveNotice = useWorkbench((state) => state.cancelSaveNotice);
 
   const [galleryOpen, setGalleryOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -138,7 +143,9 @@ export function App() {
       setDragging(false);
       const file = event.dataTransfer?.files?.[0];
       if (file !== undefined) {
-        void openFile(file);
+        // A dropped file does not establish a save-back target (decision D27): a save suggests
+        // `model.xml` for it.
+        void openFile(file, 'drop');
       }
     };
     const onPaste = (event: ClipboardEvent) => {
@@ -184,6 +191,14 @@ export function App() {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'o') {
         event.preventDefault();
         pickFile();
+        return;
+      }
+      // Save (spec section 7.2; task C4 part 2, F-SAVE). Works from a field too — the browser's
+      // own save dialog is suppressed everywhere (preventDefault), and the store's requestSave()
+      // shows the once-per-session formatting notice before the first save of the session.
+      if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 's') {
+        event.preventDefault();
+        requestSave();
         return;
       }
       // Undo / redo (spec section 7.2; the snapshot history of section 4.6). Inside a field the
@@ -249,6 +264,7 @@ export function App() {
     nextIssue,
     undo,
     redo,
+    requestSave,
   ]);
 
   // A route that names a group or an object only makes sense with a document open; with none,
@@ -276,7 +292,8 @@ export function App() {
         onChange={(event) => {
           const file = event.target.files?.[0];
           if (file !== undefined) {
-            void openFile(file);
+            // The file picker establishes the save-back target (decision D27).
+            void openFile(file, 'picker');
           }
           event.target.value = ''; // the same file twice in a row must fire change again
         }}
@@ -353,6 +370,9 @@ export function App() {
         </div>
       ) : null}
       <ErrorDialog />
+      {saveNoticeOpen ? (
+        <SaveNoticeDialog onConfirm={confirmSaveNotice} onCancel={cancelSaveNotice} />
+      ) : null}
       {shortcutsOpen ? <ShortcutsDialog onClose={() => setShortcutsOpen(false)} /> : null}
       <ProgressOverlay busy={busy} />
     </div>

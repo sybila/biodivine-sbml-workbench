@@ -7,6 +7,7 @@
 
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { fileURLToPath } from 'node:url';
 
 test('no serious or critical axe violations in the welcome and overview states', async ({
   page,
@@ -174,5 +175,45 @@ test('no serious or critical axe violations in the editing states (task C4 part 
   expect(
     confirmSerious.map((violation) => violation.id),
     JSON.stringify(confirmSerious),
+  ).toEqual([]);
+});
+
+test('no serious or critical axe violations in the save/export states (task C4 part 2)', async ({
+  page,
+}) => {
+  // A small document opened through the picker so the top bar's menus and the save notice are
+  // reachable.
+  await page.goto('/');
+  await page
+    .getByTestId('file-input')
+    .setInputFiles(
+      fileURLToPath(new URL('./fixtures/table_export_selfauthored.xml', import.meta.url)),
+    );
+  await expect(page.getByTestId('summary-level')).toBeVisible({ timeout: 20_000 });
+
+  // The Export menu open (its disabled entries and hints are part of the contract).
+  await page.getByTestId('export-menu').click();
+  await expect(page.getByTestId('export-table-csv')).toBeVisible();
+  const exportState = await new AxeBuilder({ page }).analyze();
+  const exportSerious = exportState.violations.filter(
+    (violation) => violation.impact === 'serious' || violation.impact === 'critical',
+  );
+  expect(
+    exportSerious.map((violation) => violation.id),
+    JSON.stringify(exportSerious),
+  ).toEqual([]);
+  await page.keyboard.press('Escape');
+
+  // The first-save formatting notice dialog.
+  await page.getByTestId('file-menu').click();
+  await page.getByTestId('save-document').click();
+  await expect(page.getByTestId('save-notice-dialog')).toBeVisible();
+  const noticeState = await new AxeBuilder({ page }).analyze();
+  const noticeSerious = noticeState.violations.filter(
+    (violation) => violation.impact === 'serious' || violation.impact === 'critical',
+  );
+  expect(
+    noticeSerious.map((violation) => violation.id),
+    JSON.stringify(noticeSerious),
   ).toEqual([]);
 });

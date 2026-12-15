@@ -413,3 +413,83 @@ proxy with exactly two methods — `serialize()` and `historyState()` — and le
 surface (and any mutating method) to C9/C10. It is additive (nothing removes or reorders a task),
 it is the spec's own sanctioned shape, and keeping it read-only preserves the "the UI sends
 intent, never XML" discipline: the handle cannot edit.
+
+## D27 — the save mechanics: sessionStorage notice, provenance-scoped filenames, call-time feature detection
+
+**Date:** 2026-12-15 (task C4 part 2, GC4B). **Status:** taken.
+
+Spec section 8 F-SAVE ("Download as `.xml` with the original filename (or `model.xml`). The first
+time per session, a notice explains that the formatting inside tags may change ... while the
+content is preserved. Use the File System Access API where available (Chromium) for 'Save' back to
+the same file, and fall back to download elsewhere") leaves the mechanics open. Decisions:
+
+- **The notice mechanism is a `sessionStorage` flag**
+  (`sbml-workbench:save-notice-shown`). sessionStorage is per tab session, so "once per session"
+  holds within a tab and a fresh browser context (fresh sessionStorage) sees it again — the exact
+  semantics the acceptance criteria name. The flag is set when the notice is ACKNOWLEDGED
+  (`confirmSaveNotice`), not when it is shown: cancelling saves nothing and leaves the flag unset,
+  so the next save request shows the notice again. A browser that refuses sessionStorage reports
+  "not seen" — the notice shows again rather than being silently skipped.
+- **The save filename is provenance-scoped.** Only the file picker (`openFile(file, 'picker')`)
+  and the gallery (`openExample`) remember a filename to save back to; drag-and-drop
+  (`openFile(file, 'drop')`), paste (`openText`) and new documents save as `model.xml`. Rationale:
+  the picker is the explicit "I am working with THIS file" action, and the advisor's C4B condition
+  names drag-drop/paste → `model.xml`. A remembered name keeps its `.xml`/`.sbml` extension; any
+  other name gets `.xml` appended (the spec's "download as `.xml`"); path separators and control
+  characters are stripped; a name that sanitises to nothing falls back to `model.xml`
+  (`saveFileNameFor`). After a successful File System Access save, the handle's own name becomes
+  the remembered name, so the next save suggests the same file (save-back continuity).
+- **Feature detection runs at CALL time** (`fileSystemAccessAvailable()` reads
+  `window.showSaveFilePicker` on every save), never cached at module load — so a test can stub the
+  picker away (or in) before the click, and the same code path serves browsers with and without
+  the API. A picker failure that is NOT a user cancellation (AbortError) falls back to the
+  download, so a save never fails merely because the picker did.
+- **Saving is not a transaction.** `performSave` issues ONLY `session.serialize` (a read-only
+  worker request): no history entry, no revision bump, no re-validation. On success it clears the
+  dirty marker (the beforeunload guard and the title's ● clear with it); a cancelled picker or a
+  failed write leaves the document dirty. The advisor's C4B condition is tested at the store level
+  (`tests/storeSave.test.ts`: only `session.serialize` is requested) and end-to-end
+  (`e2e/save.spec.ts`: history depth and revision unchanged, marker cleared).
+- **True handle-based save-back is not possible with the current open path.** `<input
+  type="file">` yields a `File`, not a `FileSystemFileHandle`; only `showOpenFilePicker` (not used
+  by the open paths, which are C1's) yields a handle. "Save back to the same file" is therefore
+  implemented as `showSaveFilePicker({ suggestedName })` — the browser pre-fills the remembered
+  name and the user can pick the same file. Switching the open path to `showOpenFilePicker` to
+  capture a real handle is a future consideration, not a C4B change.
+
+## D28 — the table CSV export: WYSIWYG columns, a 10 000-row cap, honest truncation
+
+**Date:** 2026-12-15 (task C4 part 2, GC4B). **Status:** taken.
+
+The F-SAVE "tables (CSV)" export, as scoped by the C4B brief, exports "the current table, current
+filter". Decisions:
+
+- **WYSIWYG columns.** The CSV carries exactly the table's visible columns, in its display order —
+  including the `issues` badge column, whose counts come from the same shared helper the badges
+  use (`issueCountsByRowPath`), so file and screen cannot disagree. The header line is the column
+  keys (stable, machine-readable, matching the column picker), not the display labels.
+- **The row cap is 10 000, collected 1 000 per `read.list` page** (`TABLE_EXPORT_ROW_CAP`,
+  `TABLE_EXPORT_PAGE_SIZE` in `lib/tableExport.ts`). Rationale: the cap covers the 5 000-species
+  performance fixture in full and keeps a single export bounded on the 10 MB model (34 000
+  species) — at most 11 requests, each the same bounded `read.list` the table itself uses (spec
+  section 4.4: the UI never pulls a whole list into memory; the export does, bounded). The table
+  publishes its query state (list, filter, sort, columns) to the store as `activeTable`; the export
+  re-queries with those exact options, so the filter and sort are honoured.
+- **A truncated export is never silent.** When the filtered total exceeds what was collected, the
+  capped file is downloaded AND an honest notice is raised (`exportNotice` → the ErrorBanner
+  block): how many rows matched, the cap, and how to get the rest (narrow the filter). The
+  advisor's C4B condition. A document that changes under the export (a revision mismatch on any
+  page) aborts with a notice instead of shipping a half-old, half-new file.
+- **Cell text follows the table's rendering, with two deliberate differences:** the `rateLaw` and
+  `mathXml` cells carry the FULL stored XML (the on-screen 64-character truncation is a rendering
+  concern, not an export one), and a malformed value exports its raw attribute text (the document's
+  content; the parse error is a rendering annotation). Identity columns export the empty string
+  where the table shows an em dash. RFC 4180 escaping is C2's `csvField`, reused unchanged.
+- **Newlines cannot come from an XML attribute value** (the parser normalises them to spaces), so
+  the newline escaping case is unit-tested with synthetic rows (`tests/tableExport.test.ts`);
+  commas and double quotes are exercised end-to-end on a self-authored fixture
+  (`e2e/fixtures/table_export_selfauthored.xml`).
+- **The Export menu is the single entry point** the brief names: validation report CSV/JSON (wiring
+  C2's existing export through the shared `lib/issueExport.ts`, so the panel's buttons and the menu
+  cannot drift), current table CSV, and the graph SVG/PNG entries DISABLED with a tooltip naming
+  C7 (F-NET) — the menu must not promise what the app cannot do.

@@ -22,14 +22,12 @@
 import { useEffect, useMemo, useRef } from 'react';
 import styles from './components.module.css';
 import { useWorkbench } from '../state/store';
-import { downloadTextFile, issueExportBaseName } from '../lib/download';
+import { exportIssueList } from '../lib/issueExport';
 import {
   GROUPINGS,
   NOT_VALIDATED_EXPLANATION,
   SEVERITIES,
   groupIndexedIssues,
-  issuesToJson,
-  issuesToCsv,
   kindLabel,
   severityCounts,
   severityIcon,
@@ -77,24 +75,18 @@ export function IssuesPanel() {
   }, [activeIssueIndex, visible]);
 
   const exportVisible = (format: 'csv' | 'json'): void => {
-    const revision = issuesRevision ?? 0;
-    const base = issueExportBaseName(fileName, revision);
-    if (format === 'csv') {
-      downloadTextFile(
-        `${base}.csv`,
-        issuesToCsv(visible.map((entry) => entry.issue)),
-        'text/csv;charset=utf-8',
-      );
-    } else {
-      downloadTextFile(
-        `${base}.json`,
-        issuesToJson(
-          visible.map((entry) => entry.issue),
-          { fileName, revision },
-        ),
-        'application/json;charset=utf-8',
-      );
+    if (issues === null) {
+      return;
     }
+    // The shared module (lib/issueExport.ts): the Export menu in the top bar produces the same
+    // file from the same inputs — one implementation, no drift between the two entry points.
+    exportIssueList(format, {
+      issues,
+      filters,
+      grouping,
+      fileName,
+      revision: issuesRevision ?? 0,
+    });
   };
 
   const counts = issues === null ? null : severityCounts(issues);

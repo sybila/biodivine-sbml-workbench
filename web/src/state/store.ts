@@ -23,8 +23,22 @@ import { fetchExample } from '../lib/examples';
 import { parseHash, formatHash, sameRoute, type HashRoute } from '../lib/hashRoute';
 import { parseManifest, type ManifestClass } from '../lib/manifest';
 import type { LabelMode } from '../math/renderMath';
+import { downloadTextFile, safeDocumentBaseName } from '../lib/download';
+import {
+  hasSeenSaveNotice,
+  markSaveNoticeSeen,
+  saveDocumentXml,
+  saveFileNameFor,
+} from '../lib/saveFile';
+import {
+  collectTableRows,
+  tableRowsToCsv,
+  valueColumnKeysOf,
+  TABLE_EXPORT_ROW_CAP,
+} from '../lib/tableExport';
 import {
   NO_FILTERS,
+  issueCountsByRowPath,
   routeOfIssue,
   visibleIndexedIssues,
   type IndexedIssue,
@@ -37,6 +51,7 @@ import type {
   EditResult,
   Handle,
   Issue,
+  ListResult,
   OutlineResult,
   ParseResult,
   ReadListOptions,
@@ -50,6 +65,22 @@ export interface OpenDocumentState {
   fileName: string | null;
   revision: number;
   summary: Summary;
+  /** The filename a save suggests (task C4 part 2, F-SAVE): the name the open path remembered —
+   *  the file picker and the gallery remember it, drag-and-drop and paste do not (decision D27) —
+   *  or `null`, which saves as `model.xml`. */
+  saveFileName: string | null;
+}
+
+/** The query state of the component table currently on screen (task C4 part 2): published by
+ *  GroupTableView so the Export menu can offer "current table, current filter" without the menu
+ *  reaching into the table's internals. `columns` are the visible column keys in display order. */
+export interface ActiveTableView {
+  listName: string;
+  itemKind: string;
+  /** The applied (debounced) filter, '' when none. */
+  filter: string;
+  sort: { by: string; direction: 'asc' | 'desc' };
+  columns: string[];
 }
 
 /** The debounce of the automatic validation (spec section 8, F-VALIDATE: "Validation runs
@@ -131,19 +162,38 @@ interface WorkbenchState {
   /** `true` when the open document has edits that were not saved (task C4 part 1, spec section 8
    *  F-EDIT: "The window title and tab show a dirty marker, and closing with unsaved changes asks
    *  for confirmation"). Reset by opening or creating a document; set by every successful edit
-   *  transaction. */
+   *  transaction. Cleared by a successful save (task C4 part 2). */
   dirty: boolean;
   /** The snapshot history's state (spec section 4.6): the top bar's Undo/Redo buttons read it. */
   canUndo: boolean;
   canRedo: boolean;
   /** The number of snapshots the bounded history keeps (the diagnostics and the tests read it). */
   historyDepth: number;
+  /** The formatting-change notice of spec section 8 F-SAVE is open: "The first time per session, a
+   *  notice explains that the formatting inside tags may change (attribute order, line breaks
+   *  inside tags) while the content is preserved." The notice is shown BEFORE the first save of a
+   *  tab session (sessionStorage flag — decision D27); confirming it performs the save. */
+  saveNoticeOpen: boolean;
+  /** `true` while a save is in flight (the File System Access picker may be open). */
+  saving: boolean;
+  /** The failure of the last save, when there was one (a typed serialize failure or a failed
+   *  write) — shown as a dismissible banner, never as a crash. */
+  saveError: string | null;
+  /** An honest notice about the last export (task C4 part 2): currently the table CSV export's
+   *  truncation report (decision D28) — a truncated export is never silent. */
+  exportNotice: string | null;
+  /** The query state of the table currently on screen, published by GroupTableView (task C4 part
+   *  2): the Export menu's "current table, current filter" reads it. `null` when no table is
+   *  mounted. */
+  activeTable: ActiveTableView | null;
 
   openExample(file: string): Promise<void>;
   openText(fileName: string | null, text: string): Promise<void>;
   /** Opens a `File` (the file picker, drag-and-drop): the 20 MB cap of spec section 8 F-OPEN is
-   *  checked here, before the text is read. */
-  openFile(file: File): Promise<void>;
+   *  checked here, before the text is read. `source` says which open path it came from — only
+   *  `'picker'` remembers the file's name as a save target (decision D27); `'drop'` saves as
+   *  `model.xml`. */
+  openFile(file: File, source: 'picker' | 'drop'): Promise<void>;
   newDocument(): Promise<void>;
   dismissIncident(): void;
   dismissActionError(): void;
@@ -232,6 +282,27 @@ interface WorkbenchState {
   /** Selects one issue (by its index in the full list): highlights it in the panel and navigates
    *  to its element. */
   selectIssue(index: number): void;
+  /** Publishes (or clears, with `null`) the query state of the table on screen (task C4 part 2). */
+  setActiveTable(view: ActiveTableView | null): void;
+  /** The Save entry point (the File menu item and Ctrl/Cmd+S): shows the once-per-session
+   *  formatting notice first when it has not been acknowledged in this tab session, then saves
+   *  (spec section 8 F-SAVE). A no-op with no document open. */
+  requestSave(): void;
+  /** Acknowledges the formatting notice and performs the save. */
+  confirmSaveNotice(): void;
+  /** Dismisses the formatting notice without saving (nothing changed; the notice will show again
+   *  on the next save request). */
+  cancelSaveNotice(): void;
+  /** Dismisses the save-error banner. */
+  dismissSaveError(): void;
+  /** Dismisses the export-notice banner. */
+  dismissExportNotice(): void;
+  /** Exports the table on screen — its columns, its filter, its sort — as CSV (task C4 part 2,
+   *  the F-SAVE "tables (CSV)" export). Pages through `read.list` up to the row cap (decision
+   *  D28) and reports a truncated export honestly via `exportNotice`. A no-op with no table
+   *  mounted. Saving-adjacent, but NOT a transaction: it does not touch the history, the revision
+   *  or the validation. */
+  exportTableCsv(): Promise<void>;
 }
 
 /** The store's `set`, reachable from the supervisor hooks created before the store exists. */
@@ -457,7 +528,14 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
     }
   }
 
-  async function openDocument(fileName: string | null, text: string): Promise<void> {
+  /** Opens a document. `saveFileName` is the name a SAVE suggests (task C4 part 2, F-SAVE): the
+   *  open paths that name a real file (the picker, the gallery) pass it; drag-and-drop, paste and
+   *  new documents pass `null` and save as `model.xml` (decision D27). */
+  async function openDocument(
+    fileName: string | null,
+    text: string,
+    saveFileName: string | null,
+  ): Promise<void> {
     set({
       busy: true,
       actionError: null,
@@ -475,6 +553,14 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
       canUndo: false,
       canRedo: false,
       historyDepth: 0,
+      // A save in flight or a save error belongs to the PREVIOUS document (task C4 part 2).
+      saving: false,
+      saveError: null,
+      saveNoticeOpen: false,
+      // The previous table's query state does not carry over (task C4 part 2): its GroupTableView
+      // unmounts and clears `activeTable` itself; the reset here only covers the case where the
+      // new document has no table either.
+      exportNotice: null,
     });
     try {
       const result = await supervisor.request({
@@ -495,6 +581,7 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
           fileName,
           revision: result.result.revision,
           summary: result.result.summary,
+          saveFileName,
         },
         issues: null,
         issuesRevision: null,
@@ -514,6 +601,50 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
     } catch {
       // Crash or timeout: incident recorded, rollback done; the banner shows it.
       set({ busy: false });
+    }
+  }
+
+  /** Performs the save (task C4 part 2): serialises the live document (a READ-ONLY request — no
+   *  history entry, no revision bump, no re-validation: saving is not a transaction), writes the
+   *  bytes (File System Access picker when the browser offers it, download otherwise), and on
+   *  success clears the dirty marker. A cancelled picker changes nothing; a failed write surfaces
+   *  as `saveError`. */
+  async function performSave(): Promise<void> {
+    const document = get().document;
+    if (document === null || get().saving) {
+      return;
+    }
+    set({ saving: true, saveError: null });
+    try {
+      const result = await supervisor.request({ requestId: '', type: 'session.serialize' });
+      if (!result.ok) {
+        set({ saving: false, saveError: result.error.message });
+        return;
+      }
+      const name = saveFileNameFor(document.saveFileName);
+      const outcome = await saveDocumentXml(result.result.xml, name);
+      if (outcome.kind === 'cancelled') {
+        // The user dismissed the picker: nothing was written, nothing changed — the document
+        // stays dirty and the notice flag stays as it was.
+        set({ saving: false });
+        return;
+      }
+      if (outcome.kind === 'error') {
+        set({ saving: false, saveError: outcome.message });
+        return;
+      }
+      set({ saving: false, dirty: false });
+      if (outcome.kind === 'fs-access' && outcome.name !== undefined) {
+        // The picker's own name wins: the next save suggests the same file again (the spec's
+        // "Save back to the same file" continuity).
+        const current = get().document;
+        if (current !== null) {
+          set({ document: { ...current, saveFileName: outcome.name } });
+        }
+      }
+    } catch {
+      // A crash or timeout: the supervisor recorded the incident and rolled back.
+      set({ saving: false });
     }
   }
 
@@ -543,6 +674,11 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
     canUndo: false,
     canRedo: false,
     historyDepth: 0,
+    saveNoticeOpen: false,
+    saving: false,
+    saveError: null,
+    exportNotice: null,
+    activeTable: null,
 
     async openExample(file) {
       set({ busy: true, actionError: null });
@@ -559,14 +695,17 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
         });
         return;
       }
-      await openDocument(file, text);
+      // The gallery opens a bundled file by name, so a save suggests that name (decision D27).
+      await openDocument(file, text, file);
     },
 
     async openText(fileName, text) {
-      await openDocument(fileName, text);
+      // Paste (and any text open): no file identity to save back to — a save suggests
+      // `model.xml` (spec section 8 F-SAVE, decision D27).
+      await openDocument(fileName, text, null);
     },
 
-    async openFile(file) {
+    async openFile(file, source) {
       if (file.size > MAX_OPEN_BYTES) {
         set({
           actionError: {
@@ -590,7 +729,9 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
         });
         return;
       }
-      await openDocument(file.name, text);
+      // Only the file picker establishes a save-back identity (decision D27): a dropped file's
+      // name is not treated as a save target, so a save suggests `model.xml` for it.
+      await openDocument(file.name, text, source === 'picker' ? file.name : null);
     },
 
     async newDocument() {
@@ -612,6 +753,10 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
         canUndo: false,
         canRedo: false,
         historyDepth: 0,
+        saving: false,
+        saveError: null,
+        saveNoticeOpen: false,
+        exportNotice: null,
       });
       try {
         const result = await supervisor.request({ requestId: '', type: 'session.newDocument' });
@@ -627,6 +772,9 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
             fileName: null,
             revision: result.result.revision,
             summary: result.result.summary,
+            // A new document has no file to save back to — a save suggests `model.xml`
+            // (decision D27).
+            saveFileName: null,
           },
           issues: null,
           issuesRevision: null,
@@ -884,6 +1032,118 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
       // F8 opens the drawer too: the navigation is only visible where the issues are listed.
       set({ issuesPanelOpen: true });
       get().selectIssue(next.index);
+    },
+
+    /* ---- Saving and exporting (task C4 part 2; spec section 8 F-SAVE) ----------------------- */
+
+    setActiveTable(view) {
+      set({ activeTable: view });
+    },
+
+    requestSave() {
+      if (get().document === null) {
+        return; // the menu item is disabled without a document; the shortcut must not crash.
+      }
+      if (!hasSeenSaveNotice()) {
+        // The first save of this tab session: the formatting notice goes FIRST (spec section 8
+        // F-SAVE: "The first time per session, a notice explains that the formatting inside tags
+        // may change ... while the content is preserved"). Confirming it performs the save.
+        set({ saveNoticeOpen: true });
+        return;
+      }
+      void performSave();
+    },
+
+    confirmSaveNotice() {
+      // The flag is set when the notice is ACKNOWLEDGED — a cancelled notice has not saved
+      // anything and will show again (decision D27).
+      markSaveNoticeSeen();
+      set({ saveNoticeOpen: false });
+      void performSave();
+    },
+
+    cancelSaveNotice() {
+      set({ saveNoticeOpen: false });
+    },
+
+    dismissSaveError() {
+      set({ saveError: null });
+    },
+
+    dismissExportNotice() {
+      set({ exportNotice: null });
+    },
+
+    async exportTableCsv() {
+      const view = get().activeTable;
+      const document = get().document;
+      if (view === null || document === null) {
+        return; // the menu item is disabled without a mounted table
+      }
+      const revision = document.revision;
+      set({ exportNotice: null });
+      // The export pages through `read.list` with the table's OWN query state — same list, same
+      // filter, same sort, same typed columns — so the file matches the view (the table only
+      // loads pages lazily; the export collects them, bounded by the cap, decision D28).
+      const valueColumns = valueColumnKeysOf(view.columns);
+      const fetchPage = async (
+        offset: number,
+        limit: number,
+      ): Promise<{ ok: true; result: ListResult } | { ok: false; error: { message: string } }> => {
+        const result = await supervisor.request({
+          requestId: '',
+          type: 'read.list',
+          kind: view.listName,
+          options: {
+            offset,
+            limit,
+            sort: view.sort,
+            filter: view.filter === '' ? undefined : view.filter,
+            columns: valueColumns.length > 0 ? valueColumns : undefined,
+          },
+        });
+        if (!result.ok) {
+          return { ok: false, error: { message: result.error.message } };
+        }
+        if (result.result.revision !== revision) {
+          // The document moved under the export: a half-old, half-new file would be worse than
+          // none. Say so instead of shipping it.
+          return {
+            ok: false,
+            error: {
+              message:
+                'the document changed while the table was being exported — nothing was downloaded',
+            },
+          };
+        }
+        return { ok: true, result: result.result };
+      };
+      const outcome = await collectTableRows(fetchPage);
+      if (!outcome.ok) {
+        set({ exportNotice: outcome.message });
+        return;
+      }
+      // WYSIWYG: the CSV carries exactly the table's visible columns, in its display order —
+      // including the issues column, whose counts come from the same shared helper the badges
+      // use (lib/issues.ts), so the file and the screen cannot disagree.
+      const csv = tableRowsToCsv(
+        view.columns,
+        outcome.rows,
+        issueCountsByRowPath(get().issues ?? []),
+      );
+      const base = `${safeDocumentBaseName(document.fileName)}-${view.itemKind}-rev${revision}`;
+      downloadTextFile(`${base}.csv`, csv, 'text/csv;charset=utf-8');
+      if (outcome.truncated) {
+        // A truncated export is NEVER silent (the advisor's condition for C4 part 2): the file
+        // holds the first `cap` rows and the UI says the file is partial and why.
+        set({
+          exportNotice:
+            `The table export is TRUNCATED: the current filter matches ${outcome.total} row${outcome.total === 1 ? '' : 's'}, ` +
+            `but one export is capped at ${TABLE_EXPORT_ROW_CAP} rows — the file holds the first ` +
+            `${TABLE_EXPORT_ROW_CAP} in the current sort order. Narrow the filter and export again ` +
+            `for the rest.`,
+        });
+      }
     },
   };
 });

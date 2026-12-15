@@ -56,7 +56,8 @@ biodivine-sbml-workbench/
 │   │   │                          protocol's error classes)
 │   │   ├── state/store.ts         Zustand store: status, incidents, document, issues, busy,
 │   │   │                          the issues-panel state (C2), the edit actions + dirty flag +
-│   │   │                          history state (C4 part 1, §4d) + the read-only
+│   │   │                          history state (C4 part 1, §4d), the save + table-export
+│   │   │                          actions (C4 part 2, §4e) + the read-only
 │   │   │                          `window.sbmlWorkbench` console handle (F-SHOWCASE subset)
 │   │   ├── lib/                   *** runs on the main thread ***
 │   │   │   ├── supervisor.ts      WorkerSupervisor: lifecycle, timeouts, restart from the last
@@ -72,11 +73,19 @@ biodivine-sbml-workbench/
 │   │   │   ├── identifiers.ts     the SId/metaid/sboTerm/number syntax checks of the editing UI
 │   │   │   │                      (the same patterns the library's validation and the edit
 │   │   │   │                      helpers enforce) + the unique-id suggestions (C4 part 1)
-│   │   │   └── download.ts        Blob + anchor downloads (the issue exports; no network)
+│   │   │   ├── download.ts        Blob + anchor downloads (the issue + table exports; no network)
+│   │   │   ├── saveFile.ts        the F-SAVE file side (C4 part 2, §4e, D27): the filename rules,
+│   │   │   │                      the once-per-session notice flag (sessionStorage), the File
+│   │   │   │                      System Access write path + the download fallback
+│   │   │   ├── issueExport.ts     the shared validation-report export (the panel's buttons and
+│   │   │   │                      the Export menu call this one implementation — no drift)
+│   │   │   └── tableExport.ts     the table CSV export (C4 part 2, §4e, D28): WYSIWYG cell text,
+│   │   │                          the paged collector with the 10 000-row cap + honest truncation
 │   │   ├── components/            TopBar, WorkerStatusChip, ExamplesGallery, ErrorBanner,
 │   │   │                          GroupTableView, Navigator, StatusBar + IssuesPanel (C2),
 │   │   │                          EditableAttribute (the inspector's editable form field,
-│   │   │                          C4 part 1), CreateObjectDialog + ConfirmDialog (C4 part 1)
+│   │   │                          C4 part 1), CreateObjectDialog + ConfirmDialog (C4 part 1),
+│   │   │                          ExportMenu + SaveNoticeDialog (C4 part 2, §4e)
 │   │   ├── views/                 WelcomeView, OverviewView, GroupView, InspectorPane
 │   │   ├── math/                  the F-MATH display layer (task C3): renderMath.ts (MathNode
 │   │   │                          JSON → presentation MathML, DOM-built — injection-free),
@@ -451,6 +460,54 @@ originals until C6's `rename_sid`). Namespaced attributes (`qual:id`, …) are r
 form until C8. Reordering (`edit.move`) is implemented, tested at the worker level, and has no
 UI yet (P2, C10). Package-object creation refuses with an honest "enable the package first (task
 C8)" error — the namespace machinery exists, the B3 helper does not.
+
+## 4e. Saving and exporting (SPEC §8 F-SAVE — as built at C4 part 2)
+
+The save and export surface (task C4 part 2, GC4B; decisions D27/D28). All of it lives on the UI
+side — no protocol message was added: saving reuses the read-only `session.serialize`, and the
+table export reuses `read.list`.
+
+**The save flow.** The File menu's `Save` item (and Ctrl/Cmd+S) calls the store's `requestSave()`.
+With no document open it is a no-op. Otherwise the store checks the once-per-session notice flag
+(`lib/saveFile.ts`, a `sessionStorage` key): unseen → it opens `SaveNoticeDialog` (the spec's
+"the first time per session, a notice explains that the formatting inside tags may change … while
+the content is preserved"); seen → it saves directly. Confirming the notice acknowledges it (sets
+the flag) and saves; cancelling saves nothing and leaves the flag unset, so the next request shows
+it again. `performSave()` then issues ONLY `session.serialize` — **saving is not a transaction**:
+no history entry, no revision bump, no re-validation (the advisor's C4B condition, proven at the
+store level in `tests/storeSave.test.ts` and end-to-end in `e2e/save.spec.ts`). On success it
+clears the dirty marker (the title's ● and the beforeunload guard clear with it).
+
+**The two write paths** (`lib/saveFile.ts`, decision D27). `fileSystemAccessAvailable()` reads
+`window.showSaveFilePicker` at CALL time (never cached), so a test can stub it away. When present,
+the save goes through the File System Access picker (`showSaveFilePicker({ suggestedName })` →
+`createWritable().write(xml).close()`); a dismissed picker (AbortError) is a clean `cancelled` and
+a non-abort picker failure falls back to the download. When absent, `downloadTextFile` writes a
+Blob. The suggested name comes from `saveFileNameFor(document.saveFileName)`: the picker and the
+gallery remember a filename, drag-drop/paste/new documents do not (they save as `model.xml`); a
+remembered name keeps its `.xml`/`.sbml` extension, anything else gets `.xml` appended. After a
+successful picker save, the handle's own name becomes the remembered name (save-back continuity).
+True handle-based save-back needs `showOpenFilePicker` at open time — recorded as a follow-up, not
+a C4B change.
+
+**The Export menu** (`components/ExportMenu.tsx`) is the single entry point the brief names:
+- *Validation report… CSV/JSON* — wires C2's export through the shared `lib/issueExport.ts`, so
+  the menu and the issues panel's buttons produce byte-identical files from one implementation.
+  Disabled until validation has produced a non-empty visible list.
+- *Current table… CSV* — exports the table on screen with its CURRENT filter and sort. The table
+  publishes its query state (list, filter, sort, visible columns) to the store as `activeTable`;
+  `exportTableCsv()` re-queries `read.list` with those exact options, paging (1 000/page) up to the
+  10 000-row cap (`lib/tableExport.ts`, decision D28). The CSV is WYSIWYG: the visible columns in
+  display order, RFC 4180 quoting via C2's `csvField`, full rate-law/math XML, raw text for a
+  malformed value. A document that changes under the export aborts with a notice instead of
+  shipping a mixed file; a truncated export downloads the capped file AND raises an honest
+  `exportNotice` (the ErrorBanner block) — never a silently partial CSV.
+- *Network graph… SVG/PNG* — DISABLED with a tooltip naming C7 (F-NET); the menu must not promise
+  what the app cannot do.
+
+**The save/export banners.** `ErrorBanner` carries two new non-fatal blocks since C4 part 2:
+`saveError` (the bytes did not reach the disk — the document is untouched) and `exportNotice`
+(most importantly the truncation report).
 
 ## 5. Build and gates
 

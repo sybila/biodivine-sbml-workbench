@@ -267,7 +267,7 @@ describe('the stale-result discipline (the advisor\\u2019s condition for C2)', (
 describe('the issues panel selection (task C2)', () => {
   function withIssues(issues: Issue[]): void {
     useWorkbench.setState({
-      document: { fileName: 'a.xml', revision: 1, summary: SUMMARY },
+      document: { fileName: 'a.xml', revision: 1, summary: SUMMARY, saveFileName: null },
       issues,
       issuesRevision: 1,
     });

@@ -3,19 +3,24 @@
  * URL, Examples, Save/Download, Recent), Undo/Redo, Validate, the settings, and 'About this
  * library'").
  *
- * At C1 the wired items are New (the blank document — with a model and one compartment, and
- * validating cleanly, since task C4 part 1), Open… (the file picker) and Examples; the rest are
- * present and honestly disabled with the task they land in (Open URL is F-OPEN's P1, Save/Download
- * is F-SAVE, Recent is C9). Undo/Redo are the snapshot history of spec section 4.6 (task C4 part
- * 1): enabled while the history has the state to move to. Validate (task C2, F-VALIDATE) re-runs
- * the checks on demand; validation also runs automatically after open and after each edit
- * transaction, debounced by 400 ms. The theme toggle and the shortcut sheet are here too
+ * The wired items are New (the blank document — with a model and one compartment, and validating
+ * cleanly, since task C4 part 1), Open… (the file picker), Examples and — since task C4 part 2 —
+ * Save (spec section 8 F-SAVE: the File System Access picker where the browser offers it, a
+ * download otherwise; the first save of a tab session shows the formatting notice first). The
+ * Export menu beside it gathers the exports that exist (the validation report CSV/JSON from C2,
+ * the current table as CSV); the graph entries are disabled with a tooltip naming C7, which owns
+ * them. The rest are present and honestly disabled with the task they land in (Open URL is
+ * F-OPEN's P1, Recent is C9). Undo/Redo are the snapshot history of spec section 4.6 (task C4
+ * part 1): enabled while the history has the state to move to. Validate (task C2, F-VALIDATE)
+ * re-runs the checks on demand; validation also runs automatically after open and after each
+ * edit transaction, debounced by 400 ms. The theme toggle and the shortcut sheet are here too
  * (section 7.2).
  */
 
 import { useEffect, useRef, useState } from 'react';
 import styles from './components.module.css';
 import { WorkerStatusChip } from './WorkerStatusChip';
+import { ExportMenu } from './ExportMenu';
 import { useWorkbench, type Theme } from '../state/store';
 
 interface TopBarProps {
@@ -42,6 +47,9 @@ export function TopBar({
   const canRedo = useWorkbench((state) => state.canRedo);
   const undo = useWorkbench((state) => state.undo);
   const redo = useWorkbench((state) => state.redo);
+  const hasDocument = useWorkbench((state) => state.document !== null);
+  const saving = useWorkbench((state) => state.saving);
+  const requestSave = useWorkbench((state) => state.requestSave);
 
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -134,10 +142,19 @@ export function TopBar({
             <button
               type="button"
               role="menuitem"
-              disabled
-              title="Save and download land with task C4"
+              disabled={busy || saving || !hasDocument}
+              data-testid="save-document"
+              title={
+                hasDocument
+                  ? 'Save the document as XML (Ctrl/Cmd+S) — the first save of a session shows a notice about the formatting inside tags (spec section 8, F-SAVE)'
+                  : 'Open a document to save it'
+              }
+              onClick={() => {
+                setMenuOpen(false);
+                requestSave();
+              }}
             >
-              Save / Download <span className={styles.menuHint}>C4</span>
+              Save <span className={styles.menuHint}>Ctrl/Cmd+S</span>
             </button>
             <button
               type="button"
@@ -158,6 +175,8 @@ export function TopBar({
           </div>
         ) : null}
       </div>
+
+      <ExportMenu />
 
       <button
         type="button"

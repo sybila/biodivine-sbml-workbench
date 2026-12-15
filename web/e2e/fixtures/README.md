@@ -39,3 +39,10 @@ another source, so no third-party licence chain applies:
   rule 20517 (plus its not-validated note). The document is self-authored by the library (no
   third-party source, no licence chain). It drives the F-EDIT acceptance criterion "repairing
   the README example (missing `constant` on a compartment) through the form clears rule 20517".
+- `table_export_selfauthored.xml` (task C4 part 2) — a minimal valid Level 3 Version 2 document
+  whose species NAMES contain commas and double quotes (`Acetate, "bound"`,
+  `Citrate, trans-aconitate`, plus a plain `Malate`). It drives the F-SAVE table CSV export
+  acceptance end-to-end: the exported file must quote those fields per RFC 4180 (the advisor's
+  condition "including at least one row with a comma/quote/newline" — newlines cannot occur in
+  XML attribute values, so that case is unit-tested instead). Self-authored; no third-party
+  source, no licence chain.

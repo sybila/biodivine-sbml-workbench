@@ -28,7 +28,8 @@ import {
   RATE_LAW_COLUMN,
   type TableColumn,
 } from '../lib/tableColumns';
-import { rowPathOfPath } from '../lib/issues';
+import { issueCountsByRowPath } from '../lib/issues';
+import { valueColumnKeysOf } from '../lib/tableExport';
 import { formatReactionEquation } from '../lib/reactionEquation';
 import { CreateObjectDialog } from './CreateObjectDialog';
 import type { AttributeValueRead, ListRow, OutlineGroup } from '../protocol/messages';
@@ -44,21 +45,12 @@ const visibleByKind = new Map<string, string[]>();
 /** The issues per element path (spec section 8 F-VALIDATE's badges; the full issue panel is
  *  task C2 — this is the wiring the C2 AC builds on). An issue badges the ROW that owns its
  *  element: a `speciesReference` issue badges the REACTION row containing it (the row whose path
- *  `rowPathOfPath` resolves to), so a row's badge means "issues on this element or inside it". */
+ *  `rowPathOfPath` resolves to), so a row's badge means "issues on this element or inside it".
+ *  The counting itself lives in `lib/issues.ts` so the table CSV export (task C4 part 2) reads
+ *  the same numbers the badges show. */
 function useIssueCounts(): Map<string, number> {
   const issues = useWorkbench((state) => state.issues);
-  return useMemo(() => {
-    const counts = new Map<string, number>();
-    if (issues !== null) {
-      for (const issue of issues) {
-        const rowPath = rowPathOfPath(issue.element.path);
-        if (rowPath !== null) {
-          counts.set(rowPath, (counts.get(rowPath) ?? 0) + 1);
-        }
-      }
-    }
-    return counts;
-  }, [issues]);
+  return useMemo(() => (issues === null ? new Map() : issueCountsByRowPath(issues)), [issues]);
 }
 
 function truncate(text: string, max: number): string {
@@ -75,7 +67,6 @@ function formatTypedValue(value: string | number | boolean | null): string {
   return String(value);
 }
 
-const IDENTITY_KEYS = new Set(['id', 'name', 'metaid']);
 const UNSORTABLE_KEYS = new Set([EQUATION_COLUMN, RATE_LAW_COLUMN, MATH_XML_COLUMN, 'issues']);
 
 /** One cell's content. A malformed value is shown raw with a red marker AND the parse error
@@ -205,6 +196,7 @@ export function GroupTableView({
   const revision = useWorkbench((state) => state.document?.revision ?? -1);
   const fetchList = useWorkbench((state) => state.fetchList);
   const navigate = useWorkbench((state) => state.navigate);
+  const setActiveTable = useWorkbench((state) => state.setActiveTable);
   /** The unmodelled-level gate (spec section 8 F-OPEN): no resolved model → read-only. */
   const readOnlyLevel = useWorkbench((state) => state.document?.summary.hasModel === false);
 
@@ -283,21 +275,28 @@ export function GroupTableView({
   );
 
   /** The columns whose values the worker must read typed for this page: the attribute columns
-   *  plus `mathXml` (identity and equation/rate-law ride on the row itself). */
+   *  plus `mathXml` (identity and equation/rate-law ride on the row itself). The computation is
+   *  shared with the table CSV export (`lib/tableExport.ts`) so the export requests exactly the
+   *  columns the table shows. */
   const valueColumns = useMemo(
-    () =>
-      visibleColumns
-        .map((column) => column.key)
-        .filter(
-          (key) =>
-            !IDENTITY_KEYS.has(key) &&
-            key !== EQUATION_COLUMN &&
-            key !== RATE_LAW_COLUMN &&
-            key !== 'issues',
-        ),
+    () => valueColumnKeysOf(visibleColumns.map((column) => column.key)),
     [visibleColumns],
   );
   const columnsSignature = valueColumns.join(',');
+
+  // Publish the query state to the store (task C4 part 2): the Export menu's "current table,
+  // current filter" reads it. The cleanup clears it on unmount and on every change, so the
+  // export always reflects the table that is on screen — never a previous group's query.
+  useEffect(() => {
+    setActiveTable({
+      listName: group.listName,
+      itemKind: group.itemKind,
+      filter: debouncedFilter,
+      sort,
+      columns: visibleColumns.map((column) => column.key),
+    });
+    return () => setActiveTable(null);
+  }, [group.listName, group.itemKind, debouncedFilter, sort, visibleColumns, setActiveTable]);
 
   /** The page fetch: ONE `read.list` request answers the page — rows, typed values, equation
    *  data and rate-law MathML included (spec section 4.4; the one-request-per-page invariant). */
