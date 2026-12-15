@@ -49,6 +49,22 @@ used (§10.1); library tasks branch from `integration/workbench`.
 
 ## Latest gate results
 
+### GM1 — `scripts/verify.sh` run (2026-12-15, this machine; full log `/sandbox/verify-gm1.log`)
+
+The milestone run, after the M1 report, the open-everything sweep test, the e2e console
+assertion and the screenshot set landed (commit `c3db407`).
+
+| Gate | Result |
+| --- | --- |
+| 1. `cargo fmt -- --check` + `cargo clippy --target wasm32-unknown-unknown -D warnings` (`wasm/`) | **pass** (the Rust crate is untouched by GM1; the library checkout stays on `integration/workbench` @ `282f557`, `git status --porcelain` empty before and after) |
+| 2. `scripts/build-wasm.sh` (wasm-pack 0.15.1, `--target web --release`) | **pass** (`web/src/wasm-pkg` produced) |
+| 3. `npm run lint` / `npm run typecheck` (app + worker) / `npm run format:check` | **pass** |
+| 3b. honest UI copy audit | **pass** |
+| 4. `npm test` (Vitest) | **pass — 181 tests / 17 files** (the C3 180 + the new `openEverythingSweep.test.ts`, which re-wrote `docs/m1-sweep-results.md` byte-identically — the tree stayed clean) |
+| 5. `npm run build` + `scripts/check-budgets.mjs` | **pass** — JS **218.5 KB gz** of all emitted `.js`, budget 400 KB; wasm **714.3 KB gz**, budget 900 KB |
+| 6. `npx playwright test` against `vite preview` | **pass — 39 tests** (including the gallery sweep with its new strict console-error assertion) |
+| summary | **failed: 0, skipped: 0** |
+
 ### C0 — `scripts/verify.sh` run (2026-12-14, this machine, full log `/sandbox/verify-c0.log`)
 
 | Gate | Result |
