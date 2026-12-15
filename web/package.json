@@ -16,6 +16,11 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@codemirror/autocomplete": "^6.20.4",
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/lint": "^6.9.8",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.3",
     "@tanstack/react-table": "^8.21.3",
     "@tanstack/react-virtual": "^3.15.0",
     "dompurify": "^3.5.1",

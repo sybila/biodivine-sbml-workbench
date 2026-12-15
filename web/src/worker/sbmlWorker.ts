@@ -6,14 +6,17 @@
  * schemas, dispatches it, and answers with the typed response envelope. The UI thread never
  * loads the wasm module; this file is the only importer of `../wasm-pkg` in the app.
  *
- * Messages whose implementing task has not landed yet (the formula, notes, rename and package
- * edits, and the `read.references` read) are answered with a typed `notImplemented` error, so the
- * protocol surface is complete from task C0 on (spec section 4.3). The navigator reads
+ * Messages whose implementing task has not landed yet (the notes, rename and package edits, and
+ * the `read.references` read) are answered with a typed `notImplemented` error, so the protocol
+ * surface is complete from task C0 on (spec section 4.3). The navigator reads
  * (`read.list`, `read.outline`, `read.search`) landed with task C1 (GC1A); the inspector reads
  * (`read.object`, `read.children`, `read.rawXml`) and the `read.list` filter/sort/columns
  * options landed with task C1 (GC1B); `read.math` — the formula tree behind F-MATH — landed with
  * task C3 (GC3); the attribute-edit family and the snapshot history (`history.undo`/`redo`/
- * `state`) landed with task C4 part 1 (GC4A, spec sections 4.6 and 8 F-EDIT).
+ * `state`) landed with task C4 part 1 (GC4A, spec sections 4.6 and 8 F-EDIT); and the formula
+ * editing (`edit.setMath` — one transaction — plus the stateless `edit.checkMath` diagnostics
+ * and the `read.mathScope` autocomplete source) landed with task C5 (GC5, spec section 8
+ * F-MATH).
  */
 
 import {
@@ -83,6 +86,7 @@ const TRANSACTIONAL_EDITS = new Set<WorkerRequest['type']>([
   'edit.remove',
   'edit.duplicate',
   'edit.move',
+  'edit.setMath',
   'history.undo',
   'history.redo',
 ]);
@@ -150,6 +154,15 @@ async function dispatch(request: WorkerRequest): Promise<unknown> {
         field: request.field,
       });
     }
+    case 'read.mathScope': {
+      // The scope is usable without a target (the model-wide identifiers); a target only adds
+      // the kinetic law's local parameters, so an unresolvable one is the session's problem to
+      // answer as notFound — but the message-less derivation runs regardless.
+      if (request.handle === undefined && request.path === undefined) {
+        return session.mathScope({});
+      }
+      return session.mathScope({ handle: request.handle, path: request.path });
+    }
     case 'validate':
       return { revision: session.currentRevision, issues: session.validate() };
 
@@ -205,6 +218,19 @@ async function dispatch(request: WorkerRequest): Promise<unknown> {
       }
       return await session.move({ handle: request.handle, path: request.path }, request.newIndex);
     }
+    case 'edit.setMath': {
+      if (request.handle === undefined && request.path === undefined) {
+        throw new InvalidRequest('edit.setMath needs at least one of handle or path');
+      }
+      return await session.setMath(
+        { handle: request.handle, path: request.path },
+        request.field,
+        request.infixText,
+      );
+    }
+    case 'edit.checkMath':
+      // The formula-syntax check: stateless diagnostics, never a transaction (task C5).
+      return session.checkMath(request.infixText);
 
     // --- The snapshot history (task C4 part 1; spec section 4.6) --------------------------------
     case 'history.undo':
@@ -216,7 +242,6 @@ async function dispatch(request: WorkerRequest): Promise<unknown> {
 
     // --- The families whose implementing task has not landed (spec section 9.1) ---------------
     case 'read.references': // C6 (needs B2/A4)
-    case 'edit.setMath': // C5 (formula editing; needs B1/A3)
     case 'edit.setNotes': // C4 part 2 (P1)
     case 'edit.renameSid': // C6 (needs B2)
     case 'edit.enablePackage': // C8 (needs B3)

@@ -173,8 +173,11 @@ export function kineticLawMathXml(reaction: OutlineElement): string | null {
 
 /** The MathML fields of an element (spec section 8 F-INSPECT): a `<math>` direct child is the
  *  field `math` (the rules, the initial assignments, the constraints); a `<math>` below a named
- *  child is `<child>.math` (`kineticLaw.math` of a reaction, ...). The inspector renders a field
- *  with `read.math`, addressed by the OBJECT's path plus the field name (task C3). */
+ *  child is `<child>.math` (`kineticLaw.math` of a reaction, ...); a `<math>` below an item of a
+ *  `listOf*` container is `<item>.math` (an event's `trigger.math` — the trigger sits inside
+ *  `listOfTriggers`, task C5). The inspector renders a field with `read.math`, addressed by the
+ *  OBJECT's path plus the field name (task C3); the worker's field walk resolves the same names
+ *  (through the list containers). */
 export function mathFieldsOf(element: OutlineElement): Array<{ field: string; xml: string }> {
   const fields: Array<{ field: string; xml: string }> = [];
   for (const child of element.childElements()) {
@@ -185,6 +188,19 @@ export function mathFieldsOf(element: OutlineElement): Array<{ field: string; xm
     for (const grand of child.childElements()) {
       if (grand.localName() === 'math') {
         fields.push({ field: `${child.localName()}.math`, xml: grand.toXmlString() });
+      }
+    }
+    // The `listOf*` containers (task C5): an event's triggers and event assignments sit in
+    // `listOfTriggers`/`listOfEventAssignments`, and their items carry the `<math>`. The field
+    // takes the ITEM's name (`trigger.math`), which is what `read.math` and `edit.setMath`
+    // resolve through the container.
+    if (child.localName().startsWith('listOf')) {
+      for (const item of child.childElements()) {
+        for (const deep of item.childElements()) {
+          if (deep.localName() === 'math') {
+            fields.push({ field: `${item.localName()}.math`, xml: deep.toXmlString() });
+          }
+        }
       }
     }
   }

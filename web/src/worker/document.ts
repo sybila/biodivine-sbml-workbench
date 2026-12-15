@@ -21,11 +21,14 @@ import type {
   ReadListOptions,
   ChildrenResult,
   Handle,
+  InfixVerdict,
   Issue,
   ListResult,
   ListRow,
+  MathCheckResult,
   MathJsonNode,
   MathResult,
+  MathScopeResult,
   ObjectAttribute,
   ObjectResult,
   OutlineResult,
@@ -96,6 +99,82 @@ type XmlElement = sbml.XmlElement;
  *  spec section 8 F-MATH: "Formulas the printer cannot render losslessly ... open in raw XML mode
  *  with an explanation"). */
 const UNREPRESENTABLE_MATH_KINDS = new Set(['semantics', 'annotation', 'annotation-xml']);
+
+/** Validates the A3 bridge's `toInfix` answer (a plain JS object) against the protocol's shape:
+ *  a malformed verdict is a worker-internal problem, never a cast through (spec section 10.3). */
+function toInfixVerdict(raw: unknown): InfixVerdict {
+  if (typeof raw !== 'object' || raw === null) {
+    throw new Error('the infix bridge answered a value that is not an object');
+  }
+  const record = raw as {
+    text?: unknown;
+    losslesslyEditable?: unknown;
+    marker?: unknown;
+    offenders?: unknown;
+  };
+  if (
+    typeof record.text !== 'string' ||
+    typeof record.losslesslyEditable !== 'boolean' ||
+    typeof record.marker !== 'string' ||
+    !Array.isArray(record.offenders)
+  ) {
+    throw new Error('the infix bridge answered an object without the A3 contract fields');
+  }
+  const offenders = record.offenders.flatMap((entry) => {
+    if (
+      typeof entry === 'object' &&
+      entry !== null &&
+      typeof (entry as { xml?: unknown }).xml === 'string' &&
+      typeof (entry as { opaque?: unknown }).opaque === 'boolean'
+    ) {
+      return [
+        { xml: (entry as { xml: string }).xml, opaque: (entry as { opaque: boolean }).opaque },
+      ];
+    }
+    return [];
+  });
+  return {
+    text: record.text,
+    losslesslyEditable: record.losslesslyEditable,
+    marker: record.marker,
+    offenders,
+  };
+}
+
+/** Reads the structured syntax-error list off a thrown `SbmlValueError` (the A3 bridge's
+ *  `parseInfix` failure model): `null` when the thrown value is not that shape, so the caller
+ *  rethrows anything else untouched. The spans are the UTF-16 code-unit offsets the bridge
+ *  exposes (task A3) — they slice the editor's JavaScript string directly. */
+function syntaxSpansOf(
+  error: unknown,
+): Array<{ start: number; end: number; message: string }> | null {
+  if (typeof error !== 'object' || error === null) {
+    return null;
+  }
+  const record = error as { name?: unknown; errors?: unknown };
+  if (record.name !== 'SbmlValueError' || !Array.isArray(record.errors)) {
+    return null;
+  }
+  const spans = record.errors.flatMap((entry) => {
+    if (
+      typeof entry === 'object' &&
+      entry !== null &&
+      typeof (entry as { start?: unknown }).start === 'number' &&
+      typeof (entry as { end?: unknown }).end === 'number' &&
+      typeof (entry as { message?: unknown }).message === 'string'
+    ) {
+      return [
+        {
+          start: (entry as { start: number }).start,
+          end: (entry as { end: number }).end,
+          message: (entry as { message: string }).message,
+        },
+      ];
+    }
+    return [];
+  });
+  return spans;
+}
 
 let loaded: typeof sbml | null = null;
 
@@ -671,13 +750,33 @@ export class DocumentSession {
   math(target: ObjectTarget & { field: string }): MathResult {
     const element = this.resolveObjectTarget(target);
     // The field addresses the `<math>` element below the object: `math` (a direct child), or
-    // `<child>.math` (`kineticLaw.math`, `trigger.math`, ...).
+    // `<child>.math` (`kineticLaw.math`, `trigger.math`, ...). A segment that is not a direct
+    // child resolves through a `listOf*` container's items (task C5: an event's trigger sits in
+    // `listOfTriggers`, and `mathFieldsOf` names the field after the item).
     let current: OutlineElement | null = element;
     for (const segment of target.field.split('.')) {
       if (current === null) {
         break;
       }
-      current = current.childElements().find((child) => child.localName() === segment) ?? null;
+      const direct: OutlineElement | undefined = current
+        .childElements()
+        .find((child) => child.localName() === segment);
+      if (direct !== undefined) {
+        current = direct;
+        continue;
+      }
+      let throughList: OutlineElement | null = null;
+      for (const child of current.childElements()) {
+        if (!child.localName().startsWith('listOf')) {
+          continue;
+        }
+        const item = child.childElements().find((candidate) => candidate.localName() === segment);
+        if (item !== undefined) {
+          throughList = item;
+          break;
+        }
+      }
+      current = throughList;
     }
     if (current === null || current.localName() !== 'math') {
       throw new InvalidRequest(`read.math: the object has no field "${target.field}"`);
@@ -694,11 +793,51 @@ export class DocumentSession {
         reason:
           'the <math> element is outside the MathML subset the library models, so no typeset form exists; the stored XML is shown instead.',
         tree: null,
+        infix: null,
       };
     }
-    const problems = new Set<string>();
-    const labels = this.ciLabelIndex();
     const toFree: Array<{ free(): void }> = [];
+    toFree.push(node);
+    try {
+      // The A3 bridge's verdict on the same formula (task C5): the infix text, the lossless
+      // editability verdict and the offenders — computed here so the editor's open/refuse
+      // decision needs no second request. `toInfix` answers a plain object; validate it at the
+      // boundary (spec section 10.3).
+      const infixVerdict = toInfixVerdict(node.toInfix());
+      const { tree, problems } = this.walkFormula(node, this.ciLabelIndex(), toFree);
+      if (problems.size > 0) {
+        const listed = [...problems].join(', ');
+        return {
+          ...base,
+          representable: false,
+          reason: `the formula contains ${listed}. The workbench typesets only what the formula tree can represent faithfully, so the stored XML is shown instead of a rendering that would be wrong.`,
+          tree: null,
+          infix: infixVerdict,
+        };
+      }
+      return { ...base, representable: true, reason: null, tree, infix: infixVerdict };
+    } finally {
+      // Read-convert-drop (spec section 5.1 rule 6): nothing the walk created outlives the call.
+      for (const wrapper of toFree) {
+        try {
+          wrapper.free();
+        } catch {
+          // A wrapper the garbage collector already finalised; nothing to drop.
+        }
+      }
+    }
+  }
+
+  /** The shared walk of a `MathNode` tree into the protocol's JSON tree, with the renderer's
+   *  representability verdict accumulated in `problems` (task C3; task C5 reuses it for the
+   *  editor's live preview). Every wrapper the walk touches is pushed onto `toFree` by the
+   *  caller's ownership (read-convert-drop, spec section 5.1 rule 6). */
+  private walkFormula(
+    node: sbml.MathNode,
+    labels: Map<string, string>,
+    toFree: Array<{ free(): void }>,
+  ): { tree: MathJsonNode; problems: Set<string> } {
+    const problems = new Set<string>();
     const walk = (formula: sbml.MathNode): MathJsonNode => {
       const kind = formula.kind();
       if (UNREPRESENTABLE_MATH_KINDS.has(kind)) {
@@ -718,9 +857,9 @@ export class DocumentSession {
       };
       const owner = formula.element();
       toFree.push(owner);
-      // `sbml:units` on a `cn` (the L3 style renders it after the number). The wrapper has no
-      // units accessor (API-FINDINGS C3-1), so the raw element answers it; the local-name-first
-      // scan mirrors the library's own `Cn::units`.
+      // `sbml:units` on a `cn` (the L3 style renders it after the number). The wrapper has a
+      // units accessor since task A3 (`cnUnits`), but the raw element's local-name scan is the
+      // reading C3 pinned (API-FINDINGS C3-1) and stays: one source for both request types.
       if (kind === 'cn') {
         for (const attribute of owner.attributes()) {
           if (attribute.name === 'units') {
@@ -754,28 +893,119 @@ export class DocumentSession {
       }
       return entry;
     };
+    return { tree: walk(node), problems };
+  }
+
+  /** Parses formula text for the infix editor's diagnostics (task C5, spec section 8 F-MATH):
+   *  the library's `math::infix` parser through the A3 bridge, in a throwaway probe document —
+   *  the check is stateless, needs no open document and is never a transaction. Syntax errors
+   *  come back as DATA (`{start, end, message}`, spans in UTF-16 code-unit offsets — the bridge's
+   *  conversion, slice-able in the editor), never as protocol errors. On success the parsed tree
+   *  rides along as the live preview, or `null` when the renderer cannot typeset it faithfully
+   *  (the same representability verdict `read.math` applies). */
+  checkMath(infixText: string): MathCheckResult {
+    const probe = sbml.SbmlDocument.createBlank();
     try {
-      const tree = walk(node);
-      if (problems.size > 0) {
-        const listed = [...problems].join(', ');
-        return {
-          ...base,
-          representable: false,
-          reason: `the formula contains ${listed}. The workbench typesets only what the formula tree can represent faithfully, so the stored XML is shown instead of a rendering that would be wrong.`,
-          tree: null,
-        };
+      let node: sbml.MathNode;
+      try {
+        node = sbml.MathNode.parseInfix(probe, infixText);
+      } catch (error) {
+        const spans = syntaxSpansOf(error);
+        if (spans === null) {
+          throw error;
+        }
+        return { errors: spans, tree: null };
       }
-      return { ...base, representable: true, reason: null, tree };
+      const toFree: Array<{ free(): void }> = [];
+      toFree.push(node);
+      try {
+        // The preview resolves ci labels against the OPEN document when there is one (the probe
+        // document holds no objects); the parse itself does not depend on it.
+        const labels = this.doc === null ? new Map<string, string>() : this.ciLabelIndex();
+        const { tree, problems } = this.walkFormula(node, labels, toFree);
+        return { errors: [], tree: problems.size > 0 ? null : tree };
+      } finally {
+        for (const wrapper of toFree) {
+          try {
+            wrapper.free();
+          } catch {
+            // already finalised
+          }
+        }
+      }
     } finally {
-      // Read-convert-drop (spec section 5.1 rule 6): nothing the walk created outlives the call.
-      for (const wrapper of toFree) {
-        try {
-          wrapper.free();
-        } catch {
-          // A wrapper the garbage collector already finalised; nothing to drop.
+      probe.free();
+    }
+  }
+
+  /** The identifiers in scope for a formula at `target` (task C5): the object index's species,
+   *  parameters, compartments, reactions and function definitions — derived from the index,
+   *  never hardcoded — plus the kinetic law's own local parameters when the target addresses a
+   *  reaction or a kinetic law with them. */
+  mathScope(target: { handle?: Handle; path?: string }): MathScopeResult {
+    const scopeKind = (listName: string): MathScopeResult['identifiers'][number]['kind'] | null => {
+      switch (listName) {
+        case 'listOfSpecies':
+          return 'species';
+        case 'listOfParameters':
+          return 'parameter';
+        case 'listOfCompartments':
+          return 'compartment';
+        case 'listOfReactions':
+          return 'reaction';
+        case 'listOfFunctionDefinitions':
+          return 'functionDefinition';
+        default:
+          return null;
+      }
+    };
+    const identifiers: MathScopeResult['identifiers'] = [];
+    for (const entry of this.objectIndex()) {
+      if (entry.id === null || entry.listName === null) {
+        continue;
+      }
+      const kind = scopeKind(entry.listName);
+      if (kind !== null) {
+        identifiers.push({ name: entry.id, kind, label: entry.name });
+      }
+    }
+    // The kinetic law's local parameters are scoped to THAT law only: they join the scope when
+    // the editor addresses a reaction (or the kinetic law itself).
+    if (target.handle !== undefined || target.path !== undefined) {
+      let resolved: OutlineElement | null = null;
+      try {
+        resolved = this.resolveObjectTarget(target);
+      } catch {
+        resolved = null; // an unresolvable target simply has no local scope
+      }
+      if (resolved !== null) {
+        const kineticLaw =
+          resolved.localName() === 'kineticLaw'
+            ? resolved
+            : (resolved.childElements().find((child) => child.localName() === 'kineticLaw') ??
+              null);
+        if (kineticLaw !== null) {
+          // The kinetic law's local parameters live in `listOfLocalParameters` (the SBML name;
+          // `listOfParameters` is the MODEL's parameter list, a different scope).
+          const parameters = kineticLaw
+            .childElements()
+            .find((child) => child.localName() === 'listOfLocalParameters');
+          if (parameters !== undefined) {
+            for (const parameter of parameters.childElements()) {
+              const name = identifierOf(parameter, 'id');
+              if (name !== null) {
+                identifiers.push({
+                  name,
+                  kind: 'localParameter',
+                  label: identifierOf(parameter, 'name'),
+                });
+              }
+            }
+          }
         }
       }
     }
+    return { revision: this.revision, identifiers };
   }
 
   /** The `ci` → object-name map of the open document (the renderer's "labels by name" mode):
@@ -1122,6 +1352,26 @@ export class DocumentSession {
   async move(target: { handle?: Handle; path?: string }, newIndex: number): Promise<EditResult> {
     const address = this.editAddress(target);
     return this.applyEditTransaction({ op: 'move', path: address.path, newIndex });
+  }
+
+  /** Replaces (or creates) a formula site's `<math>` with the tree the infix text denotes (task
+   *  C5, spec section 8 F-MATH). ONE transaction: the helper parses the text with the library's
+   *  `math::infix` parser and attaches the tree in a single `editApply` call, so "Apply" in the
+   *  editor is exactly one history entry. The field addresses the site like `read.math` does
+   *  (`math`, `kineticLaw.math`, `trigger.math`); the helper checks the addressed element
+   *  actually owns that site. */
+  async setMath(
+    target: { handle?: Handle; path?: string },
+    field: string,
+    infixText: string,
+  ): Promise<EditResult> {
+    const address = this.editAddress(target);
+    return this.applyEditTransaction({
+      op: 'setMath',
+      path: address.path,
+      field,
+      infixText,
+    });
   }
 
   /** Undo (spec section 4.6): re-parses the previous snapshot. A clean no-op (the current state,

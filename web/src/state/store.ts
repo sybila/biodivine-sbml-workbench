@@ -223,6 +223,17 @@ interface WorkbenchState {
     path?: string;
     field: string;
   }): Promise<ParseResult<'read.math'>>;
+  /** The identifiers in scope for the formula at `target` (task C5): the autocomplete source of
+   *  the infix editor — model-wide species, parameters, compartments, reactions and function
+   *  definitions, plus the kinetic law's local parameters when the target addresses one. */
+  fetchMathScope(target: {
+    handle?: Handle;
+    path?: string;
+  }): Promise<ParseResult<'read.mathScope'>>;
+  /** The formula-syntax check behind the infix editor (task C5): the parser's findings (spans in
+   *  UTF-16 offsets) plus the parsed tree for the live preview. NOT a transaction — the document
+   *  does not move; "Apply" is {@link setMath}. */
+  checkMath(infixText: string): Promise<ParseResult<'edit.checkMath'>>;
   /** One element's raw XML (the inspector's collapsible raw view), by handle or path. */
   fetchRawXml(target: { handle?: Handle; path?: string }): Promise<ParseResult<'read.rawXml'>>;
   /** One attribute edit (spec section 8 F-EDIT; decision D23: the UI commits on blur/Enter/
@@ -253,6 +264,14 @@ interface WorkbenchState {
   duplicateObject(target: { handle?: Handle; path?: string }): Promise<EditOutcome>;
   /** Moves one element within its parent (the reorder UI is C10's P2). */
   moveObject(target: { handle?: Handle; path?: string }, newIndex: number): Promise<EditOutcome>;
+  /** Replaces (or creates) a formula site's `<math>` with the tree the infix text denotes (task
+   *  C5, spec section 8 F-MATH): the editor's "Apply" — EXACTLY ONE transaction, one history
+   *  entry, then the normal validation hook fires. */
+  setMath(
+    target: { handle?: Handle; path?: string },
+    field: string,
+    infixText: string,
+  ): Promise<EditOutcome>;
   /** Undo / redo (spec section 4.6): re-parse the previous/next snapshot. A no-op at the ends of
    *  the history is clean (the worker answers the unchanged state). */
   undo(): Promise<void>;
@@ -508,6 +527,7 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
           | 'edit.remove'
           | 'edit.duplicate'
           | 'edit.move'
+          | 'edit.setMath'
           | 'history.undo'
           | 'history.redo';
       }
@@ -901,6 +921,18 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
       });
     },
 
+    async fetchMathScope(target) {
+      return supervisor.request({
+        requestId: '',
+        type: 'read.mathScope',
+        ...target,
+      });
+    },
+
+    async checkMath(infixText) {
+      return supervisor.request({ requestId: '', type: 'edit.checkMath', infixText });
+    },
+
     async fetchRawXml(target) {
       return supervisor.request({ requestId: '', type: 'read.rawXml', ...target });
     },
@@ -955,6 +987,10 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
 
     async moveObject(target, newIndex) {
       return editRequest({ requestId: '', type: 'edit.move', ...target, newIndex });
+    },
+
+    async setMath(target, field, infixText) {
+      return editRequest({ requestId: '', type: 'edit.setMath', ...target, field, infixText });
     },
 
     async undo() {

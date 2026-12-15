@@ -11,13 +11,18 @@
         * nothing is loaded from third-party CDNs; everything is bundled (section 10.3);
         * `connect-src 'self'` — the only fetches are the app's own static assets (the example
           gallery); the "Open URL" and "Open from BioModels" actions of F-OPEN will need this
-          widened deliberately, in their own change sets, when they land (C1).
+          widened deliberately, in their own change sets, when they land (C1);
+        * `style-src 'self' 'unsafe-inline'` — widened deliberately for task C5 (decision D29):
+          CodeMirror 6 mounts its theme through runtime-injected `<style>` elements, which
+          `style-src 'self'` would block (the editor would render unstyled and the console would
+          report the violation). The widening is style-only: `script-src` stays strict, so the
+          injection surface remains "CSS that cannot run scripts".
       Note: in `vite dev` the HMR websocket needs `connect-src` to allow it; the policy above is
       the production one, and the gates run against `vite preview` (section 11.2).
     -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'self'; form-action 'none'; object-src 'none'"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'self'; form-action 'none'; object-src 'none'"
     />
     <title>SBML Workbench</title>
   </head>

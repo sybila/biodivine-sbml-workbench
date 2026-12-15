@@ -16,24 +16,32 @@ biodivine-sbml-workbench/
 │   │                              uses, SPEC §3.2) and serde_json
 │   ├── src/lib.rs                 star re-export of the sys layer + the wasm_bindgen `init()`
 │   │                              (installs console_error_panic_hook; SPEC §4.5) + `mod edit`
-│   └── src/edit.rs                *** the app-specific edit helpers (C4 part 1, D22) ***
+│   └── src/edit.rs                *** the app-specific edit helpers (C4 part 1, D22; C5, D30) ***
 │                                  `editApply(text, requestJson)` — the ONE transaction boundary:
 │                                  setAttribute (with the SId/metaid/sboTerm syntax gate),
 │                                  clearAttribute, create (recursive listOf*/child trees,
 │                                  namespace resolution + ensure_namespace for a fresh MathML
 │                                  subtree), remove, duplicate (deep clone, fresh _copy ids),
-│                                  move — text→text on the typed library API + xml-dom; plus
-│                                  `createBlankModelXml()` (the F-EDIT "new model": L3V2 with a
-│                                  model and a compartment, validates cleanly). Listed here as
-│                                  SPEC §4.4 requires ("add bulk helpers ... and list them in
-│                                  docs/ARCHITECTURE.md").
+│                                  move, setMath (the F-MATH editing op: the library's
+│                                  `math::infix` parser + the library's own `Math` type for the
+│                                  `<math>` root/namespace; field-aware — `math` (any formula
+│                                  site), `kineticLaw.math` (creates the container),
+│                                  `trigger.math`) — text→text on the typed library API +
+│                                  xml-dom; plus `createBlankModelXml()` (the F-EDIT "new model":
+│                                  L3V2 with a model and a compartment, validates cleanly) and
+│                                  `checkMathSyntax(text)` (the C5 stateless parse diagnostic:
+│                                  the parser's findings with UTF-16 spans, errors as DATA).
+│                                  Listed here as SPEC §4.4 requires ("add bulk helpers ... and
+│                                  list them in docs/ARCHITECTURE.md").
 ├── scripts/
 │   ├── build-wasm.sh              wasm-pack build --target web --release → web/src/wasm-pkg
 │   ├── check-budgets.mjs          the bundle-size budget gate (SPEC §10.3; JS < 400 KB gz,
 │   │                              wasm < 900 KB gz)
 │   └── verify.sh                  every SPEC §11.2 gate, skip-reporting style of the library's
 ├── web/
-│   ├── index.html                 CSP: script-src 'self' 'wasm-unsafe-eval' (SPEC §10.3)
+│   ├── index.html                 CSP: script-src 'self' 'wasm-unsafe-eval' (SPEC §10.3);
+│   │                              style-src carries 'unsafe-inline' for CodeMirror's runtime
+│   │                              style modules (decision D29 — style-only widening)
 │   ├── vite.config.ts             VITE_BASE-configurable base (SPEC §13 Q2); Vitest config
 │   ├── playwright.config.ts       e2e gate against `vite preview` (Chromium pinned to 1.66.0)
 │   ├── src/
@@ -104,12 +112,19 @@ biodivine-sbml-workbench/
 │   │                              recordedIssueCounts.ts — the recorded counts and provenance),
 │   │                              the C3 suite (mathRender, operatorCoverage, readMath),
 │   │                              workerEdits.test.ts (the C4 part 1 edit/history suite: the AC
-│   │                              cycles, the bounded history, the handle path fallback)
+│   │                              cycles, the bounded history, the handle path fallback), and
+│   │                              the C5 suite (workerSetMath.test.ts — the field-aware setMath,
+│   │                              the one-transaction Apply, the diagnostics, the scope;
+│   │                              formulaSweep.test.ts — the 235/226/9 census sweep;
+│   │                              infixEditor.test.ts — the span mapping + scope options)
 │   └── e2e/                       Playwright: smoke (open via worker, no main-thread wasm),
 │                                   accessibility (axe-core), the C2 issues panel suite, the C3
 │                                   formula suite (math.spec.ts), editing.spec.ts (the C4 part 1
 │                                   AC cycle, the stale-selection guard, the 20517 repair, the
-│                                   dirty marker + beforeunload, the inline SId refusal)
+│                                   dirty marker + beforeunload, the inline SId refusal),
+│                                   formulaEditing.spec.ts (the C5 suite: the deferred-C4A
+│                                   kinetic-law-from-infix AC, the non-lossless refusal, the
+│                                   underline + autocomplete)
 └── docs/                          SPEC.md, ARCHITECTURE.md (this file), DECISIONS.md,
                                    API-FINDINGS.md, PROGRESS.md
 ```
@@ -123,17 +138,17 @@ carries `requestId`; every response carries `requestId` and either `ok` (with a 
 Error kinds: `invalidRequest | notFound | parseError | valueError | freed | notImplemented |
 timeout | internal`. `timeout` is raised by the supervisor, never by the worker.
 
-| Family | Messages | State at C0 |
-| --- | --- | --- |
-| Session | `session.open`, `session.newDocument`, `session.serialize`, `session.close` | **implemented** |
-| Read | `read.summary`, `read.manifest`, `read.rules` | **implemented** |
-| Read | `read.list`, `read.outline`†, `read.search`† | **implemented** (C1: navigator counts, group pages, identifier search) |
-| Read | `read.object`, `read.children`, `read.rawXml` | **implemented** (C1B: the inspector's single-request source; `read.rawXml` also takes a path) |
-| Read | `read.math`, `read.references` | `read.math` **implemented** (C3: the formula tree as JSON); `read.references` typed `notImplemented` (C6) |
-| Validate | `validate` → `{ revision, issues: Issue[] }`, each issue with an element **handle** | **implemented** |
-| Edit | `edit.setAttribute`, `edit.clearAttribute`, `edit.create`, `edit.remove`, `edit.duplicate`, `edit.move`, `edit.setMath`, `edit.setNotes`, `edit.renameSid`, `edit.enablePackage` | typed `notImplemented` (C4/C5/C6/C8) |
-| History | `history.undo`, `history.redo` | typed `notImplemented` (C4) |
-| History | `history.state` | implemented, honest zeros (snapshot history lands with C4) |
+| Family   | Messages                                                                                                                                                                         | State at C0                                                                                               |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Session  | `session.open`, `session.newDocument`, `session.serialize`, `session.close`                                                                                                      | **implemented**                                                                                           |
+| Read     | `read.summary`, `read.manifest`, `read.rules`                                                                                                                                    | **implemented**                                                                                           |
+| Read     | `read.list`, `read.outline`†, `read.search`†                                                                                                                                     | **implemented** (C1: navigator counts, group pages, identifier search)                                    |
+| Read     | `read.object`, `read.children`, `read.rawXml`                                                                                                                                    | **implemented** (C1B: the inspector's single-request source; `read.rawXml` also takes a path)             |
+| Read     | `read.math`, `read.references`                                                                                                                                                   | `read.math` **implemented** (C3: the formula tree as JSON); `read.references` typed `notImplemented` (C6) |
+| Validate | `validate` → `{ revision, issues: Issue[] }`, each issue with an element **handle**                                                                                              | **implemented**                                                                                           |
+| Edit     | `edit.setAttribute`, `edit.clearAttribute`, `edit.create`, `edit.remove`, `edit.duplicate`, `edit.move`, `edit.setMath`, `edit.setNotes`, `edit.renameSid`, `edit.enablePackage` | typed `notImplemented` (C4/C5/C6/C8)                                                                      |
+| History  | `history.undo`, `history.redo`                                                                                                                                                   | typed `notImplemented` (C4)                                                                               |
+| History  | `history.state`                                                                                                                                                                  | implemented, honest zeros (snapshot history lands with C4)                                                |
 
 ‡ `read.list` grew the table options at C1B: `{offset, limit, sort, filter, columns}` — the
 filter and the sort run **worker-side** (the UI never pulls a whole list into memory), and the
@@ -215,7 +230,7 @@ The store is the only consumer of the supervisor; components read the store and 
 `web/src/lib/supervisor.ts` (UI side — decision D6):
 
 - **Spawn**: one dedicated module worker per tab (`new Worker(new URL('../worker/sbmlWorker.ts',
-  import.meta.url), { type: "module" })`); Vite bundles it as a separate chunk, so the wasm package
+import.meta.url), { type: "module" })`); Vite bundles it as a separate chunk, so the wasm package
   is only ever loaded inside the worker.
 - **Timeout**: every request has a deadline (20 s default, SPEC §4.5). A timeout rejects the
   request with `kind: "timeout"`, terminates the worker and starts a recovery.
@@ -491,10 +506,11 @@ True handle-based save-back needs `showOpenFilePicker` at open time — recorded
 a C4B change.
 
 **The Export menu** (`components/ExportMenu.tsx`) is the single entry point the brief names:
-- *Validation report… CSV/JSON* — wires C2's export through the shared `lib/issueExport.ts`, so
+
+- _Validation report… CSV/JSON_ — wires C2's export through the shared `lib/issueExport.ts`, so
   the menu and the issues panel's buttons produce byte-identical files from one implementation.
   Disabled until validation has produced a non-empty visible list.
-- *Current table… CSV* — exports the table on screen with its CURRENT filter and sort. The table
+- _Current table… CSV_ — exports the table on screen with its CURRENT filter and sort. The table
   publishes its query state (list, filter, sort, visible columns) to the store as `activeTable`;
   `exportTableCsv()` re-queries `read.list` with those exact options, paging (1 000/page) up to the
   10 000-row cap (`lib/tableExport.ts`, decision D28). The CSV is WYSIWYG: the visible columns in
@@ -502,12 +518,61 @@ a C4B change.
   malformed value. A document that changes under the export aborts with a notice instead of
   shipping a mixed file; a truncated export downloads the capped file AND raises an honest
   `exportNotice` (the ErrorBanner block) — never a silently partial CSV.
-- *Network graph… SVG/PNG* — DISABLED with a tooltip naming C7 (F-NET); the menu must not promise
+- _Network graph… SVG/PNG_ — DISABLED with a tooltip naming C7 (F-NET); the menu must not promise
   what the app cannot do.
 
 **The save/export banners.** `ErrorBanner` carries two new non-fatal blocks since C4 part 2:
 `saveError` (the bytes did not reach the disk — the document is untouched) and `exportNotice`
 (most importantly the truncation report).
+
+## 4f. The formula editing (SPEC §8 F-MATH editing half — as built at C5)
+
+Decisions D29 (the CSP `style-src` widening for CodeMirror) and D30 (the protocol design) are the
+record; this section is the as-built map.
+
+**The pieces.**
+
+- `wasm/src/edit.rs` — the `setMath` op (field-aware: `math` / `kineticLaw.math` / `trigger.math`;
+  the parse runs the library's `math::infix` parser in the edited document and the expression
+  lands inside the library's own `Math` type — the `<math>` root with its MathML namespace
+  declaration, rule 10201 — replacing the site's existing `<math>` children) and the stateless
+  `checkMathSyntax(text)` (the parser's findings with UTF-16 spans; errors are DATA).
+- `web/src/protocol/messages.ts` — `edit.setMath` (handle-or-path + field + infix text; the
+  transaction), `edit.checkMath` (NEW; stateless diagnostics + preview tree), `read.mathScope`
+  (NEW; the autocomplete source), and the `infix` verdict (the A3 `toInfix` object) on
+  `read.math`.
+- `web/src/worker/document.ts` — `setMath` (one `applyEditTransaction`), `checkMath` (a throwaway
+  probe document; the parsed tree walks through the SAME `walkFormula` the `read.math` tree uses,
+  labels resolving against the open document's object index), `mathScope` (the object index +
+  the kinetic law's own `listOfLocalParameters`), and the `read.math` field walk resolving
+  segments through `listOf*` containers (an event's `eventAssignment.math`).
+- `web/src/lib/elementData.ts` — `mathFieldsOf` names fields after the list ITEM for `listOf*`
+  containers (`eventAssignment.math`), so every formula site of every object is reachable.
+- `web/src/math/FormulaEditor.tsx` — the CodeMirror 6 field: debounced (250 ms) parse-on-keystroke
+  with sequence-numbered stale answers; the findings dispatched as lint diagnostics (`setDiagnostics`;
+  the spans are the UTF-16 offsets CodeMirror underlines with — clamped, never thrown on); the
+  `read.mathScope` autocomplete (prefix-first, kind as the icon chip); the live typeset preview
+  (the check's tree through the C3 renderer; an honest note when the renderer cannot typeset it);
+  Apply enabled only on a clean, UNCHANGED text (repeated Applies are not duplicate history
+  entries); Escape cancels (after the completion popup), Mod-Enter applies.
+- `web/src/math/MathFieldView.tsx` — the third view (`infix`) and the refusal: the A3 verdict
+  decides — `losslesslyEditable` opens the editor, anything else routes to the raw-XML view with
+  the honest explanation (the offenders' count; the marker semantics stay in the worker's words).
+  The field re-fetches on every revision move (its own Apply included) and closes an open editor
+  when the document moved under it.
+- `web/src/views/InspectorPane.tsx` — a reaction WITHOUT a kinetic law gets the editor directly
+  (field `kineticLaw.math`, empty seed); Apply creates the `<kineticLaw>` container in the same
+  transaction, the revision moves, and the regular math field takes over.
+
+**The two verdicts stay independent** (D30): `representable` (C3 — can the renderer typeset?) and
+`losslesslyEditable` (A3 — can the text syntax carry the formula?). A `rational` number literal is
+the former no and the latter yes: the editor opens, the preview says it cannot typeset faithfully,
+and Apply still stores the formula.
+
+**The sweep.** `tests/formulaSweep.test.ts` applies EVERY lossless formula of EVERY
+`test-inputs/` fixture (the pinned 235/226/9 census) through `DocumentSession.setMath` and
+re-reads it structurally equal (the A3/B1 criterion, whitespace- and cn-type-insensitive) — the
+exhaustive half of the F-MATH AC; the UI path is `e2e/formulaEditing.spec.ts`.
 
 ## 5. Build and gates
 
