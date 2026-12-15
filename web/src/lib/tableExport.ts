@@ -14,10 +14,12 @@
  * full and keeps a single export bounded on the 10 MB model (34 000 species).
  *
  * Cell text follows what the table displays, with two deliberate differences recorded in D28:
- * the `rateLaw`/`mathXml` cells carry the FULL stored XML (the on-screen truncation at 64
- * characters is a rendering concern, not an export one), and a malformed value exports its raw
- * attribute text (the document's content; the parse error is a rendering annotation). Identity
- * columns export the empty string for a missing value where the table shows an em dash.
+ * the `rateLaw` cell carries the FULL infix text the column shows (task GHGAPS, gap GAP-1) and
+ * falls back to the FULL stored XML when no text form exists; the `mathXml` cells carry the FULL
+ * stored XML (the on-screen truncation is a rendering concern, not an export one), and a
+ * malformed value exports its raw attribute text (the document's content; the parse error is a
+ * rendering annotation). Identity columns export the empty string for a missing value where the
+ * table shows an em dash.
  *
  * RFC 4180 escaping is C2's `csvField` (lib/issues.ts), reused unchanged: the advisor's condition
  * for C4 part 2 names it. Newlines cannot come from an XML attribute value (the parser
@@ -95,7 +97,9 @@ export function tableCellText(
     return row.equation === undefined ? '' : formatReactionEquation(row.equation);
   }
   if (columnKey === RATE_LAW_KEY) {
-    return row.rateLawXml ?? '';
+    // The infix text the column shows by default (task GHGAPS, gap GAP-1); the stored XML when
+    // no honest text form exists (no kinetic law -> empty; outside the subset -> the source).
+    return row.rateLawInfix?.text ?? row.rateLawXml ?? '';
   }
   const read = row.values?.[columnKey];
   if (read === undefined) {

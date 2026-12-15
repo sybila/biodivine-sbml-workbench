@@ -309,7 +309,8 @@ checkout is never modified. Fragility notes in ARCHITECTURE §4c.
 
 ## D21 — a formula the tree cannot carry faithfully falls back; the table columns stay source text
 
-**Date:** 2026-12-15 (task C3). **Status:** taken.
+**Date:** 2026-12-15 (task C3). **Status:** taken — the table-column half (point 2) CLOSED by
+task GHGAPS (decision D54, below); point 1 stands.
 
 Two display decisions for the edges F-MATH does not spell out:
 
@@ -322,6 +323,15 @@ Two display decisions for the edges F-MATH does not spell out:
    rendering of a formula lives in the inspector (one `read.math` per selected object); a table
    page must not fetch one formula tree per row, and an infix/rate-law COLUMN is task C5's
    (it needs the B1/A3 infix bridge).
+
+**Closed by task GHGAPS (2026-12-15), decision D54.** The deferral's premise ("a table page must
+not fetch one formula tree per row") was never contradicted — the bridge walk costs ~9 µs per
+kinetic law, so the worker computes the infix INSIDE the existing one-request-per-page batch
+(measured: a 52-reaction page rebuilds in a median 3.44 ms). The rate-law column shows the infix
+text, the flagged formulas keep the honest marker, and the stored source stays reachable through
+the `math (stored)` column. C5 shipped the editor but never changed the column (the M3 report's
+GAP-1); this closes it. The `x = f(...)` / `d(x)/dt = f(...)` bullet (GAP-2) rides the same
+worker-side math walk.
 
 ## D22 — the C4 edit helpers live in the workbench's `wasm/` crate as text→text functions (option b)
 
@@ -1238,3 +1248,75 @@ taken from the rule table".)
 - **The repairs use the C4/C5 editors as the spec asks**: the absent-attribute "set" control
   (20517), the malformed-value repair path (20618 — the raw value with its parse error), and the
   infix formula editor (10215 — `ghost + 1` → `A + 1`, Apply = one transaction).
+
+## D54 — the table math columns are computed worker-side through the A3 bridge; the no-left-hand-side kinds answer honestly (closes D21's deferral)
+
+**Date:** 2026-12-15 (task GHGAPS; gaps GAP-1/GAP-2 of the M3 report). **Status:** taken.
+
+F-TABLES has two math bullets the tables had not shipped: the rate-law column must show the
+kinetic law **in infix**, and the rules/assignments tables must show `x = f(...)` /
+`d(x)/dt = f(...)`. D21 (C3) had deferred the infix column on the premise that "a table page must
+not fetch one formula tree per row"; C5 shipped the editor but never changed the column, and no
+task owned the second bullet (the M3 report's GAP-1/GAP-2).
+
+Decision: the worker computes BOTH columns inside the existing one-request-per-page batch
+(spec section 4.4), through the A3 bridge (`MathNode.toInfix`, read-convert-drop):
+
+1. **The rate-law column shows the infix text** (`rateLawInfix` — the bridge's full verdict —
+   rides the reaction row next to the stored `rateLawXml`). A flagged (non-lossless) formula
+   keeps the honest marker: the text carries the printer's `«unsupported»` where a construct has
+   no text form, the cell's tooltip says the loss is real, and the stored MathML stays reachable
+   through the `math (stored)` column the reaction table now offers (the column picker). A `<math>`
+   outside the subset the library models has no text form at all: the cell falls back to the
+   stored source, labelled as such. The CSV export mirrors the column (full infix text; the stored
+   XML as fallback).
+2. **The `mathFormula` column** renders `x = f(...)` / `d(x)/dt = f(...)`: `lib/ruleFormula.ts`
+   is the pure formatter (the left-hand side per kind — `variable` for assignment/rate rules,
+   `symbol` for initial assignments, `d(x)/dt` for rate rules), the right-hand side is the bridge's
+   infix text. The kinds with NO left-hand side (`algebraicRule`, `constraint`, `delay`,
+   `localParameter`) answer the honest empty state — an em dash whose tooltip says why, the stored
+   source one column away — never an invented `x = …`. The formatter's coverage is pinned against
+   the REAL manifest (`tests/ruleFormula.test.ts` walks every class carrying a `<math>` child;
+   the nine non-table kinds are each documented as rendering where they belong).
+3. **The row-build cost is measured, not assumed** (the advisor's condition): ~9 µs per kinetic
+   law; the cholesterol reactions page (52 rows) rebuilds in a median 3.44 ms under verify, and a
+   scratch 2 000-reaction-with-laws model measures a median 18.5 ms for ALL laws (a full 200-row
+   page of reactions adds ~2 ms). No per-(revision, reaction) cache was added — the measurement
+   is the trigger if a future fixture makes one necessary.
+
+The budget: initial JS 373.0/400 KB gz (the worker chunk +2.5 KB for the bridge walk, the entry
++2.8 KB for the reaction-reference section's UI — D34's accounting).
+
+## D55 — the reaction reference editor lives in the inspector and rides the generic edit surface; `reactionSides` is a reaction-only field of `read.object`
+
+**Date:** 2026-12-15 (task GHGAPS; gap GAP-3 of the M3 report). **Status:** taken.
+
+F-EDIT's "Reaction editor (P1)" had no surface for an EXISTING reaction's reactants/products/
+modifiers (the M3 report's GAP-3): the create dialog carries them at creation time, and the
+protocol's `edit.create`/`edit.remove` are generic, but a `speciesReference` carries no id,
+appears in no component table, and the inspector had no section for it.
+
+Decision:
+
+1. **`read.object` gained a reaction-only field, `reactionSides`** — the three sides with each
+   reference's STORED text (`species`, `stoichiometry`, `constant`) and its structural `path`.
+   The path is the only honest address (no id, no table row), and the generic edit surface already
+   addresses by path. No new protocol message: the field rides the object read the inspector
+   already makes.
+2. **The section lives in `ObjectDetails`** (`ReactionReferencesSection`, between Structure and
+   the math fields): no dialog moves the route on success, so D31's lesson does not force it
+   above the route branching. Every change is ONE transaction through the generic surface —
+   `edit.create` (parent = the reaction, `listName` = the side's container), `edit.remove` by
+   path, and the stoichiometry through the inspector's own `EditableAttribute` (the manifest's
+   `double` widget, D23's commit policy). The history discipline is the C4 one: +1 entry per
+   operation, undo restores byte-identical serialisation (pinned at the worker level,
+   `tests/workerReactionSides.test.ts`, and in the browser, `e2e/reactionEditing.spec.ts`).
+3. **New references carry `constant="false"`** — L3V2 rule 21116 requires the attribute and the
+   library's typed constructors do not set it (API-FINDINGS C4-2); the create-reaction dialog
+   already spelled it this way, and the serialised output is asserted in both test levels.
+4. **The species picker is the C6 manifest-driven one**: the A4 `refTargets` for
+   `speciesReference.species` state the target class, the candidates come from one bounded
+   `read.list` per target group (D32's cap), free text stays available with the C6 warning.
+   Nothing about the target classes is hardcoded.
+5. **The equation column and the issue badges refresh through the revision-tagged discipline**
+   (the e2e asserts the equation text changes after an add — the advisor's condition).

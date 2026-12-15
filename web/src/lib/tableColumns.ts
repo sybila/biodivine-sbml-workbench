@@ -10,9 +10,16 @@
  * per class is a hand-picked table; the fallback is `id`, `name` and the first core attributes,
  * so an unknown package class still gets a usable table (the generic view of spec section 8
  * F-PKG).
+ *
+ * The math columns (task GHGAPS, closing gaps GAP-1/GAP-2): the reaction table's `rate law`
+ * column shows the kinetic law as INFIX text (the A3 bridge, computed worker-side inside the
+ * one-request-per-page batch), the `math (stored)` column keeps the raw MathML reachable through
+ * the column picker, and the MathML-carrying kinds get a `formula` column rendering
+ * `x = f(...)` / `d(x)/dt = f(...)` (`lib/ruleFormula.ts`).
  */
 
 import { unifiedAttributes, type ManifestClass } from './manifest';
+import { FORMULA_BEARING_KINDS } from './ruleFormula';
 
 /** What a column reads from: the row's identity fields, the row's typed attribute values (the
  *  worker's `values` record), or the row's special fields / the `mathXml` column. */
@@ -35,20 +42,21 @@ export interface TableColumn {
 export const EQUATION_COLUMN = 'equation';
 export const RATE_LAW_COLUMN = 'rateLaw';
 export const MATH_XML_COLUMN = 'mathXml';
+/** The `x = f(...)` / `d(x)/dt = f(...)` column of the MathML-carrying kinds (gap GAP-2, task
+ *  GHGAPS; spec section 8 F-TABLES). The value is computed WORKER-SIDE: the row's `values` record
+ *  carries it like any requested column, the infix text coming from the A3 bridge
+ *  (`MathNode.toInfix`) inside the same one-request-per-page batch (spec section 4.4). The
+ *  formatter is `lib/ruleFormula.ts`; the kinds without a left-hand side (algebraic rules,
+ *  constraints) answer the honest empty state, and the stored source stays reachable through
+ *  the `mathXml` column. */
+export const MATH_FORMULA_COLUMN = 'mathFormula';
 
-/** The item kinds whose objects carry MathML the table shows as the `mathXml` column. The column
- *  stays the stored source text: the typeset rendering of a formula lives in the inspector's
- *  maths section (task C3, spec section 8 F-MATH), and an infix column is task C5's — a table
- *  page must not fetch one formula tree per row. */
-export const MATH_COLUMN_KINDS: ReadonlySet<string> = new Set([
-  'assignmentRule',
-  'rateRule',
-  'algebraicRule',
-  'constraint',
-  'initialAssignment',
-  'delay',
-  'localParameter',
-]);
+/** The item kinds whose objects carry MathML the table shows as the `mathXml` column (the stored
+ *  source) and as the `mathFormula` column (the `x = f(...)` form where the kind has a
+ *  left-hand side). The set is DERIVED from `lib/ruleFormula.ts`'s coverage list, so the two can
+ *  never diverge. The typeset rendering of a formula lives in the inspector's maths section
+ *  (task C3, spec section 8 F-MATH). */
+export const MATH_COLUMN_KINDS: ReadonlySet<string> = new Set(FORMULA_BEARING_KINDS);
 
 /** The sensible default set per class (spec section 8 F-TABLES). Keys must name columns the
  *  manifest (or the special set) actually offers; `defaultVisibleColumns` filters whatever is
@@ -66,13 +74,15 @@ const DEFAULT_TABLE_COLUMNS: Readonly<Record<string, readonly string[]>> = {
   ],
   parameter: ['id', 'name', 'value', 'constant'],
   reaction: ['id', 'name', 'reversible', EQUATION_COLUMN, RATE_LAW_COLUMN],
-  assignmentRule: ['variable', MATH_XML_COLUMN, 'name'],
-  rateRule: ['variable', MATH_XML_COLUMN, 'name'],
+  assignmentRule: ['variable', MATH_FORMULA_COLUMN, 'name'],
+  rateRule: ['variable', MATH_FORMULA_COLUMN, 'name'],
+  // No left-hand side: the formula cell would be honestly empty, so the stored source is the
+  // default here (the `mathFormula` column stays available through the column picker).
   algebraicRule: [MATH_XML_COLUMN, 'name'],
   event: ['id', 'name', 'useValuesFromTriggerTime'],
   functionDefinition: ['id', 'name'],
   unitDefinition: ['id', 'name'],
-  initialAssignment: ['symbol', MATH_XML_COLUMN, 'name'],
+  initialAssignment: ['symbol', MATH_FORMULA_COLUMN, 'name'],
   constraint: ['name', MATH_XML_COLUMN],
   qualitativeSpecies: ['id', 'compartment', 'initialLevel', 'maxLevel', 'constant'],
   qualitativeTransition: ['id', 'name', 'compartment'],
@@ -102,10 +112,17 @@ export function availableColumns(
     columns.push(
       { key: EQUATION_COLUMN, label: 'equation', origin: 'special', typed: false },
       { key: RATE_LAW_COLUMN, label: 'rate law', origin: 'special', typed: false },
+      // The stored MathML source of the kinetic law (gap GAP-1): the rate-law column shows the
+      // infix text by default, and this column keeps the raw source reachable through the column
+      // picker — no information is lost by the infix default.
+      { key: MATH_XML_COLUMN, label: 'math (stored)', origin: 'special', typed: false },
     );
   }
   if (MATH_COLUMN_KINDS.has(itemKind)) {
-    columns.push({ key: MATH_XML_COLUMN, label: 'math', origin: 'special', typed: false });
+    columns.push(
+      { key: MATH_FORMULA_COLUMN, label: 'formula', origin: 'special', typed: false },
+      { key: MATH_XML_COLUMN, label: 'math', origin: 'special', typed: false },
+    );
   }
   const unified = unifiedAttributes(classes);
   for (const attribute of unified) {

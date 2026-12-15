@@ -121,8 +121,14 @@ test.describe('F-TABLES: the component tables (spec section 8)', () => {
     // The equation column: `⇌` or `→` between the sides...
     const firstRowText = await rows.first().innerText();
     expect(firstRowText).toMatch(/(⇌|→)/);
-    // ...and the rate-law column shows the kinetic law's MathML source (read-only until C3).
-    expect(firstRowText).toMatch(/<math/);
+    // ...and the rate-law column shows the kinetic law's INFIX text (task GHGAPS, gap GAP-1:
+    // the A3 bridge computed worker-side inside this same one-request page). The fixture's
+    // reaction_1 rate law is `k1 * species_1` (the C5 suite pins the same formula). reaction_1
+    // is the document's first reaction and the table sorts by index — the first row. (A
+    // `hasText` locator on the id would also match reaction_10…reaction_19.)
+    await expect(rows.first().getByTestId('rate-law-infix')).toContainText('k1 * species_1', {
+      timeout: 5_000,
+    });
   });
 
   test('a filter change issues exactly one bounded request; the rows follow', async ({ page }) => {
