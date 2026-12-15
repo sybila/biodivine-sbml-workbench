@@ -94,6 +94,7 @@ const TRANSACTIONAL_EDITS = new Set<WorkerRequest['type']>([
   'edit.setMath',
   'edit.renameSid',
   'edit.enablePackage',
+  'edit.saveLayoutPositions',
   'history.undo',
   'history.redo',
 ]);
@@ -292,6 +293,12 @@ async function dispatch(request: WorkerRequest): Promise<unknown> {
       // package"): ONE transaction — the helper's `enablePackage` op (the library's
       // `activate_package` + the per-package `required` policy of task B3's finding B3-1).
       return await session.enablePackage(request.pkg, request.required);
+    case 'edit.saveLayoutPositions':
+      // Saving the network view's on-screen positions into the layout package (task C10.2.1;
+      // spec section 8 F-NET P2): ONE transaction — the helper's `saveLayoutPositions` op (the
+      // package enable and the glyph writes happen in the SAME call, so an undeclared document's
+      // enable-and-create is ONE undo — decision D61).
+      return await session.saveLayoutPositions(request.nodes);
     case 'edit.setNotes':
       // Replacing an element's `<notes>` content (task C9, spec section 8 F-EDIT "Edit notes
       // (P1)"): ONE transaction — the helper parses the XHTML source as a fragment (unqualified

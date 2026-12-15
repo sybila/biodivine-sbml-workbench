@@ -1435,6 +1435,41 @@ export const editEnablePackageSchema = z.object({
    *  for the five whose rule requires `"true"` — the helper writes `"true"` for them. */
   required: z.boolean().optional(),
 });
+/** Saves the network view's ON-SCREEN node positions into the layout package (task C10.2.1;
+ *  workbench spec section 8 F-NET P2 "Saving positions back into the layout package"): ONE
+ *  transaction, one history entry — the helper (`wasm/src/edit.rs`'s `saveLayoutPositions` op)
+ *  enables the layout package when the document does not declare it, finds or creates
+ *  `<listOfLayouts>` → `<layout>` → `<dimensions>` + the glyph lists, then updates the glyph of
+ *  every node that has one and creates the glyphs of the nodes that do not.
+ *
+ *  The positions are the graph's node centres EXACTLY AS SHOWN (decision D61: the save never
+ *  re-runs a layout — fcose's seed-42 determinism is not pixel stability). The helper stores each
+ *  centre as `centre − extent/2` of the glyph's stored (or default) bounding box — the exact
+ *  inverse of the read side's `boxCenter` mapping (`lib/modelLayout.ts`, decision D37's
+ *  convention, y down in both spaces) — so re-reading the document places every saved node where
+ *  it is on screen. Dragging a compartment compound moves its children in the graph, and their
+ *  new positions ride the same payload: the compartment glyph AND the child glyphs are updated
+ *  together (D61 records the choice — no silent divergence). */
+export const editSaveLayoutSchema = z.object({
+  requestId,
+  type: z.literal('edit.saveLayoutPositions'),
+  /** One entry per graph node whose position is stored: the node's kind (the three graph kinds),
+   *  the model identifier it references (an SId), and the centre position in the graph's
+   *  coordinate space. */
+  nodes: z
+    .array(
+      z.object({
+        kind: z.enum(['species', 'reaction', 'compartment']),
+        refId: z.string(),
+        x: z.number(),
+        y: z.number(),
+      }),
+    )
+    .min(1),
+});
+
+/** One entry of the `edit.saveLayoutPositions` payload (task C10.2.1). */
+export type SaveLayoutNodePosition = z.infer<typeof editSaveLayoutSchema>['nodes'][number];
 
 /* -------------------------------------------------------------------------------------------- */
 /* The references bridge (task A4; the workbench's window on the library's `references` module,   */
@@ -1578,6 +1613,7 @@ export const workerRequestSchema = z.discriminatedUnion('type', [
   editSetNotesSchema,
   editRenameSidSchema,
   editEnablePackageSchema,
+  editSaveLayoutSchema,
   historyUndoSchema,
   historyRedoSchema,
   historyStateSchema,
@@ -1672,6 +1708,7 @@ export const resultSchemaByType: Partial<Record<WorkerRequest['type'], z.ZodType
   'edit.checkMath': mathCheckResultSchema,
   'edit.renameSid': editResultSchema,
   'edit.enablePackage': editResultSchema,
+  'edit.saveLayoutPositions': editResultSchema,
   'history.undo': editResultSchema,
   'history.redo': editResultSchema,
 };
@@ -1715,6 +1752,7 @@ export interface ResultTypeMap {
   'edit.checkMath': MathCheckResult;
   'edit.renameSid': EditResult;
   'edit.enablePackage': EditResult;
+  'edit.saveLayoutPositions': EditResult;
   'history.undo': EditResult;
   'history.redo': EditResult;
 }

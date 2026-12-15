@@ -44,6 +44,11 @@ declare global {
       /** Pans the viewport so the node is visible (the e2e clicks it like a user; without the
        *  pan a node below the fold has no clickable screen position). */
       panToNode(nodeId: string): void;
+      /** The node's ABSOLUTE model position (the graph's coordinate space, compound-aware — a
+       *  child of a compartment compound reports the position that includes the parent's offset;
+       *  the same space the stored layout glyphs live in). The e2e's drag assertion and the
+       *  "Save positions…" read-back use it (task C10.2.1, decision D61). */
+      nodePosition(nodeId: string): { x: number; y: number } | null;
       selectedNodeId(): string | null;
       nodeCount(): number;
     };
@@ -222,6 +227,17 @@ function elementsOf(
   return elements;
 }
 
+/** The node's position in the graph's model coordinate space — the space the stored glyph boxes
+ *  live in. Cytoscape 3.x stores a compound child's position ABSOLUTE (the parent's offset is
+ *  already included — the library's own `relativePosition()` derives the relative form by
+ *  SUBTRACTING the parent from `position()`, verified in the shipped source; D61 records the
+ *  trail), so `position()` is exactly the on-screen position the save must store, and dragging a
+ *  compartment compound moves its descendants with it (the drag handler moves them). */
+function positionOf(element: cytoscape.NodeSingular): { x: number; y: number } {
+  const position = element.position();
+  return { x: position.x, y: position.y };
+}
+
 export function NetworkGraphCanvas(props: NetworkGraphCanvasProps): React.ReactElement {
   const containerRef = useRef<HTMLDivElement>(null);
   const coreRef = useRef<Core | null>(null);
@@ -242,6 +258,11 @@ export function NetworkGraphCanvas(props: NetworkGraphCanvasProps): React.ReactE
       // The canvas is not the accessible surface (decision D35): the component list and the
       // navigator carry selection; the view's aria-live summary carries the counts.
       boxSelectionEnabled: false,
+      // Node dragging (task C10.2.1, spec section 8 F-NET P2): cytoscape's nodes are free-draggable
+      // by default (`autolock: false`), and nothing here locks them — the drag is a UI-only
+      // concern until "Save positions…" stores the on-screen positions into the layout package
+      // (D61). A drag ends with the `free` event, never the `tap` one, so dragging does not
+      // navigate.
     });
     coreRef.current = core;
 
@@ -274,10 +295,18 @@ export function NetworkGraphCanvas(props: NetworkGraphCanvasProps): React.ReactE
         // Centre the node in the viewport: cytoscape's rendering transform is
         // rendered = model * zoom + pan, so the pan that centres the node at the canvas centre
         // follows directly. (`panIntoView` is not an API of cytoscape 3.x.)
-        const position = element.position();
+        const position = positionOf(element);
         const zoom = core.zoom();
         const target = { x: core.width() / 2, y: core.height() / 2 };
         core.pan({ x: target.x - position.x * zoom, y: target.y - position.y * zoom });
+      },
+      nodePosition(nodeId: string) {
+        const element = core.getElementById(nodeId);
+        if (element.empty() || element.isNode() === false) {
+          return null;
+        }
+        const position = positionOf(element);
+        return { x: position.x, y: position.y };
       },
       selectedNodeId() {
         const selected = core.nodes(':selected');
@@ -303,9 +332,24 @@ export function NetworkGraphCanvas(props: NetworkGraphCanvasProps): React.ReactE
     if (core === null) {
       return;
     }
+    // The positions SURVIVE a rebuild: the search highlight and the issue overlay change these
+    // inputs without re-running the layout, and a rebuilt element would otherwise land at (0,0)
+    // — wiping a user's drag (task C10.2.1, D61). The stored positions are relative for compound
+    // children and stay correct as stored.
+    const preserved: Array<[string, { x: number; y: number }]> = [];
+    for (const node of core.nodes()) {
+      const position = node.position();
+      preserved.push([String(node.id()), { x: position.x, y: position.y }]);
+    }
     core.batch(() => {
       core.elements().remove();
       core.add(elementsOf(nodes, edges, labels, issueNodeIds, searchHitIds));
+      for (const [id, position] of preserved) {
+        const element = core.getElementById(id);
+        if (!element.empty()) {
+          element.position(position);
+        }
+      }
     });
     // The layout is applied by the effect below (it depends on the same inputs).
   }, [nodes, edges, labels, issueNodeIds, searchHitIds]);
@@ -347,7 +391,9 @@ export function NetworkGraphCanvas(props: NetworkGraphCanvasProps): React.ReactE
     }
     // "Use model layout": place the glyph-covered nodes at their stored centres; the nodes
     // WITHOUT a glyph keep an fcose position underneath (the honest fallback, D37) — so run fcose
-    // first, then overwrite the covered ones.
+    // first, then overwrite the covered ones. The stored centre IS the model position: cytoscape
+    // stores a compound child's position absolute (D61's source trail), so a child lands at its
+    // glyph centre inside the compound, not offset by the parent.
     runFcose();
     core.batch(() => {
       for (const node of core.nodes()) {
@@ -399,7 +445,7 @@ export function NetworkGraphCanvas(props: NetworkGraphCanvasProps): React.ReactE
           if (element.empty()) {
             continue;
           }
-          const position = element.position();
+          const position = positionOf(element);
           placed.push({ node, position: { x: position.x, y: position.y } });
         }
         return networkGraphToSvg({
@@ -426,6 +472,25 @@ export function NetworkGraphCanvas(props: NetworkGraphCanvasProps): React.ReactE
           nodes: core === null ? 0 : core.nodes().length,
           edges: core === null ? 0 : core.edges().length,
         };
+      },
+      nodePositions() {
+        const core = coreRef.current;
+        if (core === null) {
+          return [];
+        }
+        const latest = propsRef.current;
+        // EXACTLY what the canvas shows: the current model positions (D61). The "Save
+        // positions…" flow stores these, never a re-run layout.
+        const positions: Array<{ id: string; x: number; y: number }> = [];
+        for (const node of latest.nodes) {
+          const element = core.getElementById(node.id);
+          if (element.empty()) {
+            continue;
+          }
+          const position = positionOf(element);
+          positions.push({ id: node.id, x: position.x, y: position.y });
+        }
+        return positions;
       },
     };
     registerGraphExporter(exporter);

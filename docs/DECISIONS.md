@@ -1485,3 +1485,105 @@ Spec section 8 F-SHARE: "documents under 200 KB compressed". Two choices had to 
   records the table). Nothing is downloaded at test time; the documents ride the file input as
   buffers, so no fixture file is committed and `web/test-results/` (gitignored) stays the only
   place a generated document can land.
+
+## D61 — F-NET P2 layout position saving: the save stores EXACTLY the on-screen positions, the mapping is D37's read backwards, and the compartment drag updates the child glyphs too (task C10.2.1)
+
+**Date:** 2026-12-15 (task C10.2.1, GC10). **Status:** taken.
+
+- **The on-screen rule (the advisor's condition).** "Save positions…" stores the CURRENT model
+  positions of the mounted graph — read from the canvas at save time
+  (`GraphExporter.nodePositions()`), never re-computed. The save NEVER runs a layout: fcose's
+  seed-42 determinism is not pixel stability (GM3 measured ~18k px of drift across runs of the
+  "same" seeded layout), so a save-time layout run would store positions that are not the ones
+  the user arranged. The drag is a UI-only concern until the save; the save is the only moment
+  positions cross into the document.
+- **The coordinate mapping.** The graph's model coordinate space IS the layout glyph space
+  (D37's convention read in reverse): x right, y DOWN, no flip, values crossing exactly as
+  stored. A node's stored position is its glyph's bounding-box CENTRE on screen; the helper
+  stores `position = centre − (width/2, height/2)` of the glyph's STORED extent (existing glyphs
+  keep their stored width/height; created glyphs get the fixture's convention — species 40×20,
+  reaction 60×20 — and compartments a roomier 120×80). Re-reading through the C7 walk
+  (`lib/modelLayout.ts`'s `boxCenter`) therefore places every saved node exactly where it was on
+  screen — the round trip is exact to the cent (coordinates are stored rounded to two decimals).
+  Negative and large positions store as they are (the e2e asserts MAPPED coordinates, never raw
+  pixel equality). The layout's `<dimensions>` is recomputed to cover every glyph box (+40 px
+  padding) so the stored canvas stays honest about its content (rule layout-20315 wants exactly
+  one Dimensions; the required-attribute table wants width and height on it).
+- **The compartment-drag choice.** Dragging a compartment compound moves its children in
+  Cytoscape (the drag handler moves the descendants), and Cytoscape 3.x stores a compound child's
+  position ABSOLUTE — the parent's offset already included (verified in the shipped source: the
+  `relativePosition()` getter derives the relative form by SUBTRACTING the parent from
+  `position()`, and its setter adds the origin; D62 records the trail). The save payload therefore
+  carries the compartment AND every child's on-screen position, and the helper updates the
+  compartment glyph AND the child species/reaction glyphs together: screen and storage cannot
+  diverge silently. Text glyphs and curves are NOT moved (they reference glyphs, not nodes; the
+  dialog says so).
+- **Typed bindings vs. the workbench helper (the sanctioned escape valve).** The sys crate DOES
+  bind the typed layout classes (D36 checked; nothing is missing for READING — the C7 walk stays
+  the read path because it answers for every document). The WRITE path is the workbench bulk
+  helper in `wasm/src/edit.rs` (the GC8B `enablePackage` text→text pattern), for two reasons:
+  (1) case (c) needs the package enable AND the glyph creation in ONE transaction — `applyEditResult`
+  consumes one `EditResult`, so two ops would be two history entries; the helper does both in one
+  `editApply` call, and ONE undo removes both (the e2e pins it); (2) the library's content model
+  is strict (its `REQUIRED_CHILDREN` table: a `<layout>` needs exactly one `<dimensions>`; every
+  glyph needs a bounding box; a `<reactionGlyph>` needs a `<listOfSpeciesReferenceGlyphs>` — see
+  API-FINDINGS C10-2), and writing through the helper keeps that knowledge in one place instead
+  of spreading it over JS-side op sequences. The library stays untouched.
+- **The three document states, one operation.** (a) existing layout — glyphs updated in place
+  (extents kept, positions written); (b) layout declared without content — the bundled
+  Mukandavire2020 example (D62 records the unpublished-URL finding): a `<listOfLayouts>` →
+  `<layout>` → glyphs is created under the CANONICAL layout URL; (c) no layout package — the C8B
+  enable sequence (`op_enable_package`, layout's policy allows either `required` value; the save
+  stores `"false"`) runs FIRST inside the same call, then the creation. A save of the positions
+  the document already stores is byte-identical output → the worker's no-change rule answers a
+  clean no-transaction (no history entry).
+- **The honest refusals.** A reaction glyph whose document has NO species glyph to reference (no
+  species in the model and none created by the payload) is refused with a message naming the
+  content-model requirement — the transaction writes nothing. Malformed payloads (unknown kind,
+  empty nodes, non-finite coordinates, invalid SIds) are refused at parse time. The layout
+  fixture's validation proves the strict model is honoured: every saved document validates with
+  no new issues (and a deliberately wrong compartment reference in a test DID report layout-20508
+  — the validator is watching).
+- **The UI.** A "Save positions…" button in the network view's placement group opens a lazy-chunk
+  confirmation (the view is already lazy per D34; the dialog rides the view's chunk, not the
+  initial budget). The dialog states the on-screen rule, which document state it meets (the
+  three wordings above), what it will NOT touch (text glyphs, curves) and that it is ONE
+  undoable step. On success the view switches to the model layout, so the saved positions are
+  immediately visible, and a status line reports the node count and the undo guarantee. The
+  store action is one `editRequest` member; the protocol message is `edit.saveLayoutPositions`
+  (transactional, in `TRANSACTIONAL_EDITS`).
+
+## D62 — The C10.2.1 discoveries: Cytoscape positions are absolute, `activate_package` rebinds a non-canonical layout URL, and the reaction glyph's reference list is REQUIRED by the library (task C10.2.1)
+
+**Date:** 2026-12-15 (task C10.2.1, GC10). **Status:** taken.
+
+- **Cytoscape 3.x stores a compound child's position ABSOLUTE** (the parent's offset already
+  included). The first cut of this task assumed the opposite (relative) and mis-placed every
+  compartment child in "Use model layout" — the e2e's mapped-coordinate read-back caught it. The
+  shipped source is the authority: `relativePosition()`'s GETTER computes `position() −
+  parent.position()` (meaningless if `position()` were already relative) and its SETTER adds the
+  parent's origin. Consequences, all applied in `NetworkGraphCanvas.tsx`: the export/save/handle
+  read `position()` directly; the model-layout placement writes the stored centre directly (C7's
+  placement was right all along); `panToNode` centres on `position()`. A position-preserving
+  rebuild (the search/issue overlay rebuild no longer wipes a user's drag) came with the same
+  work.
+- **`activate_package` REBINDS a prefix bound to a non-canonical package URL.** The bundled
+  Mukandavire2020 example binds the layout package under the unpublished
+  `…/level3/version2/layout/version1` URL; the library's `NS_LAYOUT` is the published
+  `…/version1/layout/version1` one, and the library VALIDATES layout content only under the
+  canonical URL (probe: an invalid glyph under the version2 URL reports nothing; the same glyph
+  under the canonical URL reports layout-20305/20604). The helper therefore always writes under
+  the canonical URL: for such a document `activate_package` rebinds the `layout` prefix (the
+  library's own documented behaviour), which leaves the OLD `layout:required` attribute (keyed by
+  the old expanded name) serialising as a DUPLICATE next to the canonical one — the helper removes
+  the stale attribute (it is not expressible under the document's bindings any more). The saved
+  document validates with no new issues (the example stays at its four pre-existing issues). The
+  read walk (`lib/layoutWalk.ts`) stays URL-lenient (any "layout"-containing URL), so the C7
+  views keep working on documents like this one. Recorded in API-FINDINGS C10-3.
+- **The library's content model REQUIRES `listOfSpeciesReferenceGlyphs` on a `reactionGlyph`**
+  (its `REQUIRED_CHILDREN` table — `src/constants/element.rs`), although the published L3 layout
+  specification treats the list as optional, and a `speciesReferenceGlyph` requires `layout:id` +
+  `layout:speciesGlyph` naming an existing species glyph. A created reaction glyph therefore
+  carries a list with one species-reference glyph pointing at the first species glyph available
+  (created by the payload or already stored); a document with no species at all is the honest
+  refusal (D61). Recorded in API-FINDINGS C10-2.

@@ -131,7 +131,8 @@ biodivine-sbml-workbench/
 │   │   │   ├── networkSvg.ts      the C7 graph SVG export (§4h, D38): pure, deterministic,
 │   │   │   │                      marked (Cytoscape's core has no SVG export)
 │   │   │   ├── svgRasterize.ts    the C7 PNG path (§4h, D38): the same SVG, rasterised 2×
-│   │   │   ├── graphExport.ts     the C7 exporter registry (§4h): the mounted graph registers;
+│   │   │   ├── graphExport.ts     the C7 exporter registry (§4h; C10.2.1 added nodePositions()):
+│   │   │   │                      the mounted graph registers;
 │   │   │   │                      the Export menu + the toolbar read it
 │   │   │   ├── layoutWalk.ts      the C7 worker-side layout walk (§4h, D36): listOfLayouts →
 │   │   │   │                      plain JSON (also in tsconfig.worker.json's include list)
@@ -811,6 +812,25 @@ document stores usable glyph positions; nodes without a glyph keep the fcose pos
 so the same graph lays out the same way — the screenshots and the e2e's click positions depend on
 it.
 
+**Dragging and saving the positions** (task C10.2.1; spec section 8 F-NET P2, decisions D61/D62):
+the Cytoscape nodes are free-draggable (the default; nothing locks them) — a drag is a UI-only
+concern until the user asks for the save. "Save positions…" (the network view's placement group)
+opens a confirmation that states the document state it meets (existing layout / declared without
+content / no package) and the one-undo guarantee, then sends `edit.saveLayoutPositions` — ONE
+transaction through the `wasm/src/edit.rs` helper's `saveLayoutPositions` op: it enables the
+layout package when the document does not declare it (the C8B sequence, `required="false"`) and
+creates/updates the glyphs in the SAME `editApply` call, so case (c)'s enable-and-create is ONE
+undo. The positions stored are EXACTLY the on-screen ones (`GraphExporter.nodePositions()` reads
+the canvas at save time — never a re-run layout: fcose's seed-42 determinism is not pixel
+stability, GM3). The mapping is D37's convention read backwards: a node's centre maps to the glyph
+box `centre − extent/2` (existing extents kept; created glyphs 40×20 species, 60×20 reaction,
+120×80 compartment), re-read through the C7 walk the node lands exactly where it was shown. The
+layout's `<dimensions>` is recomputed to cover the glyph boxes. Dragging a compartment compound
+moves its children (Cytoscape moves the descendants and stores a child's position ABSOLUTE — D62's
+source trail), so the payload carries the compartment and its children together and every glyph
+updates; text glyphs and curves are not moved (the dialog says so). A save of the stored positions
+is byte-identical output — the worker's no-change rule answers a clean no-transaction.
+
 **Selection sync** (decision D36): a graph-node click navigates to the object route (the inspector
 follows; the central pane shows the object's group table — D16) and the store's `graphSelection`
 remembers the node, so returning to `#/network` re-highlights it. The view's component list
@@ -834,8 +854,10 @@ unplaced, degraded) and the empty state for a document without layout content.
 
 **The e2e debug handle** (decision D35; the `window.sbmlWorkbench` precedent, D26):
 `window.sbmlNetworkGraph` — `nodeScreenPosition(nodeId)`, `panToNode(nodeId)`,
+`nodePosition(nodeId)` (the model position — the space the saved glyphs live in; C10.2.1),
 `selectedNodeId()`, `nodeCount()`. Read-only geometry/state queries so the e2e can click a node
-like a user and assert the highlight; never a write path.
+like a user, drag one like a user (the layout-save e2e drives the REAL pointer drag through these
+coordinates) and assert the highlight; never a write path.
 
 **The C1B equation-data fix (a C7 discovery).** `lib/elementData.ts`'s `speciesRefsOf` read only
 `<speciesReference>` elements, silently dropping every `<modifierSpeciesReference>`: the F-TABLES
