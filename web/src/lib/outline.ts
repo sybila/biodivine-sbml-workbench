@@ -529,6 +529,14 @@ export function declarationsFromRoot(root: OutlineElement): Array<{ prefix: stri
 const UNTYPED_PACKAGE_URL =
   /sbml\.org\/sbml\/level[0-9]+(?:\/version[0-9]+)?\/(render|spatial)(\/version[0-9]+)?$/;
 
+/** The untyped package name (render, spatial) of a namespace URL, or `null` when the URL is not
+ *  one of the two untyped packages (task C8 part 2: the raw-XML sections of F-PKG). The single
+ *  spelling both the declaration classification and the unmodelled-package walk use. */
+export function untypedPackageOfUrl(url: string): 'render' | 'spatial' | null {
+  const match = UNTYPED_PACKAGE_URL.exec(url);
+  return match === null ? null : (match[1] as 'render' | 'spatial');
+}
+
 /** Classifies one namespace declaration for the navigator's package badges (spec section 7.1:
  *  "a badge saying whether the package is typed, untyped/raw, or not modelled"). */
 export function classifyDeclaration(
@@ -541,9 +549,9 @@ export function classifyDeclaration(
       ? { kind: 'core', packageName: null }
       : { kind: 'typed', packageName: known };
   }
-  if (UNTYPED_PACKAGE_URL.test(url)) {
-    const match = UNTYPED_PACKAGE_URL.exec(url);
-    return { kind: 'untyped', packageName: match?.[1] ?? null };
+  const untyped = untypedPackageOfUrl(url);
+  if (untyped !== null) {
+    return { kind: 'untyped', packageName: untyped };
   }
   return { kind: 'unknown', packageName: null };
 }

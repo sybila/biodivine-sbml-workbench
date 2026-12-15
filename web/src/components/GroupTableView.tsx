@@ -628,23 +628,19 @@ export function GroupTableView({
         </h2>
         <div className={styles.tableControls}>
           {/* The Add control lands with task C4 part 1 (spec section 8 F-EDIT); an unmodelled
-              level (no resolved model) stays read-only (spec section 8 F-OPEN). */}
-          {group.packageName === 'core' && !readOnlyLevel ? (
+              level (no resolved model) stays read-only (spec section 8 F-OPEN). Package groups
+              joined the control with task C8 part 2: the dialog creates the object (and its
+              listOf* container) in the package's namespace, with the namespaced attribute keys
+              the library itself writes (the declaration supplies the URL and the prefix). */}
+          {!readOnlyLevel ? (
             <button
               type="button"
               className={styles.pickerButton}
               data-testid="add-object-button"
-              title={`Create a new ${group.itemKind} (one transaction; undo removes it in one step)`}
+              title={`Create a new ${group.itemKind}${
+                group.packageName === 'core' ? '' : ` (${group.packageName} object)`
+              } (one transaction; undo removes it in one step)`}
               onClick={() => setCreateOpen(true)}
-            >
-              + Add {group.itemKind}
-            </button>
-          ) : readOnlyLevel ? (
-            <button
-              type="button"
-              className={styles.pickerButton}
-              disabled
-              title="This document's level is not modelled by the library, so it opens read-only (spec section 8 F-OPEN)"
             >
               + Add {group.itemKind}
             </button>
@@ -653,7 +649,7 @@ export function GroupTableView({
               type="button"
               className={styles.pickerButton}
               disabled
-              title="Creating objects of a package arrives with task C8 (enable package)"
+              title="This document's level is not modelled by the library, so it opens read-only (spec section 8 F-OPEN)"
             >
               + Add {group.itemKind}
             </button>

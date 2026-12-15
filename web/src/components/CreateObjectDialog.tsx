@@ -66,6 +66,7 @@ export function CreateObjectDialog({
   onClose: () => void;
 }): React.ReactElement {
   const manifest = useWorkbench((state) => state.manifest);
+  const outline = useWorkbench((state) => state.outline);
   const createObject = useWorkbench((state) => state.createObject);
   const fetchList = useWorkbench((state) => state.fetchList);
   const navigate = useWorkbench((state) => state.navigate);
@@ -147,6 +148,24 @@ export function CreateObjectDialog({
     return unifiedAttributes(classesForElement(classIndex, group.itemKind));
   }, [classIndex, group.itemKind]);
 
+  /** The declared namespace of one package (task C8 part 2): `null` for core (the unqualified
+   *  spelling), the document's binding prefix for a declared package, `undefined` when the
+   *  package is not declared (the commit refuses with an honest error then). The rule behind the
+   *  qualification: a manifest member whose `package` is not core is written NAMESPACED by the
+   *  library itself (the fixtures confirm it: `qual:id`, `qual:compartment`, `multi:id`,
+   *  `fbc:charge`, ...) — recorded in `docs/API-FINDINGS.md`. */
+  const declaredPrefixOf = (packageName: string): string | null | undefined => {
+    if (packageName === 'core') {
+      return null;
+    }
+    const decl = (outline?.declarations ?? []).find(
+      (candidate) =>
+        candidate.classification.kind === 'typed' &&
+        candidate.classification.packageName === packageName,
+    );
+    return decl?.prefix;
+  };
+
   const hasIdAttribute = attributes.some((attribute) => attribute.name === 'id');
   const requiredAttributes = attributes.filter(
     (attribute) => attribute.required && attribute.name !== 'id',
@@ -192,7 +211,27 @@ export function CreateObjectDialog({
       return;
     }
     setError(null);
+    // The element's namespace (task C8 part 2): a package group creates its object (and its
+    // listOf* container) in the package's namespace — the declaration supplies the URL; an
+    // undeclared package group refuses here with the honest fix-the-document message.
+    let namespaceUri: string | null = null;
+    if (group.packageName !== 'core') {
+      const prefix = declaredPrefixOf(group.packageName);
+      if (prefix === undefined) {
+        setError(
+          `the ${group.packageName} package is not declared in this document; enable it first (Overview → "Enable package…").`,
+        );
+        return;
+      }
+      const decl = (outline?.declarations ?? []).find(
+        (candidate) =>
+          candidate.classification.kind === 'typed' &&
+          candidate.classification.packageName === group.packageName,
+      );
+      namespaceUri = decl?.url ?? null;
+    }
     const initial: Record<string, string> = {};
+    let idAssigned = false;
     if (hasIdAttribute) {
       const id = idValue.trim();
       if (id.length === 0) {
@@ -203,7 +242,17 @@ export function CreateObjectDialog({
         setError(`"${id}" is not a valid SId (a letter or "_" first, then letters, digits, "_").`);
         return;
       }
-      initial.id = id;
+      // A package object's identifier is namespaced too (`qual:id`, `multi:id`, ...): the key
+      // carries the document's binding prefix for the attribute's package; the helper resolves
+      // it in scope (wasm/src/edit.rs).
+      const idAttribute = attributes.find((attribute) => attribute.name === 'id');
+      const idPrefixBinding = declaredPrefixOf(idAttribute?.packageName ?? group.packageName);
+      const idKey =
+        idPrefixBinding === null || idPrefixBinding === undefined || idPrefixBinding.length === 0
+          ? 'id'
+          : `${idPrefixBinding}:id`;
+      initial[idKey] = id;
+      idAssigned = true;
     }
     for (const attribute of attributes) {
       const value = (attrValues[attribute.name] ?? '').trim();
@@ -226,9 +275,16 @@ export function CreateObjectDialog({
           return;
         }
       }
-      initial[attribute.name] = value;
+      // The attribute key carries the package prefix for a namespaced attribute (task C8 part 2:
+      // the manifest member's `package` is the namespace the library writes it in).
+      const attrPrefix = declaredPrefixOf(attribute.packageName);
+      const key =
+        attrPrefix === null || attrPrefix === undefined || attrPrefix.length === 0
+          ? attribute.name
+          : `${attrPrefix}:${attribute.name}`;
+      initial[key] = value;
     }
-    if (hasIdAttribute && initial.id === undefined) {
+    if (hasIdAttribute && !idAssigned) {
       setError('the new object needs an id.');
       return;
     }
@@ -268,6 +324,7 @@ export function CreateObjectDialog({
       const outcome = await createObject({
         listName: group.listName,
         kind: group.itemKind,
+        namespaceUri,
         initial,
         items,
       });

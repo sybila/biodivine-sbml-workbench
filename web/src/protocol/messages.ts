@@ -841,6 +841,101 @@ export const groupsResultSchema = z.object({
 });
 export type GroupsResult = z.infer<typeof groupsResultSchema>;
 
+/* --- The comp package (task C8 part 2; spec section 8 F-PKG comp item) ------------------------ */
+
+/** One `<comp:port>` of a model definition, with the object it exposes resolved inside the
+ *  definition (the D15 `@path` route form's payload). Mirrors `lib/compWalk.ts`. */
+export const compPortSchema = z.object({
+  id: z.string().nullable(),
+  idRef: z.string().nullable(),
+  path: z.string(),
+  exposedKind: z.string().nullable(),
+  exposedPath: z.string().nullable(),
+});
+export type CompPortData = z.infer<typeof compPortSchema>;
+export const compModelDefinitionSchema = z.object({
+  id: z.string().nullable(),
+  name: z.string().nullable(),
+  path: z.string(),
+  ports: z.array(compPortSchema),
+  objectCount: z.number().int().nonnegative(),
+});
+export type CompModelDefinitionData = z.infer<typeof compModelDefinitionSchema>;
+export const compExternalModelDefinitionSchema = z.object({
+  id: z.string().nullable(),
+  source: z.string().nullable(),
+  modelRef: z.string().nullable(),
+  path: z.string(),
+});
+export type CompExternalModelDefinitionData = z.infer<typeof compExternalModelDefinitionSchema>;
+export const compDeletionSchema = z.object({
+  id: z.string().nullable(),
+  portRef: z.string().nullable(),
+  metaIdRef: z.string().nullable(),
+  path: z.string(),
+});
+export type CompDeletionData = z.infer<typeof compDeletionSchema>;
+export const compSubmodelSchema = z.object({
+  id: z.string().nullable(),
+  modelRef: z.string().nullable(),
+  timeConversionFactor: z.string().nullable(),
+  path: z.string(),
+  deletions: z.array(compDeletionSchema),
+  resolvedKind: z.enum(['modelDefinition', 'externalModelDefinition']).nullable(),
+  resolvedPath: z.string().nullable(),
+});
+export type CompSubmodelData = z.infer<typeof compSubmodelSchema>;
+export const compReplacementSchema = z.object({
+  kind: z.enum(['replacedElement', 'replacedBy']),
+  idRef: z.string().nullable(),
+  portRef: z.string().nullable(),
+  deletion: z.string().nullable(),
+  submodelRef: z.string().nullable(),
+  path: z.string(),
+  carrierId: z.string().nullable(),
+  carrierKind: z.string().nullable(),
+  carrierPath: z.string(),
+  submodelPath: z.string().nullable(),
+  submodelId: z.string().nullable(),
+  targetKind: z.enum(['id', 'port', 'deletion']).nullable(),
+  targetPath: z.string().nullable(),
+  targetValue: z.string().nullable(),
+  targetName: z.string().nullable(),
+});
+export type CompReplacementData = z.infer<typeof compReplacementSchema>;
+/** The result of `read.comp` (task C8 part 2). `present` is `false` when the document carries no
+ *  comp content at all — an honest fact, never an error. */
+export const compResultSchema = z.object({
+  revision: z.number().int().nonnegative(),
+  present: z.boolean(),
+  modelDefinitions: z.array(compModelDefinitionSchema),
+  externalModelDefinitions: z.array(compExternalModelDefinitionSchema),
+  submodels: z.array(compSubmodelSchema),
+  replacements: z.array(compReplacementSchema),
+});
+export type CompResult = z.infer<typeof compResultSchema>;
+
+/* --- The untyped packages (task C8 part 2; spec section 8 F-PKG render/spatial, section 1.2) -- */
+
+/** One element of an untyped package, with its raw XML (the raw-XML section's content). */
+export const unmodelledElementSchema = z.object({
+  path: z.string(),
+  name: z.string(),
+  xml: z.string(),
+});
+/** The result of `read.unmodelledPackage` (task C8 part 2). `declared` is the declaration fact
+ *  (the outline's classification agrees); `elements` is empty for a document that declares the
+ *  package but carries no content in it — the honest empty state. */
+export const unmodelledResultSchema = z.object({
+  revision: z.number().int().nonnegative(),
+  package: z.enum(['render', 'spatial']),
+  declared: z.boolean(),
+  url: z.string().nullable(),
+  rootAttributes: z.array(z.object({ name: z.string(), value: z.string() })),
+  elements: z.array(unmodelledElementSchema),
+});
+export type UnmodelledResult = z.infer<typeof unmodelledResultSchema>;
+
 /** The result of `history.state`: the history's state plus the revision it belongs to (task C4
  *  part 1; the C0 stub carried no revision). */
 export const historyStateResultSchema = z.object({
@@ -987,6 +1082,19 @@ export const readLayoutSchema = z.object({ requestId, type: z.literal('read.layo
 export const readQualSchema = z.object({ requestId, type: z.literal('read.qual') });
 export const readFbcSchema = z.object({ requestId, type: z.literal('read.fbc') });
 export const readGroupsSchema = z.object({ requestId, type: z.literal('read.groups') });
+/** `read.comp` (task C8 part 2; spec section 8 F-PKG comp item): the comp content of the document
+ *  as a structural walk (decision D39) — model definitions with their ports, external model
+ *  definitions, submodels with their deletions, and every replacement site with its references
+ *  resolved structurally (`lib/compWalk.ts`). */
+export const readCompSchema = z.object({ requestId, type: z.literal('read.comp') });
+/** `read.unmodelledPackage` (task C8 part 2; spec section 8 F-PKG render/spatial items and
+ *  section 1.2): the raw-XML content of one of the two untyped packages — its declaration, the
+ *  root's package attributes and every element in its namespace (`lib/unmodelledWalk.ts`). */
+export const readUnmodelledPackageSchema = z.object({
+  requestId,
+  type: z.literal('read.unmodelledPackage'),
+  pkg: z.enum(['render', 'spatial']),
+});
 
 /** The navigator reads (task C1): the document outline, and the identifier search. */
 export const readOutlineSchema = z.object({ requestId, type: z.literal('read.outline') });
@@ -1045,6 +1153,11 @@ export const editSetAttributeSchema = z.object({
   path: z.string().optional(),
   name: z.string(),
   value: z.string(),
+  /** The attribute's namespace URI (task C8 part 2): the `namespaceUri` the raw attribute read
+   *  reported. Absent or empty = an unqualified attribute (the core spelling). A namespaced
+   *  attribute (`fbc:charge`, `qual:compartment`, ...) is written in the binding the document
+   *  gives that URI; a URI the document does not bind in scope is an honest refusal. */
+  ns: z.string().optional(),
 });
 export const editClearAttributeSchema = z.object({
   requestId,
@@ -1052,6 +1165,8 @@ export const editClearAttributeSchema = z.object({
   handle: handleSchema.optional(),
   path: z.string().optional(),
   name: z.string(),
+  /** The attribute's namespace URI (task C8 part 2), as on `edit.setAttribute`. */
+  ns: z.string().optional(),
 });
 export const editCreateSchema = z.object({
   requestId,
@@ -1134,10 +1249,22 @@ export const editRenameSidSchema = z.object({
   old: z.string(),
   new: z.string(),
 });
+/** Declares one of the ten typed packages on the document (task C8 part 2; spec section 8
+ *  F-EDIT "Enable package"): ONE transaction — the helper calls the library's `activate_package`
+ *  (which declares the conventional prefix and sets `<prefix>:required`, keeping an existing
+ *  `"true"`), then corrects `required` per the package's rule (task B3's finding B3-1): the five
+ *  packages whose rule REQUIRES `"true"` — arrays-10203, comp-20212, distrib-20103, dyn-10203,
+ *  multi-20103 — always get `"true"` whatever is requested; fbc, qual, groups, layout and req
+ *  honour the request and default to `"false"`. Enabling a package an already-declared one with
+ *  the same values is a clean no-op (no history entry). The untyped packages (render, spatial)
+ *  carry no typed content to enable; the refusal names that. */
 export const editEnablePackageSchema = z.object({
   requestId,
   type: z.literal('edit.enablePackage'),
   pkg: z.string(),
+  /** The `required` value to write for the packages that allow either (task C8 part 2). Ignored
+   *  for the five whose rule requires `"true"` — the helper writes `"true"` for them. */
+  required: z.boolean().optional(),
 });
 
 /* -------------------------------------------------------------------------------------------- */
@@ -1264,6 +1391,8 @@ export const workerRequestSchema = z.discriminatedUnion('type', [
   readQualSchema,
   readFbcSchema,
   readGroupsSchema,
+  readCompSchema,
+  readUnmodelledPackageSchema,
   readOutlineSchema,
   readSearchSchema,
   validateSchema,
@@ -1346,6 +1475,8 @@ export const resultSchemaByType: Partial<Record<WorkerRequest['type'], z.ZodType
   'read.qual': qualResultSchema,
   'read.fbc': fbcResultSchema,
   'read.groups': groupsResultSchema,
+  'read.comp': compResultSchema,
+  'read.unmodelledPackage': unmodelledResultSchema,
   'read.outline': outlineResultSchema,
   'read.list': listResultSchema,
   'read.search': searchResultSchema,
@@ -1365,6 +1496,7 @@ export const resultSchemaByType: Partial<Record<WorkerRequest['type'], z.ZodType
   'edit.setMath': editResultSchema,
   'edit.checkMath': mathCheckResultSchema,
   'edit.renameSid': editResultSchema,
+  'edit.enablePackage': editResultSchema,
   'history.undo': editResultSchema,
   'history.redo': editResultSchema,
 };
@@ -1383,6 +1515,8 @@ export interface ResultTypeMap {
   'read.qual': QualResult;
   'read.fbc': FbcResult;
   'read.groups': GroupsResult;
+  'read.comp': CompResult;
+  'read.unmodelledPackage': UnmodelledResult;
   'read.outline': OutlineResult;
   'read.list': ListResult;
   'read.search': SearchResult;
@@ -1402,6 +1536,7 @@ export interface ResultTypeMap {
   'edit.setMath': EditResult;
   'edit.checkMath': MathCheckResult;
   'edit.renameSid': EditResult;
+  'edit.enablePackage': EditResult;
   'history.undo': EditResult;
   'history.redo': EditResult;
 }

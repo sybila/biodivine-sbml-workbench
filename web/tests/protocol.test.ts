@@ -50,6 +50,8 @@ describe('workerRequestSchema', () => {
       'read.rawXml': { handle: HANDLE },
       'read.math': { handle: HANDLE, field: 'math' },
       'read.references': { sid: 'glucose' },
+      'read.comp': {},
+      'read.unmodelledPackage': { pkg: 'render' },
       'read.manifest': {},
       'read.rules': {},
       'read.mathScope': {},

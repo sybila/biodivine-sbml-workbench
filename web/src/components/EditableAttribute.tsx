@@ -100,6 +100,7 @@ export function EditableAttribute({
   field,
   read,
   rawValue,
+  namespaceUri,
   readOnly = false,
 }: {
   /** The structural path of the owning object — the edit address (spec section 4.4). */
@@ -108,6 +109,10 @@ export function EditableAttribute({
   read: AttributeValueRead;
   /** The unparsed attribute text, when the element carries the attribute. */
   rawValue: string | null;
+  /** The attribute's namespace URI (task C8 part 2): the raw attribute read's `namespaceUri`.
+   *  Absent or empty = an unqualified (core) attribute; a namespaced attribute (`fbc:charge`,
+   *  `qual:compartment`, ...) is written in the binding the document gives that URI. */
+  namespaceUri?: string;
   /** `true` renders the value read-only: an unmodelled level (a Level 1/2 document) opens with
    *  the library's `unmodelled-level` notice and READ-ONLY generic views (spec section 8
    *  F-OPEN) — the library's object model describes Level 3, so the workbench does not pretend
@@ -238,7 +243,7 @@ export function EditableAttribute({
     setBusy(true);
     setError(null);
     try {
-      const outcome = await setAttribute({ path }, field.name, value);
+      const outcome = await setAttribute({ path }, field.name, value, namespaceUri);
       if (outcome !== null && !outcome.ok) {
         setError(outcome.message);
       }
@@ -254,7 +259,7 @@ export function EditableAttribute({
     setBusy(true);
     setError(null);
     try {
-      const outcome = await clearAttribute({ path }, field.name);
+      const outcome = await clearAttribute({ path }, field.name, namespaceUri);
       if (outcome !== null && !outcome.ok) {
         setError(outcome.message);
       }

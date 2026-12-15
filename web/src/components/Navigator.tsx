@@ -14,7 +14,13 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import styles from './components.module.css';
 import { useWorkbench } from '../state/store';
 import { groupListNameOfPath } from '../lib/issues';
-import { PACKAGE_VIEW_NAMES, type HashRoute, type PackageViewName } from '../lib/hashRoute';
+import {
+  PACKAGE_VIEW_NAMES,
+  RAW_PACKAGE_NAMES,
+  type HashRoute,
+  type PackageViewName,
+  type RawPackageName,
+} from '../lib/hashRoute';
 import type { Issue, OutlineGroup, SearchMatch } from '../protocol/messages';
 
 /** The navigator labels of the dedicated package views (task C8; spec section 8 F-PKG). The set
@@ -23,6 +29,14 @@ const PACKAGE_VIEW_LABELS: Record<PackageViewName, string> = {
   qual: 'Regulatory graph & transitions',
   fbc: 'Constraint-based analysis',
   groups: 'Groups overview',
+  comp: 'Composed models',
+};
+
+/** The navigator labels of the raw-XML sections of the two untyped packages (task C8 part 2;
+ *  spec section 8 F-PKG render/spatial, section 1.2). The set is `RAW_PACKAGE_NAMES` (the route's). */
+const RAW_PACKAGE_LABELS: Record<RawPackageName, string> = {
+  render: 'Raw XML (render)',
+  spatial: 'Raw XML (spatial)',
 };
 
 interface NavigatorProps {
@@ -345,22 +359,52 @@ function Outline({
         <section aria-label="Other namespace declarations">
           <h3 className={styles.outlineSection}>Other declarations</h3>
           <ul className={styles.outlineList}>
-            {otherDeclarations.map((decl) => (
-              <li key={decl.url} className={styles.outlineItemStatic}>
-                <span
-                  className={
-                    decl.classification.kind === 'untyped'
-                      ? styles.badgeUntyped
-                      : styles.badgeUnknown
-                  }
-                >
-                  {decl.classification.kind === 'untyped'
-                    ? 'untyped (raw XML only)'
-                    : 'not modelled'}
-                </span>
-                <span className={`${styles.mono} ${styles.outlineSub}`}>{decl.url}</span>
-              </li>
-            ))}
+            {otherDeclarations.map((decl) => {
+              // The raw-XML sections of task C8 part 2 (spec section 8 F-PKG render/spatial,
+              // section 1.2): an untyped declaration the workbench knows how to show raw gets a
+              // link; every other declaration stays the honest static badge below.
+              const rawName: RawPackageName | null =
+                decl.classification.kind === 'untyped' &&
+                decl.classification.packageName !== null &&
+                (RAW_PACKAGE_NAMES as readonly string[]).includes(decl.classification.packageName)
+                  ? (decl.classification.packageName as RawPackageName)
+                  : null;
+              return (
+                <li key={decl.url}>
+                  {rawName !== null ? (
+                    <button
+                      type="button"
+                      aria-current={
+                        route.view === 'untypedPackage' && route.name === rawName
+                          ? 'true'
+                          : undefined
+                      }
+                      className={styles.outlineItem}
+                      data-testid={`nav-untyped-${rawName}`}
+                      onClick={() => onNavigate({ view: 'untypedPackage', name: rawName })}
+                    >
+                      <span className={styles.outlineLabel}>{RAW_PACKAGE_LABELS[rawName]}</span>
+                      <span className={styles.badgeUntyped}>untyped</span>
+                    </button>
+                  ) : (
+                    <span className={styles.outlineItemStatic}>
+                      <span
+                        className={
+                          decl.classification.kind === 'untyped'
+                            ? styles.badgeUntyped
+                            : styles.badgeUnknown
+                        }
+                      >
+                        {decl.classification.kind === 'untyped'
+                          ? 'untyped (raw XML only)'
+                          : 'not modelled'}
+                      </span>
+                      <span className={`${styles.mono} ${styles.outlineSub}`}>{decl.url}</span>
+                    </span>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </section>
       ) : null}

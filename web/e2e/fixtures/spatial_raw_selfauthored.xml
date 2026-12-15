@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sbml xmlns="http://www.sbml.org/sbml/level3/version2/core"
+      xmlns:spatial="http://www.sbml.org/sbml/level3/version2/spatial/version1"
+      level="3" version="2" spatial:required="false">
+  <model id="spatial_raw_demo">
+    <listOfCompartments>
+      <compartment id="cell" spatialDimensions="3" size="1" constant="true">
+        <spatial:region spatial:id="cell_region" spatial:dimension="3"/>
+      </compartment>
+    </listOfCompartments>
+    <listOfSpecies>
+      <species id="A" compartment="cell" initialConcentration="1"
+               hasOnlySubstanceUnits="false" boundaryCondition="false" constant="false"/>
+    </listOfSpecies>
+  </model>
+</sbml>

@@ -112,7 +112,8 @@ function InspectorBody({
     route.view === 'overview' ||
     route.view === 'network' ||
     route.view === 'layout' ||
-    route.view === 'package'
+    route.view === 'package' ||
+    route.view === 'untypedPackage'
   ) {
     return (
       <div className={styles.inspectorEmpty} data-testid="inspector">
@@ -560,6 +561,7 @@ function ObjectDetails({
                       field={field}
                       read={read}
                       rawValue={raw?.value ?? null}
+                      namespaceUri={raw?.namespaceUri ?? ''}
                       readOnly={readOnly}
                     />
                   </dd>

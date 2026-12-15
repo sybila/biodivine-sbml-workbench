@@ -26,6 +26,8 @@
     "src/lib/qualWalk.ts",
     "src/lib/fbcWalk.ts",
     "src/lib/groupsWalk.ts",
+    "src/lib/compWalk.ts",
+    "src/lib/unmodelledWalk.ts",
     "src/lib/geneAssociations.ts"
   ]
 }
