@@ -23,10 +23,16 @@ export function downloadTextFile(filename: string, text: string, mimeType: strin
   setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
+/** The document's name sanitised for use in an export file name (extension stripped, unsafe
+ *  characters replaced, length capped). Shared by the issue export (task C2) and the table
+ *  export (task C4 part 2) so both name files the same way. */
+export function safeDocumentBaseName(fileName: string | null): string {
+  const base = (fileName ?? 'document').replace(/\.(xml|sbml)$/i, '');
+  return base.replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 80) || 'document';
+}
+
 /** A filesystem-safe file name for the issue export: the document's name (when it has one) with
  *  the revision, so exporting twice after an edit does not overwrite silently. */
 export function issueExportBaseName(fileName: string | null, revision: number): string {
-  const base = (fileName ?? 'document').replace(/\.(xml|sbml)$/i, '');
-  const safe = base.replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 80) || 'document';
-  return `${safe}-issues-rev${revision}`;
+  return `${safeDocumentBaseName(fileName)}-issues-rev${revision}`;
 }

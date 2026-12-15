@@ -318,6 +318,21 @@ export function rowPathOfPath(path: string): string | null {
   }
 }
 
+/** The per-row issue counts behind the table's badge column (task C1B): an issue badges the row
+ *  whose path `rowPathOfPath` resolves to — its element or anything inside it. Shared by the
+ *  table's rendering hook and the table CSV export (task C4 part 2) so the badge and the exported
+ *  count cannot drift apart. */
+export function issueCountsByRowPath(issues: readonly Issue[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const issue of issues) {
+    const rowPath = rowPathOfPath(issue.element.path);
+    if (rowPath !== null) {
+      counts.set(rowPath, (counts.get(rowPath) ?? 0) + 1);
+    }
+  }
+  return counts;
+}
+
 /** The hash route that selects an issue's element (decision D8, with the `@path` form of D15 for
  *  the elements that carry no `id` — most `speciesReference`s and all rules do not). */
 export function routeOfIssue(issue: Issue): HashRoute {

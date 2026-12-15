@@ -7,6 +7,11 @@
  * The full "report a problem" dialog with copyable incident data is task C9; this banner shows
  * the most recent incident and keeps the record in the store, and the detail block below carries
  * exactly the data that dialog will offer for copying (action, kind, message, detail).
+ *
+ * Since task C4 part 2 it also carries the two non-fatal action notices of F-SAVE: a failed
+ * `saveError` (the bytes did not reach the disk — the document is untouched) and an
+ * `exportNotice` (most importantly the table export's truncation report — a truncated export is
+ * never silent, decision D28).
  */
 
 import styles from './components.module.css';
@@ -16,8 +21,17 @@ export function ErrorBanner() {
   const incident = useWorkbench((state) => state.incident);
   const validationError = useWorkbench((state) => state.validationError);
   const dismissIncident = useWorkbench((state) => state.dismissIncident);
+  const saveError = useWorkbench((state) => state.saveError);
+  const dismissSaveError = useWorkbench((state) => state.dismissSaveError);
+  const exportNotice = useWorkbench((state) => state.exportNotice);
+  const dismissExportNotice = useWorkbench((state) => state.dismissExportNotice);
 
-  if (incident === null && validationError === null) {
+  if (
+    incident === null &&
+    validationError === null &&
+    saveError === null &&
+    exportNotice === null
+  ) {
     return null;
   }
 
@@ -50,6 +64,33 @@ export function ErrorBanner() {
             <div className={styles.bannerTitle}>Validation did not run</div>
             <div>{validationError}</div>
           </div>
+        </div>
+      ) : null}
+      {saveError !== null ? (
+        <div className={styles.banner} data-testid="save-error">
+          <div className={styles.bannerBody}>
+            <div className={styles.bannerTitle}>The save did not complete</div>
+            <div>{saveError}</div>
+            <div>The document is unchanged — nothing was written (or not completely).</div>
+          </div>
+          <button type="button" onClick={dismissSaveError} aria-label="Dismiss the save error">
+            Dismiss
+          </button>
+        </div>
+      ) : null}
+      {exportNotice !== null ? (
+        <div className={styles.banner} data-testid="export-notice">
+          <div className={styles.bannerBody}>
+            <div className={styles.bannerTitle}>Export notice</div>
+            <div>{exportNotice}</div>
+          </div>
+          <button
+            type="button"
+            onClick={dismissExportNotice}
+            aria-label="Dismiss the export notice"
+          >
+            Dismiss
+          </button>
         </div>
       ) : null}
     </div>

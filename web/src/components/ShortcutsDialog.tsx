@@ -22,7 +22,7 @@ const SHORTCUTS: Array<{ keys: string; action: string; state: 'wired' | 'later';
       action: 'Next issue (selects its element; opens the issues panel)',
       state: 'wired',
     },
-    { keys: 'Ctrl/Cmd+S', action: 'Save / download', state: 'later', later: 'task C4 (F-SAVE)' },
+    { keys: 'Ctrl/Cmd+S', action: 'Save / download', state: 'wired' },
     {
       keys: 'Ctrl/Cmd+Z',
       action: 'Undo (the snapshot history re-parses the previous state)',
