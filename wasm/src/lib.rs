@@ -15,6 +15,11 @@
 // reachable from this `cdylib` and survives into the built wasm module.
 pub use biodivine_lib_sbml_wasm_sys::*;
 
+// The app-specific edit helpers (workbench spec section 4.4, decision D22): the create/remove/
+// duplicate/move operations the thin bindings deliberately defer, as text-to-text functions on
+// the typed library API. Listed in `docs/ARCHITECTURE.md` as the spec requires.
+mod edit;
+
 use wasm_bindgen::prelude::*;
 
 /// Installs the panic hook of the workbench's failure model (spec section 4.5).

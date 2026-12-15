@@ -25,6 +25,24 @@ crate-type = ["cdylib"]
 biodivine-lib-sbml-wasm-sys = { path = "../../biodivine-lib-sbml/biodivine-lib-sbml-wasm-sys", features = [
     "panic-hook",
 ] }
+# The typed library API itself, for the app-specific edit helpers of `src/edit.rs` (workbench spec
+# section 4.4: "add bulk helpers to `wasm/src/lib.rs` in the workbench, written in Rust on the
+# typed library API"). Decision D22 in `docs/DECISIONS.md` records why the helpers exist and why
+# they are text-to-text. The same path dependency the binding layer uses, so cargo unifies the
+# two copies of the crate; the library checkout must sit on `integration/workbench` as well.
+biodivine-lib-sbml = { path = "../../biodivine-lib-sbml" }
+# The XML DOM types the helpers manipulate (elements, names, namespaces), at the SAME version the
+# library depends on (workbench spec section 3.2: "If the sys crate needs xml-dom types directly,
+# it MUST depend on the same version the library does" — the same rule applies here). The library
+# workspace's `[patch.crates-io]` does not apply to this downstream workspace, so this resolves
+# `biodivine-lib-xml-dom` 0.2.0 from crates.io, exactly as the rest of the workbench does (G0's
+# scratch crate is the precedent).
+biodivine-lib-xml-dom = "0.2.0"
+# The edit requests cross the wasm boundary as JSON strings (they carry recursive `create` trees,
+# which plain wasm-bindgen parameters cannot express); `serde_json` parses them, no serde derive
+# needed.
+serde_json = "1"
+js-sys = "0.3"
 wasm-bindgen = "0.2"
 
 # The build profile of workbench spec, section 4.2 (the table row "Build of the Rust crate").
