@@ -39,6 +39,11 @@ export function RestorePromptDialog({
   const dialogRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    // The focus lands on the dialog itself (a labelled container), so the user chooses
+    // deliberately; Tab cycles within the dialog and Escape dismisses (the record stays — the
+    // work is still unsaved). On close the focus returns to where it was (the ARIA dialog
+    // practice the keyboard-only test holds it to).
+    const opener = document.activeElement;
     dialogRef.current?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
@@ -47,7 +52,12 @@ export function RestorePromptDialog({
       }
     };
     window.addEventListener('keydown', onKeyDown, true);
-    return () => window.removeEventListener('keydown', onKeyDown, true);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+      if (opener instanceof HTMLElement) {
+        opener.focus();
+      }
+    };
   }, [onDismiss]);
 
   const when = new Date(record.savedAt).toLocaleString();

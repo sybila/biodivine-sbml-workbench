@@ -450,3 +450,96 @@ test('no serious or critical axe violations in the C8 part 2 states (task C8 par
   await expect(page.getByTestId('enable-package-dialog')).toBeVisible({ timeout: 20_000 });
   expect(await analyze(), 'enable-package dialog').toEqual([]);
 });
+
+/** Seeds the IndexedDB stores the way the app's own writes do (the facade's record shapes), so
+ *  the restore prompt and the recent-files list have content to render in the axe states. */
+async function seedLocalData(page: import('@playwright/test').Page): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise((resolvePromise, rejectPromise) => {
+        const request = indexedDB.open('sbml-workbench', 1);
+        request.onsuccess = () => {
+          const database = request.result;
+          const transaction = database.transaction(['autosave', 'recentFiles'], 'readwrite');
+          transaction.objectStore('autosave').put({
+            id: 'current',
+            value: { snapshot: '<sbml/>', fileName: 'seeded.xml', savedAt: Date.now() },
+          });
+          transaction.objectStore('recentFiles').put({
+            id: 'entries',
+            value: [
+              {
+                name: 'seeded.xml',
+                size: 128,
+                openedAt: Date.now(),
+                snapshot: '<sbml/>',
+                snapshotNote: null,
+              },
+            ],
+          });
+          transaction.oncomplete = () => {
+            database.close();
+            resolvePromise(null);
+          };
+          transaction.onerror = () => rejectPromise(transaction.error);
+        };
+        request.onerror = () => rejectPromise(request.error);
+      }),
+  );
+}
+
+test('no serious or critical axe violations in the C9 states, light and dark (task C9)', async ({
+  page,
+}) => {
+  const analyze = async (label: string): Promise<void> => {
+    const state = await new AxeBuilder({ page }).analyze();
+    const serious = state.violations
+      .filter((violation) => violation.impact === 'serious' || violation.impact === 'critical')
+      .map((violation) => violation.id);
+    expect(serious, label).toEqual([]);
+  };
+
+  for (const theme of ['light', 'dark'] as const) {
+    // The theme is a persisted setting: seed it, seed the local data, and reload so the app
+    // starts in this theme with content to offer.
+    await page.goto('/');
+    await page.evaluate((value) => {
+      window.localStorage.setItem('sbml-workbench:theme', value);
+    }, theme);
+    await seedLocalData(page);
+    await page.reload();
+
+    // The restore prompt (it offers on load).
+    await expect(page.getByTestId('restore-prompt-dialog')).toBeVisible({ timeout: 15_000 });
+    await analyze(`restore prompt (${theme})`);
+    await page.keyboard.press('Escape'); // dismiss: the record stays (the work is unsaved)
+    await expect(page.getByTestId('restore-prompt-dialog')).toHaveCount(0);
+
+    // The settings dialog.
+    await page.getByTestId('settings-button').click();
+    await expect(page.getByTestId('settings-dialog')).toBeVisible({ timeout: 10_000 });
+    await analyze(`settings dialog (${theme})`);
+    await page.keyboard.press('Escape');
+
+    // The File menu's recent-files section with a real entry.
+    await page.getByTestId('file-menu').click();
+    await expect(page.getByTestId('recent-file-0')).toBeVisible({ timeout: 10_000 });
+    await analyze(`recent files (${theme})`);
+    await page.keyboard.press('Escape');
+
+    // The notes editor over a real object.
+    await page
+      .getByTestId('file-input')
+      .setInputFiles(
+        new URL('./fixtures/inspector_notes_math_selfauthored.xml', import.meta.url).pathname,
+      );
+    await expect(page.getByTestId('summary-level')).toBeVisible({ timeout: 20_000 });
+    await page.evaluate(() => {
+      window.location.hash = '#/object/reaction/r1';
+    });
+    await expect(page.getByTestId('inspector-form')).toBeVisible({ timeout: 15_000 });
+    await page.getByTestId('notes-edit-toggle').click();
+    await expect(page.getByTestId('notes-editor')).toBeVisible({ timeout: 10_000 });
+    await analyze(`notes editor (${theme})`);
+  }
+});

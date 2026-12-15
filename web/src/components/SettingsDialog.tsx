@@ -56,7 +56,9 @@ export function SettingsDialog({ onClose }: { onClose: () => void }): React.Reac
   useEffect(() => {
     // The focus lands on the dialog itself (a labelled container): the user starts reading, then
     // Tabs into the controls. Escape closes (captured before the app-level handler, as in the
-    // other dialogs).
+    // other dialogs). On close, the focus returns to the control that opened the dialog (the
+    // ARIA dialog practice the keyboard-only test holds it to).
+    const opener = document.activeElement;
     dialogRef.current?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
@@ -65,7 +67,12 @@ export function SettingsDialog({ onClose }: { onClose: () => void }): React.Reac
       }
     };
     window.addEventListener('keydown', onKeyDown, true);
-    return () => window.removeEventListener('keydown', onKeyDown, true);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+      if (opener instanceof HTMLElement) {
+        opener.focus();
+      }
+    };
   }, [onClose]);
 
   /** Commits the debounce draft, clamped (the input says the range; the store enforces it —

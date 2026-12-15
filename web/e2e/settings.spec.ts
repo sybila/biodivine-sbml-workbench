@@ -64,9 +64,9 @@ async function installRequestCounter(page: Page): Promise<void> {
 function validateCount(page: Page): Promise<number> {
   return page.evaluate(
     () =>
-      (
-        window as unknown as { __sbmlRequests: CountedRequest[] }
-      ).__sbmlRequests.filter((entry) => entry.type === 'validate').length,
+      (window as unknown as { __sbmlRequests: CountedRequest[] }).__sbmlRequests.filter(
+        (entry) => entry.type === 'validate',
+      ).length,
   );
 }
 
@@ -122,21 +122,19 @@ test('the theme pins live and persists; system follows prefers-color-scheme', as
   await page.getByTestId('settings-theme-system').click();
   await page.getByTestId('settings-close').click();
   await page.emulateMedia({ colorScheme: 'light' });
-  const lightBackground = await page.evaluate(() =>
-    window.getComputedStyle(window.document.body).backgroundColor,
+  const lightBackground = await page.evaluate(
+    () => window.getComputedStyle(window.document.body).backgroundColor,
   );
   await page.emulateMedia({ colorScheme: 'dark' });
-  const darkBackground = await page.evaluate(() =>
-    window.getComputedStyle(window.document.body).backgroundColor,
+  const darkBackground = await page.evaluate(
+    () => window.getComputedStyle(window.document.body).backgroundColor,
   );
   expect(darkBackground).not.toBe(lightBackground);
   // And the pin survives too: reload with system, no data-theme attribute, preference followed.
   await page.reload();
-  expect(
-    await page.evaluate(() => document.documentElement.getAttribute('data-theme')),
-  ).toBeNull();
-  const darkAfterReload = await page.evaluate(() =>
-    window.getComputedStyle(window.document.body).backgroundColor,
+  expect(await page.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBeNull();
+  const darkAfterReload = await page.evaluate(
+    () => window.getComputedStyle(window.document.body).backgroundColor,
   );
   expect(darkAfterReload).toBe(darkBackground);
 
@@ -189,9 +187,7 @@ test('validation off stops the automatic runs; the Validate button still works',
     .setInputFiles(`${FIXTURES}/inspector_notes_math_selfauthored.xml`);
   await expect(page.getByTestId('summary-level')).toBeVisible({ timeout: 20_000 });
   // The open scheduled one automatic validation; let it land.
-  await expect
-    .poll(() => validateCount(page), { timeout: 15_000 })
-    .toBeGreaterThanOrEqual(1);
+  await expect.poll(() => validateCount(page), { timeout: 15_000 }).toBeGreaterThanOrEqual(1);
   const baseline = await validateCount(page);
 
   // Turn the automatic validation off.
@@ -212,9 +208,7 @@ test('validation off stops the automatic runs; the Validate button still works',
 
   // The Validate button still runs on demand.
   await page.getByTestId('validate-button').click();
-  await expect
-    .poll(() => validateCount(page), { timeout: 15_000 })
-    .toBe(baseline + 1);
+  await expect.poll(() => validateCount(page), { timeout: 15_000 }).toBe(baseline + 1);
 
   // The setting persists across the reload.
   await page.reload();
@@ -263,9 +257,9 @@ test('the currency-metabolite list edits, persists and resets', async ({ page })
 
   await currency.fill('ATP\nH2O\nTestCurrencyX');
   await page.getByTestId('settings-currency-apply').click();
-  expect(
-    await localStorageValue(page, 'sbml-workbench:currency-metabolites'),
-  ).toBe(JSON.stringify(['ATP', 'H2O', 'TestCurrencyX']));
+  expect(await localStorageValue(page, 'sbml-workbench:currency-metabolites')).toBe(
+    JSON.stringify(['ATP', 'H2O', 'TestCurrencyX']),
+  );
 
   await page.getByTestId('settings-close').click();
   await page.reload();
