@@ -68,12 +68,13 @@ export function SettingsDialog({ onClose }: { onClose: () => void }): React.Reac
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [onClose]);
 
-  /** Commits the debounce draft, clamped (the input says the range; the store enforces it). */
+  /** Commits the debounce draft, clamped (the input says the range; the store enforces it —
+   *  the draft then shows the CLAMPED value, so the field never lies about what is stored). */
   const commitDebounce = () => {
     const parsed = Number(debounceDraft);
     if (Number.isFinite(parsed)) {
       setValidationDebounceMs(parsed);
-      setDebounceDraft(String(Math.round(parsed)));
+      setDebounceDraft(String(useWorkbench.getState().validationDebounceMs));
     } else {
       setDebounceDraft(String(validationDebounceMs));
     }
