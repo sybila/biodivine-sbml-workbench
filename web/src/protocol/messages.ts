@@ -25,9 +25,9 @@
  * `referencesTo` sites, each with the workbench's `owner` addition) and `edit.renameSid` (ONE
  * transaction; its result carries the `renameSites` the rename acted on). Task C8 (GC8A) added
  * the dedicated package views' reads: `read.qual`/`read.fbc`/`read.groups` (structural walks,
- * decision D39; every value crosses as the stored text). The remaining `notImplemented` stubs
- * are `edit.setNotes` (C4 part 2's P1) and `edit.enablePackage` (C8B; the GB3 TASK-LOG block
- * records the working sequence).
+ * decision D39; every value crosses as the stored text). Task C9 (GC9A) implemented the last
+ * `notImplemented` stub, `edit.setNotes` (spec section 8 F-EDIT "Edit notes (P1)"); with it every
+ * protocol message has an implementation.
  */
 
 import { z } from 'zod';
@@ -1228,10 +1228,18 @@ export const editCheckMathSchema = z.object({
   type: z.literal('edit.checkMath'),
   infixText: z.string(),
 });
+/** Replaces (or creates) an element's `<notes>` content with the XHTML source (task C9, spec
+ *  section 8 F-EDIT "Edit notes (P1)"): ONE transaction, one history entry. Addressed like the
+ *  other edits — handle OR structural path of the OBJECT. The source is the XHTML the textarea
+ *  holds (the `<notes>` CONTENT, the wrapper excluded — the worker's helper parses it as a
+ *  fragment and puts unqualified elements in the XHTML namespace the content model requires);
+ *  an empty source clears the notes. The UI renders the result with DOMPurify (section 10.3) —
+ *  sanitising happens at RENDER time, never on the stored bytes. */
 export const editSetNotesSchema = z.object({
   requestId,
   type: z.literal('edit.setNotes'),
-  handle: handleSchema,
+  handle: handleSchema.optional(),
+  path: z.string().optional(),
   xhtml: z.string(),
 });
 /** Renames one identifier everywhere (task C6, spec section 8 F-EDIT "Rename identifier with
@@ -1460,8 +1468,9 @@ export const workerNotificationSchema = z.discriminatedUnion('notify', [
 ]);
 export type WorkerNotification = z.infer<typeof workerNotificationSchema>;
 
-/** The result schema of every request type that has an implemented result payload. Request types
- *  absent from this map are answered (and expected) to fail with `notImplemented` in C0. */
+/** The result schema of every request type. Every protocol message has an implementation since
+ *  task C9 (the last stub, `edit.setNotes`, landed there); the map stays total over the request
+ *  union so a future message cannot be added without its result schema. */
 export const resultSchemaByType: Partial<Record<WorkerRequest['type'], z.ZodTypeAny>> = {
   'session.open': openResultSchema,
   'session.newDocument': openResultSchema,
@@ -1494,6 +1503,7 @@ export const resultSchemaByType: Partial<Record<WorkerRequest['type'], z.ZodType
   'edit.duplicate': editResultSchema,
   'edit.move': editResultSchema,
   'edit.setMath': editResultSchema,
+  'edit.setNotes': editResultSchema,
   'edit.checkMath': mathCheckResultSchema,
   'edit.renameSid': editResultSchema,
   'edit.enablePackage': editResultSchema,
@@ -1534,6 +1544,7 @@ export interface ResultTypeMap {
   'edit.duplicate': EditResult;
   'edit.move': EditResult;
   'edit.setMath': EditResult;
+  'edit.setNotes': EditResult;
   'edit.checkMath': MathCheckResult;
   'edit.renameSid': EditResult;
   'edit.enablePackage': EditResult;
@@ -1541,10 +1552,8 @@ export interface ResultTypeMap {
   'history.redo': EditResult;
 }
 
-/** What {@link parseWorkerResponse} answers: for an implemented request type, the validated
- *  result or the typed error; for a type whose implementation has not landed, only the error (the
- *  worker answers those with `notImplemented`, and an `ok` envelope for them is a protocol
- *  violation the parser refuses). */
+/** What {@link parseWorkerResponse} answers: the validated result for the request type, or the
+ *  typed error. (The union is total: every request type has an implemented result since task C9.) */
 export type ParseResult<T extends WorkerRequest['type']> = [T] extends [keyof ResultTypeMap]
   ? { ok: true; result: ResultTypeMap[T] } | { ok: false; error: WorkerError }
   : { ok: false; error: WorkerError };

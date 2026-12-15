@@ -6,9 +6,10 @@
  * schemas, dispatches it, and answers with the typed response envelope. The UI thread never
  * loads the wasm module; this file is the only importer of `../wasm-pkg` in the app.
  *
- * Messages whose implementing task has not landed yet (the notes edit and the package edit) are
- * answered with a typed `notImplemented` error, so the protocol
- * surface is complete from task C0 on (spec section 4.3). The navigator reads
+ * Messages whose implementing task had not landed yet were answered with a typed
+ * `notImplemented` error, so the protocol surface was complete from task C0 on (spec section
+ * 4.3); the last stub (`edit.setNotes`) landed with task C9 (GC9A) and every message now has an
+ * implementation. The navigator reads
  * (`read.list`, `read.outline`, `read.search`) landed with task C1 (GC1A); the inspector reads
  * (`read.object`, `read.children`, `read.rawXml`) and the `read.list` filter/sort/columns
  * options landed with task C1 (GC1B); `read.math` — the formula tree behind F-MATH — landed with
@@ -30,7 +31,7 @@ import {
   type WorkerError,
 } from '../protocol/messages';
 import { DocumentSession } from './document';
-import { InvalidRequest, NotImplemented, toWorkerError } from './errors';
+import { InvalidRequest, toWorkerError } from './errors';
 
 const session = new DocumentSession();
 
@@ -284,6 +285,14 @@ async function dispatch(request: WorkerRequest): Promise<unknown> {
       // package"): ONE transaction — the helper's `enablePackage` op (the library's
       // `activate_package` + the per-package `required` policy of task B3's finding B3-1).
       return await session.enablePackage(request.pkg, request.required);
+    case 'edit.setNotes':
+      // Replacing an element's `<notes>` content (task C9, spec section 8 F-EDIT "Edit notes
+      // (P1)"): ONE transaction — the helper parses the XHTML source as a fragment (unqualified
+      // elements land in the XHTML namespace the content model requires) and swaps the children.
+      if (request.handle === undefined && request.path === undefined) {
+        throw new InvalidRequest('edit.setNotes needs at least one of handle or path');
+      }
+      return await session.setNotes({ handle: request.handle, path: request.path }, request.xhtml);
 
     // --- The snapshot history (task C4 part 1; spec section 4.6) --------------------------------
     case 'history.undo':
@@ -293,9 +302,6 @@ async function dispatch(request: WorkerRequest): Promise<unknown> {
     case 'history.state':
       return session.historyState();
 
-    // --- The families whose implementing task has not landed (spec section 9.1) ---------------
-    case 'edit.setNotes': // C4 part 2 (P1)
-      throw new NotImplemented(request.type);
     default: {
       const exhaustive: never = request;
       throw new Error(`unhandled request ${JSON.stringify(exhaustive)}`);

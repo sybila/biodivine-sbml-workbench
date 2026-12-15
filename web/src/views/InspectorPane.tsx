@@ -8,7 +8,8 @@
  * from the `read.math` formula tree with the raw-XML view, the not-representable fallback and
  * the infix formula editor (tasks C3 and C5, spec section 8 F-MATH; a reaction without a
  * kinetic law gets the editor directly — Apply creates the `<kineticLaw>` in one transaction),
- * the notes sanitised with DOMPurify (section 10.3),
+ * the notes sanitised with DOMPurify and editable through the textarea-with-live-preview editor
+ * (spec section 10.3, section 8 F-EDIT "Edit notes"; task C9),
  * the RDF annotations (`bqbiol:*`, `bqmodel:*`) as qualifier → URI lists with readable namespace
  * names and identifiers.org links (`rel="noopener noreferrer"`), the SBO term with its bundled
  * label, the "Used by" reference list (task C6: every site of the library's reference scan that
@@ -42,6 +43,7 @@ import { MathFieldView } from '../math/MathFieldView';
 import { FormulaEditor } from '../math/FormulaEditor';
 import { EditableAttribute } from '../components/EditableAttribute';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { NotesEditor } from '../components/NotesEditor';
 import { RenameDialog, siteLabel } from '../components/RenameDialog';
 import type { HashRoute } from '../lib/hashRoute';
 import type { ManifestClass } from '../lib/manifest';
@@ -305,6 +307,9 @@ function ObjectDetails({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [duplicatedNote, setDuplicatedNote] = useState<string | null>(null);
+  // The notes editor's open flag (task C9, F-EDIT "Edit notes"): a successful apply moves the
+  // revision, which remounts this component with the new notes — the flag resets with it.
+  const [notesEditing, setNotesEditing] = useState(false);
 
   /** The reference scan of the selected object's identifier (task C6; spec section 8 F-INSPECT
    *  "Used by", F-EDIT's rename preview and the safe delete's dangling listing all read it):
@@ -666,18 +671,41 @@ function ObjectDetails({
         </section>
       ) : null}
 
-      {data.notesXml !== null ? (
-        <section aria-label="Notes">
+      {/* The notes (task C9, F-EDIT "Edit notes (P1)"): the sanitised rendering, and the
+          textarea-with-live-preview editor the spec's lighter allowed shape (decision D45). The
+          editor is offered even without notes yet (an empty source creates the `<notes>`), and
+          hidden on the read-only Level 1/2 documents like every other edit control. */}
+      <section aria-label="Notes">
+        <div className={styles.sectionHeader}>
           <h3 className={styles.sectionTitle}>Notes</h3>
-          {/* Sanitised with DOMPurify before insertion (spec section 10.3: no scripts, no event
-              handlers, no external resources). */}
+          {!readOnly && !notesEditing ? (
+            <button
+              type="button"
+              data-testid="notes-edit-toggle"
+              onClick={() => setNotesEditing(true)}
+            >
+              {data.notesXml === null ? 'Add notes…' : 'Edit…'}
+            </button>
+          ) : null}
+        </div>
+        {notesEditing ? (
+          <NotesEditor
+            path={data.path}
+            initialXml={data.notesXml}
+            onClose={() => setNotesEditing(false)}
+          />
+        ) : data.notesXml !== null ? (
+          /* Sanitised with DOMPurify before insertion (spec section 10.3: no scripts, no event
+             handlers, no external resources). */
           <div
             className={styles.notes}
             data-testid="inspector-notes"
             dangerouslySetInnerHTML={{ __html: sanitizeNotes(data.notesXml) }}
           />
-        </section>
-      ) : null}
+        ) : (
+          <p className={styles.inspectorHint}>No notes.</p>
+        )}
+      </section>
 
       <section aria-label="Annotation">
         <h3 className={styles.sectionTitle}>Annotation</h3>

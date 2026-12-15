@@ -1436,6 +1436,12 @@ export class DocumentSession {
       rethrowEditError(error);
     }
     const envelope = this.parseEditEnvelope(raw);
+    if (envelope.xml === current) {
+      // The operation changed nothing (e.g. an empty notes source on an object that never had
+      // notes): answered as a clean no-transaction, like the other no-ops — no history entry, no
+      // revision move, no dirty marker.
+      return this.noopHistoryResult();
+    }
     return this.commitEditedState(envelope.xml, {
       path: envelope.path,
       ...(envelope.renamed === undefined ? {} : { renamed: envelope.renamed }),
@@ -1604,6 +1610,22 @@ export class DocumentSession {
       path: address.path,
       field,
       infixText,
+    });
+  }
+
+  /** Replaces (or creates) an element's `<notes>` content with the XHTML source (task C9, spec
+   *  section 8 F-EDIT "Edit notes (P1)"). ONE transaction, one history entry: the helper parses
+   *  the source as an XML fragment (unqualified elements land in the XHTML namespace the content
+   *  model requires; the source's own declarations are honoured as written) and swaps the
+   *  children of the element's `<notes>` — created as the element's first child when it does not
+   *  have one. An empty source clears the notes; with no `<notes>` and an empty source nothing
+   *  moves (the worker answers it as a clean no-transaction, like the other no-ops). */
+  async setNotes(target: { handle?: Handle; path?: string }, xhtml: string): Promise<EditResult> {
+    const address = this.editAddress(target);
+    return this.applyEditTransaction({
+      op: 'setNotes',
+      path: address.path,
+      xhtml,
     });
   }
 

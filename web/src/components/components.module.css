@@ -1230,3 +1230,14 @@
   font-size: 0.75rem;
   opacity: 0.75;
 }
+
+/* --- The notes editor (task C9, F-EDIT "Edit notes") ---------------------------------------- */
+
+.notesEditor {
+  margin: 6px 0;
+}
+
+.notesEditorError {
+  color: var(--error);
+  margin: 6px 0;
+}

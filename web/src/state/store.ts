@@ -407,6 +407,12 @@ interface WorkbenchState {
     field: string,
     infixText: string,
   ): Promise<EditOutcome>;
+  /** Replaces (or creates) an element's `<notes>` content with the XHTML source (task C9, spec
+   *  section 8 F-EDIT "Edit notes (P1)"): EXACTLY ONE transaction, one history entry — undo
+   *  restores the previous notes in one step. The source is the `<notes>` CONTENT (the wrapper
+   *  excluded); an empty source clears the notes. Rendering stays DOMPurify-sanitised (section
+   *  10.3): sanitising happens at render time, never on the stored bytes. */
+  setNotes(target: { handle?: Handle; path?: string }, xhtml: string): Promise<EditOutcome>;
   /** Renames one identifier everywhere — the declaration and every reference, the MathML `<ci>`
    *  texts included (task C6, spec section 8 F-EDIT "Rename identifier with refactoring"): ONE
    *  transaction, ONE history entry, undoable in one step. A refusal comes back as the typed
@@ -795,6 +801,7 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
           | 'edit.duplicate'
           | 'edit.move'
           | 'edit.setMath'
+          | 'edit.setNotes'
           | 'edit.renameSid'
           | 'edit.enablePackage'
           | 'history.undo'
@@ -1509,6 +1516,10 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
 
     async setMath(target, field, infixText) {
       return editRequest({ requestId: '', type: 'edit.setMath', ...target, field, infixText });
+    },
+
+    async setNotes(target, xhtml) {
+      return editRequest({ requestId: '', type: 'edit.setNotes', ...target, xhtml });
     },
 
     async renameSid(old, next) {

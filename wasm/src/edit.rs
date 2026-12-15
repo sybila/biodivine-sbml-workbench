@@ -423,6 +423,10 @@ enum EditRequest {
         field: String,
         infix_text: String,
     },
+    SetNotes {
+        path: String,
+        xhtml: String,
+    },
     EnablePackage {
         package: String,
         required: Option<bool>,
@@ -484,6 +488,10 @@ fn parse_request(value: &Value) -> Result<EditRequest, EditError> {
             field: string_field(value, "field")?,
             infix_text: string_field(value, "infixText")?,
         }),
+        "setNotes" => Ok(EditRequest::SetNotes {
+            path: string_field(value, "path")?,
+            xhtml: string_field(value, "xhtml")?,
+        }),
         "enablePackage" => {
             let required = match value.get("required") {
                 Some(Value::Bool(flag)) => Some(*flag),
@@ -501,7 +509,8 @@ fn parse_request(value: &Value) -> Result<EditRequest, EditError> {
         }
         other => Err(EditError::invalid(format!(
             "unknown edit operation \"{other}\" (the operations are setAttribute, \
-             clearAttribute, create, remove, duplicate, move, setMath and enablePackage)"
+             clearAttribute, create, remove, duplicate, move, setMath, setNotes and \
+             enablePackage)"
         ))),
     }
 }
@@ -1076,6 +1085,142 @@ fn op_set_math(
 }
 
 /* -------------------------------------------------------------------------------------------- */
+/* The notes operation (task C9, spec section 8 F-EDIT "Edit notes (P1)")                        */
+/* -------------------------------------------------------------------------------------------- */
+
+/** Replaces the `<notes>` content of the element at `path` with the XHTML source `xhtml` (the
+ *  spec's "a plain textarea for XHTML source with live preview"): ONE transaction like every
+ *  edit.
+ *
+ *  The source is parsed as an XML FRAGMENT: it is wrapped in a synthetic root that declares the
+ *  XHTML default namespace, so unqualified elements (`<p>…</p>`) land in the namespace the SBML
+ *  notes content model requires, while the source's own declarations (a prefixed
+ *  `<xhtml:p xmlns:xhtml=…>`, an explicit `xmlns=`) are honoured as written. The parsed children
+ *  are deep-cloned into the document and attached to the element's `<notes>` — created as the
+ *  element's first child when it does not have one yet (the library validates no child ORDER for
+ *  notes/annotation, and real-world documents carry them among the first children).
+ *
+ *  An EMPTY source clears the `<notes>` content; when there is no `<notes>` and the source is
+ *  empty, nothing happens (a clean no-op — the serialisation does not move and the worker answers
+ *  it as no-transaction). A source that is not well-formed XML is refused with the parser's
+ *  message; nothing is written (the transport is text→text: a refusal never reaches the history).
+ *
+ *  The XHTML namespace declaration is ensured on the `<notes>` element itself when it is not
+ *  already in scope: the DOM writer stores declarations per node and writes exactly what is
+ *  stored (xml-dom's documented, deliberately-not-smart serialisation), so a cloned child without
+ *  a declaration would re-parse into a DIFFERENT namespace — the round trip would not be stable.
+ *  With the declaration on `<notes>`, serialise → re-open → serialise leaves the notes content
+ *  byte-stable (the unit test pins it). */
+fn op_set_notes(root: &XmlElement, path: &str, xhtml: &str) -> Result<(), EditError> {
+    use biodivine_lib_xml_dom::{Document, NodeContent};
+
+    let target = resolve_path(root, path)?;
+    let dom = target.element().clone();
+    let document = dom.document();
+
+    // Parse the source as a fragment: the wrapper's default namespace is what unqualified
+    // elements inherit; everything the source declares itself stays as written.
+    let wrapped = format!(
+        "<sbml-workbench-notes-fragment xmlns=\"http://www.w3.org/1999/xhtml\">{xhtml}</sbml-workbench-notes-fragment>"
+    );
+    let fragment = Document::parse_string(&wrapped).map_err(|error| {
+        EditError::value(format!("the notes source is not well-formed XML: {error}"))
+    })?;
+    let fragment_root = fragment
+        .root()
+        .ok_or_else(|| EditError::value("the notes source parsed to no element"))?;
+    let moved: Vec<NodeContent> = fragment_root
+        .children()
+        .into_iter()
+        .map(|child| child.content())
+        .collect();
+    let source_is_empty = moved.is_empty();
+
+    // The `<notes>` child: reused when it exists, created (as the first child) when it does not.
+    let notes = match dom
+        .child_elements()
+        .into_iter()
+        .find(|child| child.local_name().as_str() == "notes")
+    {
+        Some(existing) => existing,
+        None => {
+            if source_is_empty {
+                // Nothing to write and nothing to clear: a clean no-op.
+                return Ok(());
+            }
+            let name = QualifiedName::without_namespace("notes").map_err(|error| {
+                EditError::internal(format!("\"notes\" is not a valid element name: {error}"))
+            })?;
+            let created = document.create_element(name);
+            dom.node().insert_child(0, created.node());
+            created
+        }
+    };
+
+    // Clear the previous content, then attach the source's children (deep-cloned into THIS
+    // document — the fragment's tree belongs to a temporary one).
+    for child in notes.children() {
+        child.detach();
+    }
+    for content in moved {
+        match content {
+            NodeContent::Element(element) => {
+                let cloned = element.deep_clone_into(&document).map_err(|error| {
+                    EditError::internal(format!(
+                        "the notes source could not be copied into the document: {error}"
+                    ))
+                })?;
+                notes.node().append_child(cloned.node());
+            }
+            NodeContent::Text(text) => {
+                let node = document.create_text(text.as_str()).map_err(|error| {
+                    EditError::internal(format!(
+                        "the notes source's text could not be copied: {error}"
+                    ))
+                })?;
+                notes.node().append_child(node);
+            }
+            NodeContent::Comment(comment) => {
+                let node = document.create_comment(comment.as_str()).map_err(|error| {
+                    EditError::internal(format!(
+                        "the notes source's comment could not be copied: {error}"
+                    ))
+                })?;
+                notes.node().append_child(node);
+            }
+            NodeContent::CData(cdata) => {
+                let node = document.create_cdata(cdata.as_str()).map_err(|error| {
+                    EditError::internal(format!(
+                        "the notes source's CDATA could not be copied: {error}"
+                    ))
+                })?;
+                notes.node().append_child(node);
+            }
+            NodeContent::ProcessingInstruction(..) => {
+                return Err(EditError::value(
+                    "the notes source contains a processing instruction, which the notes \
+                     content model does not allow",
+                ));
+            }
+        }
+    }
+
+    // Ensure the XHTML namespace is declared on `<notes>` when it is not already bound to the
+    // same URI in scope (the writer stores and writes declarations per node — see the doc above).
+    let xhtml_namespace =
+        Namespace::without_prefix(biodivine_lib_sbml::URL_HTML).map_err(|error| {
+            EditError::internal(format!("the XHTML namespace is not usable: {error}"))
+        })?;
+    let already_bound = notes
+        .lookup_namespace(None)
+        .is_some_and(|binding| binding.has_same_uri(&xhtml_namespace));
+    if !already_bound && !source_is_empty {
+        notes.declare_namespace(xhtml_namespace);
+    }
+    Ok(())
+}
+
+/* -------------------------------------------------------------------------------------------- */
 /* The entry points                                                                              */
 /* -------------------------------------------------------------------------------------------- */
 /* The enable-package operation (task C8, spec section 8 F-EDIT "Enable package")               */
@@ -1234,6 +1379,10 @@ pub fn apply_edit(text: &str, request_json: &str) -> Result<String, EditError> {
             infix_text,
         } => {
             op_set_math(&root, &path, &field, &infix_text)?;
+            json!({ "kind": "done" })
+        }
+        EditRequest::SetNotes { path, xhtml } => {
+            op_set_notes(&root, &path, &xhtml)?;
             json!({ "kind": "done" })
         }
         EditRequest::EnablePackage { package, required } => {
