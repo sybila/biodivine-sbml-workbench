@@ -228,3 +228,52 @@ routes the two forms to `object` / `objectByPath`. Back/forward keep working (th
 assigned); the inspector resolves a path-form selection through `read.object`'s path address.
 Pinned by the unit tests in `tests/navigatorHelpers.test.ts` (round trip, the `@` marker, and the
 no-collision check) and by the table e2e, whose sweep selects rule rows by path.
+
+## D16 — object routes render the owning group's table, scrolled to the row
+
+**Date:** 2026-12-15 (task C2). **Status:** taken.
+
+F-VALIDATE requires that clicking an issue's element link "selects the element in the inspector
+and scrolls the table" — both at once. The inspector is route-driven (D8), so the selection must
+be an object route; but under C1B an object route rendered the OVERVIEW in the main pane, i.e. the
+table disappeared exactly when the user asked to be taken to it. Decision: the main pane resolves
+the selection route through `componentGroupForRoute` (`lib/issues.ts`) — an object route matches
+the group whose `itemKind` equals the route's kind; the `@path` form matches through the element's
+structural path, so an element NESTED inside a reaction (a `speciesReference`) focuses the
+REACTIONS table, the table that contains a row for it. When no group owns the selection (an issue
+on the document root — the `unmodelled-package` lint — or a stale URL), the overview shows as
+before. The focused row is scrolled into view (bounded page-fetching until the row is loaded) and
+marked (`data-focused-row`). Side effect, recorded for the reviewer: clicking a row in a table now
+KEEPS the table visible (focused on that row) instead of swapping in the overview — consistent
+with "selection is reflected in the hash, the view follows", and the C1B back/forward e2e stays
+green.
+
+## D17 — the issues panel is an in-flow labelled drawer, not an overlay dialog
+
+**Date:** 2026-12-15 (task C2). **Status:** taken.
+
+Spec section 7.1 calls the issues panel "a bottom drawer that can be toggled". An overlay dialog
+would demand focus management (trap or at least return-focus) for a panel the user toggles
+repeatedly while working in the other panes. Decision: the drawer is an in-flow `<section>`
+between the panes and the status bar, labelled (`aria-labelledby`) and reachable as a landmark;
+the status bar's toggle button carries `aria-expanded` + `aria-controls`. No focus trap, no
+scroll locking, no z-index juggling — and the axe gate (extended to the open-drawer and
+gutter-marker states) confirms it. Severity is always icon + label + colour (the global
+`.severity-*` classes), the two issue kinds are marked with distinct badges
+("specification rule" vs "library lint"), and the `notValidated` marker carries its inline
+explanation — colour is never the only carrier (spec section 10.3).
+
+## D18 — the table's issue badge counts issues on the row's element OR INSIDE it, and the issues column is always on
+
+**Date:** 2026-12-15 (task C2). **Status:** taken.
+
+C1B's badge column counted issues whose element path EQUALLED the row's path — so a reaction row
+whose `speciesReference`s carry the `21116` lint showed no badge at all, while the navigator badge
+(the C2 AC) counts issues on a group's elements or inside them. Decision: both badge surfaces use
+the same honest semantics — an issue badges the ROW whose path `rowPathOfPath` resolves to (the
+item that directly owns it), so a reaction row badges for its nested references. The issues column
+is also now part of every table's default visible columns: C1B's column picker presented it as
+always-on (checked AND disabled) but the default column sets never included it, so the badge
+column was invisible unless picked — an inconsistency the C2 AC ("issue badges in the tables")
+made impossible to keep. Root-level issues (no owning row) badge the navigator's Model item
+instead (`issue-badge-root`).

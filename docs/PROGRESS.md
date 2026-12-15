@@ -15,7 +15,7 @@ workbench tasks commit to this repository.
 | 2 | **A2** manifest (without `refTargets`), dispatch table, attribute types | lib | done | see `TASK-LOG` A2 block (run-level) | merged (`282f557`); 26 wasm tests; `SIdRef` convention: plain `SId` + no `refTargets` until A4 |
 | 3 | **C0** workbench scaffold, `verify.sh`, wasm build, worker supervisor + protocol | workbench | **done** | advisor conditions in the run-level task log | repo created (`main`, 4 commits, no remote); `scripts/verify.sh` green: 0 failed, 0 skipped; smoke e2e pins the worker round trip and zero main-thread wasm |
 | 4 | **C1** opening, overview, navigator, tables, inspector (read-only) | workbench | **done** | parts GC1A + GC1B done; advisor conditions in the run-level task log | C1A: shell, F-OPEN open paths, navigator, overview, hash routing. C1B: virtualised F-TABLES (one request per page, worker-side filter/sort, equation + rate-law columns, column picker), read-only F-INSPECT (manifest-driven form, malformed-value resilience, sanitised notes, RDF annotations, SBO labels, issues-on-element, raw XML), the 5 000-species scroll budget, the inspector sweep |
-| 5 | **C2** validation panel, badges, issue navigation | workbench | planned | — | depends on C1 |
+| 5 | **C2** validation panel, badges, issue navigation | workbench | **done** | advisor conditions in the run-level task log | F-VALIDATE as built: debounced auto-validation (400 ms) with revision-tagged, stale-discarded results; the issues drawer (grouping + filters on all three axes, kind marking, notValidated explanations, unmodelled explanations, CSV/JSON export of the visible list); status bar with the severity summary; navigator + table issue badges; F8/Esc navigation; object routes resolve to the owning group's table scrolled to the row (D16); raw-XML gutter markers with the documented §6.4 limitation; count-parity test (recorded + live) |
 | 6 | **C3** math display from the `MathNode` tree | workbench | planned | — | depends on C1 |
 | 7 | **B1** `math::infix` printer and parser | lib | planned | — | n/a dependencies |
 | 8 | **A3** infix bridge in the sys crate | lib | planned | — | depends on B1, A1 |
@@ -129,6 +129,47 @@ Notes on C1A's shape of work:
   per document when they exist) lands with **C4**.
 - `read.object`/`read.children`/`read.rawXml` stay `notImplemented`: the inspector's typed form is
   C1B's. The hash scheme (decision D8) is the contract C1B builds on.
+
+### C2 — `scripts/verify.sh` run (2026-12-15, this machine; full log `/sandbox/verify-c2.log`)
+
+| Gate | Result |
+| --- | --- |
+| 1. `cargo fmt -- --check` + `cargo clippy --target wasm32-unknown-unknown -D warnings` (`wasm/`) | **pass** (the Rust crate is untouched by C2) |
+| 2. `scripts/build-wasm.sh` (wasm-pack 0.15.1, `--target web --release`) | **pass** (`web/src/wasm-pkg` produced) |
+| 3. `npm run lint` / `npm run typecheck` (app + worker) / `npm run format:check` | **pass** |
+| 3b. honest UI copy audit | **pass** (one self-inflicted failure: a StatusBar doc comment quoting the prohibition as `never "the model is valid"` — the audit's negation allowance requires "never say"; reworded, then green) |
+| 4. `npm test` (Vitest) | **pass — 143 tests / 13 files** (the C1B 97 + 46 new: the panel's pure helpers, the gutter-marker scanner incl. real serialisations, the store's validation lifecycle under a mocked supervisor, and the count-parity test) |
+| 5. `npm run build` + `scripts/check-budgets.mjs` | **pass** — JS **214.4 KB gz** (entry 145.6, worker 68.8), budget 400 KB; wasm **714.3 KB gz**, budget 900 KB |
+| 6. `npx playwright test` against `vite preview` | **pass — 33 tests** (the C1B suite + the 8-test C2 issues suite + the axe gate extended to the open drawer and the gutter-marker state) |
+| summary | **failed: 0, skipped: 0** |
+
+Notes on C2's shape of work:
+
+- **The count-parity chain**: `tests/issueCountParity.test.ts` compares THREE readings of the
+  cholesterol fixture in one run — the library directly, the worker's `DocumentSession.validate()`
+  (the UI's exact code path, every issue schema-checked), and the recorded constant in
+  `tests/recordedIssueCounts.ts` (total 300; 150 error / 0 warning / 150 info; 150 spec / 150
+  lint; 150 notValidated; per-rule 51/99/150). `e2e/issues.spec.ts` pins the UI's status bar
+  against the same constant. A silent validator change — a count OR a distribution shift — fails a
+  gate.
+- **The stale-result discipline** is proven at store level (`tests/storeValidation.test.ts`,
+  supervisor mocked so the test controls response order): a validate response that arrives after
+  the document moved on is dropped; the debounce (400 ms) coalesces; `validateNow()` fires
+  immediately; `afterEditTransaction()` — task C4's marked hook — schedules like the open path.
+- **A latent e2e race, found and fixed (test-side, intent preserved)**: `inspectSweep`'s
+  row-count read raced two real states — (1) the click resolving before `hashchange` moved the
+  store's route (the OLD table's rows satisfied the waits, then the remount cleared them), and
+  (2) the virtualised table rendering no rows until its scroll element was measured (an async
+  ResizeObserver step that lags seconds under 6-worker parallel load; instrumented diagnosis:
+  sizer height 2210 px = 65×34 with zero rendered rows). The baseline (C1B code) passed 3/3 under
+  the same load — C2's re-render fan-out (status bar, navigator badges, the always-on issues
+  column) exposed it. Fix: wait for the navigator's `aria-current` (the route has moved) and for
+  one of the table's honest settled states before reading the row count. Six consecutive
+  full-suite runs green afterwards (`--workers=6`).
+- **The table's issues column is now always on** (decision D18): C1B's column picker presented it
+  as checked AND disabled, but the default column sets never included it — the badge column was
+  invisible unless picked. The C2 AC ("issue badges in the tables") made that inconsistency
+  impossible to keep.
 
 ## Milestone reports
 

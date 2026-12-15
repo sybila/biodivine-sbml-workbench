@@ -31,22 +31,31 @@ biodivine-sbml-workbench/
 │   │   │   ├── document.ts        DocumentSession: the only live wasm document, revisions,
 │   │   │   │                      handle registry + resolution (SPEC §4.4)
 │   │   │   └── errors.ts          thrown value → typed WorkerError (SPEC §5.1 rule 3)
-│   │   ├── state/store.ts         Zustand store: status, incidents, document, issues, busy
+│   │   ├── state/store.ts         Zustand store: status, incidents, document, issues, busy,
+│   │   │                          the issues-panel state (C2)
 │   │   ├── lib/                   *** runs on the main thread ***
 │   │   │   ├── supervisor.ts      WorkerSupervisor: lifecycle, timeouts, restart from the last
 │   │   │   │                      good snapshot, incident records (SPEC §4.5) — UI side (D6)
 │   │   │   ├── structuralPath.ts  path parse/format/resolve — the handle fallback (SPEC §4.4)
 │   │   │   ├── sbmlError.ts       reads the binding layer's marked Error fields (no instanceof)
 │   │   │   ├── examples.ts        the bundled example gallery list + fetch (base-path aware)
-│   │   │   └── packages.ts        manifest package gating (the `mathml`/`core` quirks, A2)
-│   │   ├── components/            TopBar, WorkerStatusChip, ExamplesGallery, ErrorBanner
-│   │   ├── views/                 WelcomeView, OverviewView (the C0 subset of F-OVERVIEW)
+│   │   │   ├── packages.ts        manifest package gating (the `mathml`/`core` quirks, A2)
+│   │   │   ├── issues.ts          the C2 panel's pure helpers: filters, grouping, display order,
+│   │   │   │                      the element routing of an issue, CSV/JSON export (F-VALIDATE)
+│   │   │   ├── issueLines.ts      the raw-XML gutter markers: issue elements → lines of the
+│   │   │   │                      library's re-serialisation (F-VALIDATE; §6.4 limitation)
+│   │   │   └── download.ts        Blob + anchor downloads (the issue exports; no network)
+│   │   ├── components/            TopBar, WorkerStatusChip, ExamplesGallery, ErrorBanner,
+│   │   │                          GroupTableView, Navigator, StatusBar + IssuesPanel (C2)
+│   │   ├── views/                 WelcomeView, OverviewView, GroupView, InspectorPane
 │   │   ├── math/                  placeholder (task C3)
 │   │   └── wasm-pkg/              *** build artifact, gitignored; worker-only ***
 │   ├── public/examples/           bundled models + provenance README (decision D4)
-│   ├── tests/                     Vitest: protocol schemas, structural paths
+│   ├── tests/                     Vitest: protocol schemas, structural paths, the C2 helpers
+│   │                              (issues, issueLines, storeValidation, issueCountParity +
+│   │                              recordedIssueCounts.ts — the recorded counts and provenance)
 │   └── e2e/                       Playwright: smoke (open via worker, no main-thread wasm),
-│                                   accessibility (axe-core)
+│                                   accessibility (axe-core), the C2 issues panel suite
 └── docs/                          SPEC.md, ARCHITECTURE.md (this file), DECISIONS.md,
                                    API-FINDINGS.md, PROGRESS.md
 ```
@@ -134,6 +143,12 @@ One Zustand store (`web/src/state/store.ts`), no other client state at C0:
   // --- added at C1B ---
   manifest: ManifestClass[] | null,   // the §5.5 manifest, deeply parsed (once per worker)
   manifestError: string | null,       // a shape drift fails loudly, never renders garbage
+  // --- added at C2 (F-VALIDATE) ---
+  validating: boolean,                // a validation request is in flight (the status bar says so)
+  issuesPanelOpen: boolean,           // the bottom drawer is open (SPEC §7.1, decision D17)
+  issueGrouping: 'severity'|'rule'|'package',
+  issueFilters: { severities: {error,warning,info}, rule: string|null, pkg: string|null },
+  activeIssueIndex: number | null,    // the F8/panel selection — an index into the FULL issue list
 }
 ```
 
@@ -188,6 +203,57 @@ The store is the only consumer of the supervisor; components read the store and 
   identifiers.org links (`rel="noopener noreferrer"`), the SBO term with its bundled label, the
   issues-on-this-element list (the C2 panel builds on it), and the collapsible raw XML (fetched
   lazily through `read.rawXml`).
+
+## 4b. The validation panel (SPEC §8 F-VALIDATE, as built at C2)
+
+- **Automatic, debounced validation.** The store validates after open (and after each edit
+  transaction, once C4's edits exist — the marked hook is the store's `afterEditTransaction()`),
+  debounced by 400 ms (`VALIDATION_DEBOUNCE_MS`). The top bar's Validate button re-runs on demand
+  (`validateNow()`). Results are tagged with the revision they were computed for
+  (`issuesRevision`); a response that arrives after the document moved on is DROPPED — the
+  stale-result discipline is proven at store level by `tests/storeValidation.test.ts` (a second
+  open while a validation is in flight), which is the guarantee C4's edit-triggered validation
+  builds on.
+- **The issues panel** (`components/IssuesPanel.tsx`) is the bottom drawer of SPEC §7.1 — an
+  in-flow labelled `<section>` (decision D17), toggled from the status bar
+  (`components/StatusBar.tsx`, which also carries the severity summary: icon + label + count,
+  never colour alone). Grouping (severity | rule | package) and filters (all three axes) live in
+  the store; every issue row shows the rule id, the rule-table summary, the message, a visible
+  kind marking ("specification rule" vs "library lint"), the `notValidated` marker WITH its inline
+  explanation, and the element as a link. The `unmodelled-package` / `unmodelled-level` lints
+  carry plain-words explanations (`unmodelledExplanation`), so the panel never claims more
+  coverage than the library has.
+- **Clicking an issue** selects the element: the hash moves to the object route (decision D8/D15)
+  and the main pane resolves the OWNING group's table through `componentGroupForRoute`
+  (`lib/issues.ts`), scrolls the row into view (bounded page-fetching) and marks it
+  (`data-focused-row`) — decision D16. An element nested inside a reaction focuses the REACTIONS
+  table (the table that contains a row for it); an element no group owns (the document root)
+  leaves the overview showing.
+- **F8** cycles the visible issues in display order (wrapping), opens the drawer, and selects
+  each element (SPEC §7.2); **Esc** closes the drawer. The active issue is an index into the FULL
+  issue list (`activeIssueIndex`), so it survives filter changes while it stays visible.
+- **Export.** "Export CSV" / "Export JSON" download the CURRENT VISIBLE list — filtered and in
+  display order (`visibleIssuesInDisplayOrder`) — so the export matches the panel by
+  construction, and a filter change provably changes the export. CSV quoting is RFC 4180
+  (`lib/issues.ts`), pinned under adversarial content (commas, quotes, embedded newlines,
+  non-ASCII) by `tests/issues.test.ts`; downloads go through `lib/download.ts` (Blob + anchor,
+  no network, no CSP widening).
+- **Badges.** The navigator groups badge the issues on their elements OR inside them (a reaction
+  badges for its nested `speciesReference` lints); root-level issues badge the Model item; the
+  table's issues column (always on, decision D18) badges the same way per row.
+- **Count parity.** `tests/issueCountParity.test.ts` compares THREE readings of the cholesterol
+  fixture in one run — the library directly, the worker's `DocumentSession.validate()` (the UI's
+  exact code path, schema-checked), and the recorded constant in `tests/recordedIssueCounts.ts`
+  (total AND severity/kind/rule breakdown) — so a silent validator change fails the gate. The
+  e2e pins the UI's status bar against the same constant.
+- **Raw-XML gutter markers — the documented limitation.** The library's elements carry no source
+  line/column (SPEC §6.4, API-FINDINGS finding 15), so a marker CANNOT point at the user's
+  original file. `lib/issueLines.ts` instead maps the issue elements onto the lines of the
+  LIBRARY'S RE-SERIALISATION of the selected element's subtree (the text `read.rawXml` answers),
+  rebuilding the binding's structural-path convention (`sbml/model[0]/listOfSpecies[5]/species[0]`)
+  from the serialised text; the inspector states the limitation next to the markers. Pinned
+  against hand-written edge cases AND real serialisations of the fixtures by
+  `tests/issueLines.test.ts`, and end-to-end by `e2e/issues.spec.ts`.
 
 ## 5. Build and gates
 
