@@ -57,6 +57,7 @@ import type {
   ReadListOptions,
   SearchMatch,
   Summary,
+  WorkerError,
   WorkerRequest,
 } from '../protocol/messages';
 
@@ -97,8 +98,11 @@ export interface ActionError {
 /** The outcome of one edit-transaction action (task C4 part 1): the applied result, the typed
  *  refusal's message (the field or dialog shows it inline — the global error dialog is for the
  *  open path), or `null` for a crash/timeout (the supervisor recorded the incident and rolled
- *  back; the banner shows it). */
-export type EditOutcome = { ok: true; result: EditResult } | { ok: false; message: string } | null;
+ *  back; the banner shows it). The refusal also carries the protocol's `WorkerError` (task C6):
+ *  the rename dialog branches on its structured `detail` (the A4 bridge's `rename` marker),
+ *  never on the message text. */
+export type EditOutcome =
+  { ok: true; result: EditResult } | { ok: false; message: string; error?: WorkerError } | null;
 
 /** The theme (spec section 7.2: dark mode required; the full settings view is task C9's F-SETTINGS).
  *  `system` follows the OS preference through CSS; the other two pin the document's theme. */
@@ -236,6 +240,10 @@ interface WorkbenchState {
   checkMath(infixText: string): Promise<ParseResult<'edit.checkMath'>>;
   /** One element's raw XML (the inspector's collapsible raw view), by handle or path. */
   fetchRawXml(target: { handle?: Handle; path?: string }): Promise<ParseResult<'read.rawXml'>>;
+  /** Every site that refers to `sid` (task C6; the A4 bridge's `referencesTo`, spec section
+   *  6.2): the inspector's "Used by" list, the rename dialog's preview and the safe delete's
+   *  dangling-reference listing. A user-action read (the scan walks the model once per call). */
+  fetchReferences(sid: string): Promise<ParseResult<'read.references'>>;
   /** One attribute edit (spec section 8 F-EDIT; decision D23: the UI commits on blur/Enter/
    *  toggle — one call is one transaction and one history entry). Answers the outcome: the
    *  applied result, the refusal's message (shown inline by the field), or `null` for a crash. */
@@ -257,10 +265,13 @@ interface WorkbenchState {
     initial?: Record<string, string>;
     items?: EditCreateItem[];
   }): Promise<EditOutcome>;
-  /** Removes one element (the dangling-reference listing needs B2 — the dialog says so). */
+  /** Removes one element. The delete confirmation lists the references that would be left
+   *  dangling (task C6, spec section 8 F-EDIT "Delete, with a confirmation listing dangling
+   *  references"); the removal itself is one transaction. */
   removeObject(target: { handle?: Handle; path?: string }): Promise<EditOutcome>;
   /** Duplicates one element with fresh ids (the references inside the clone still point at the
-   *  originals until the C6 rename refactoring; the UI says so). */
+   *  originals; the rename refactoring — task C6 — rewrites identifiers everywhere when the user
+   *  asks for it, and the duplicate button's note points at it). */
   duplicateObject(target: { handle?: Handle; path?: string }): Promise<EditOutcome>;
   /** Moves one element within its parent (the reorder UI is C10's P2). */
   moveObject(target: { handle?: Handle; path?: string }, newIndex: number): Promise<EditOutcome>;
@@ -272,6 +283,12 @@ interface WorkbenchState {
     field: string,
     infixText: string,
   ): Promise<EditOutcome>;
+  /** Renames one identifier everywhere — the declaration and every reference, the MathML `<ci>`
+   *  texts included (task C6, spec section 8 F-EDIT "Rename identifier with refactoring"): ONE
+   *  transaction, ONE history entry, undoable in one step. A refusal comes back as the typed
+   *  `EditOutcome` failure carrying the protocol error whose `detail.rename` is the A4 bridge's
+   *  marker (`invalidNewId` / `alreadyTaken` / `unknown`) — the dialog branches on the marker. */
+  renameSid(old: string, next: string): Promise<EditOutcome>;
   /** Undo / redo (spec section 4.6): re-parse the previous/next snapshot. A no-op at the ends of
    *  the history is clean (the worker answers the unchanged state). */
   undo(): Promise<void>;
@@ -528,6 +545,7 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
           | 'edit.duplicate'
           | 'edit.move'
           | 'edit.setMath'
+          | 'edit.renameSid'
           | 'history.undo'
           | 'history.redo';
       }
@@ -537,8 +555,9 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
       const result = await supervisor.request(request);
       if (!result.ok) {
         // The refusal goes back to the caller (the field or dialog shows it inline); the global
-        // error dialog stays the open path's.
-        return { ok: false, message: result.error.message };
+        // error dialog stays the open path's. The structured error rides along (task C6): the
+        // rename dialog branches on its `detail`, never on the message.
+        return { ok: false, message: result.error.message, error: result.error };
       }
       applyEditResult(result.result);
       return { ok: true, result: result.result };
@@ -937,6 +956,10 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
       return supervisor.request({ requestId: '', type: 'read.rawXml', ...target });
     },
 
+    async fetchReferences(sid) {
+      return supervisor.request({ requestId: '', type: 'read.references', sid });
+    },
+
     async validateNow() {
       if (validationTimer !== null) {
         clearTimeout(validationTimer);
@@ -991,6 +1014,10 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
 
     async setMath(target, field, infixText) {
       return editRequest({ requestId: '', type: 'edit.setMath', ...target, field, infixText });
+    },
+
+    async renameSid(old, next) {
+      return editRequest({ requestId: '', type: 'edit.renameSid', old, new: next });
     },
 
     async undo() {

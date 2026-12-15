@@ -42,6 +42,12 @@ import type {
 import { parsePath, resolveSegments } from '../lib/structuralPath';
 import type { OutlineElement } from '../lib/outline';
 import {
+  referenceSiteSchema,
+  renameSiteSchema,
+  type ReferenceSite,
+  type RenameSite,
+} from '../protocol/messages';
+import {
   buildGroups,
   buildObjectIndex,
   buildPackageAtlas,
@@ -175,6 +181,22 @@ function syntaxSpansOf(
   });
   return spans;
 }
+
+/** The bridge's reference-site fields as the protocol schema states them (task C6): the worker
+ *  validates the A4 bridge's plain objects at its own boundary like anywhere else (spec section
+ *  10.3 — no unchecked casts). `owner` is the workbench's own addition and is not part of the
+ *  bridge's answer, hence the `pick`. */
+const BRIDGE_SITE_FIELDS = referenceSiteSchema.pick({
+  kind: true,
+  class: true,
+  classNamespace: true,
+  attribute: true,
+  attributeNamespace: true,
+  refKind: true,
+  path: true,
+  nodeId: true,
+  value: true,
+});
 
 let loaded: typeof sbml | null = null;
 
@@ -493,7 +515,16 @@ export class DocumentSession {
     const entries = this.objectIndex();
     const wanted = kind.trim();
     const find = (predicate: (entryName: string) => boolean): ObjectIndexEntry[] => {
-      const found = entries.filter((entry) => entry.listName !== null && predicate(entry.listName));
+      // Model-scoped only (task C6): the `comp` model definitions join the OBJECT INDEX (so the
+      // search, the formula scope and the reference owners reach them — API-FINDINGS B2-4), but
+      // the component tables keep the navigator's group counts: a definition's `listOfParameters`
+      // is not the model's `listOfParameters` group.
+      const found = entries.filter(
+        (entry) =>
+          entry.listName !== null &&
+          entry.definitionPath === undefined &&
+          predicate(entry.listName),
+      );
       return found;
     };
     let group = find((name) => name === wanted || listJsName(name) === wanted);
@@ -1130,6 +1161,76 @@ export class DocumentSession {
   }
 
   /* ------------------------------------------------------------------------------------------ */
+  /* The references bridge (task A4 → C6; workbench spec sections 6.2 and 8 F-INSPECT/F-EDIT)    */
+  /* ------------------------------------------------------------------------------------------ */
+
+  /** Every site of the open document that refers to `sid` (spec section 4.3 `references(sid)`;
+   *  task C6): the A4 bridge's `referencesTo` answer, each site validated against the protocol's
+   *  schema at this boundary (spec section 10.3 — no unchecked casts, the bridge included) and
+   *  carrying the workbench's `owner`: the nearest indexed object at or above the site, which is
+   *  what the "Used by" rows link to (a MathML `<ci>` site belongs to the reaction, rule or
+   *  function definition whose formula spells the identifier).
+   *
+   *  COST (task A4's note, honoured): one model walk per call — sub-millisecond on the 320 KB
+   *  fixture — so this is a USER-ACTION read (inspector selection, dialog opening, the delete
+   *  confirmation), never per keystroke. */
+  references(sid: string): { revision: number; sites: ReferenceSite[] } {
+    const doc = this.requireDoc();
+    const raw = doc.referencesTo(sid);
+    const byPath = this.indexByPath();
+    const sites: ReferenceSite[] = [];
+    for (const entry of raw) {
+      const parsed = BRIDGE_SITE_FIELDS.parse(entry);
+      sites.push({ ...parsed, owner: this.ownerOfSite(parsed.path, byPath) });
+    }
+    return { revision: this.revision, sites };
+  }
+
+  /** The object index keyed by structural path (the owner walk's lookup; first entry per path
+   *  wins — paths are unique per element, the map only guards a pathological document). */
+  private indexByPath(): Map<string, ObjectIndexEntry> {
+    const byPath = new Map<string, ObjectIndexEntry>();
+    for (const entry of this.objectIndex()) {
+      if (!byPath.has(entry.path)) {
+        byPath.set(entry.path, entry);
+      }
+    }
+    return byPath;
+  }
+
+  /** The nearest indexed object at or above the element the structural path addresses: the
+   *  carrier itself when it is an indexed item (a `speciesReference`, a rule), otherwise the
+   *  closest indexed ancestor (the reaction whose formula holds the `<ci>`, ...). `null` when no
+   *  indexed ancestor exists or the path does not resolve — the UI then shows the path as text.
+   *  The walk uses the SAME structural-path machinery the handle fallback uses (spec section
+   *  4.4); package elements' qualified segments are accepted since task C6 (API-FINDINGS C4-4). */
+  private ownerOfSite(
+    path: string,
+    byPath: ReadonlyMap<string, ObjectIndexEntry>,
+  ): ReferenceSite['owner'] {
+    const doc = this.requireDoc();
+    let segments;
+    try {
+      segments = parsePath(path);
+    } catch {
+      return null; // a path this parser cannot read: the site stays unlinked, honestly
+    }
+    const resolved = resolveSegments(doc.root(), segments);
+    if (resolved === null) {
+      return null;
+    }
+    let current: OutlineElement | undefined = resolved;
+    while (current !== undefined) {
+      const entry = byPath.get(current.path());
+      if (entry !== undefined) {
+        return { path: entry.path, id: entry.id, kind: entry.kind };
+      }
+      current = current.parent?.();
+    }
+    return null;
+  }
+
+  /* ------------------------------------------------------------------------------------------ */
   /* The edit family and the snapshot history (task C4 part 1, spec sections 4.3, 4.4 and 4.6;   */
   /* decision D22). Every edit is ONE transaction: one `editApply` call on the current snapshot, */
   /* one re-parse of the answer, one history entry. The multi-step edits (a reaction created      */
@@ -1238,12 +1339,34 @@ export class DocumentSession {
       rethrowEditError(error);
     }
     const envelope = this.parseEditEnvelope(raw);
-    // Parse first: the session changes only once the new state is known to be readable.
-    const next = wasm.SbmlDocument.read(envelope.xml);
-    this.history.push(envelope.xml);
+    return this.commitEditedState(envelope.xml, {
+      path: envelope.path,
+      ...(envelope.renamed === undefined ? {} : { renamed: envelope.renamed }),
+    });
+  }
+
+  /** The commit half of ONE edit transaction (shared with the rename refactoring, task C6): the
+   *  new serialisation is parsed BEFORE anything changes (a failure leaves the session untouched
+   *  and the history intact — the "parse first" discipline of `applyEditTransaction`), then the
+   *  history takes the snapshot, the registry and the per-revision caches go, and the revision
+   *  moves. */
+  private commitEditedState(
+    xml: string,
+    extras: {
+      path?: string | null;
+      renamed?: { old: string; new: string }[];
+      renameSites?: RenameSite[];
+    },
+  ): EditResult {
+    const wasm = loaded;
+    if (wasm === null) {
+      throw new Error('the wasm module is not loaded (an internal worker error)');
+    }
+    const next = wasm.SbmlDocument.read(xml);
+    this.history.push(xml);
     this.release();
     this.doc = next;
-    this.openText = envelope.xml;
+    this.openText = xml;
     this.registry.clear();
     this.outlineCache = null;
     this.indexCache = null;
@@ -1253,10 +1376,13 @@ export class DocumentSession {
       canUndo: this.history.canUndo,
       canRedo: this.history.canRedo,
       historyDepth: this.history.depth,
-      path: envelope.path,
+      path: extras.path ?? null,
     };
-    if (envelope.renamed !== undefined) {
-      result.renamed = envelope.renamed;
+    if (extras.renamed !== undefined) {
+      result.renamed = extras.renamed;
+    }
+    if (extras.renameSites !== undefined) {
+      result.renameSites = extras.renameSites;
     }
     return result;
   }
@@ -1330,9 +1456,9 @@ export class DocumentSession {
     });
   }
 
-  /** Removes one element from its parent (the dangling-reference listing that would make the
-   *  confirmation dialog informative needs task B2 — the UI says so; decision noted in
-   *  PROGRESS.md). */
+  /** Removes one element from its parent. The confirmation dialog's dangling-reference listing
+   *  (task C6, spec section 8 F-EDIT) is a `read.references` scan the UI runs BEFORE the removal;
+   *  the removal itself is one transaction like every edit. */
   async remove(target: { handle?: Handle; path?: string }): Promise<EditResult> {
     const address = this.editAddress(target);
     return this.applyEditTransaction({ op: 'remove', path: address.path });
@@ -1372,6 +1498,44 @@ export class DocumentSession {
       field,
       infixText,
     });
+  }
+
+  /** Renames one identifier everywhere — the declaration and every reference, the MathML `<ci>`
+   *  texts included (task C6, spec section 8 F-EDIT "Rename identifier with refactoring"). ONE
+   *  transaction, ONE history entry, like every edit.
+   *
+   *  The A4 bridge runs on a PROBE document parsed from the current snapshot (decision D31): the
+   *  live document is untouched unless the whole transaction succeeds. A refusal (the bridge
+   *  throws its `SbmlValueError` with the `rename` marker) propagates before anything is written
+   *  — the document stays byte-identical and no history entry is made, which the bridge's own
+   *  check-before-write contract guarantees and this test asserts. `old === new` is the bridge's
+   *  no-op: answered as a clean no-transaction result (the current state, unchanged). */
+  async renameSid(oldSid: string, newSid: string): Promise<EditResult> {
+    if (oldSid === newSid) {
+      return this.noopHistoryResult();
+    }
+    const wasm = await ensureWasm();
+    const current = this.history.current;
+    if (current === null) {
+      throw new NoDocument('edit.renameSid');
+    }
+    // The probe: the rename walks and writes HERE, so a refusal (or a failure to serialise or
+    // re-parse) leaves the live document and the history untouched.
+    const probe = wasm.SbmlDocument.read(current);
+    let sites: RenameSite[];
+    let xml: string;
+    try {
+      const raw = probe.renameSid(oldSid, newSid);
+      sites = [];
+      for (const entry of raw) {
+        sites.push(renameSiteSchema.parse(entry));
+      }
+      xml = probe.toXmlString();
+    } finally {
+      probe.free();
+    }
+    // The commit half: parse first, then history + revision (the applyEditTransaction discipline).
+    return this.commitEditedState(xml, { renameSites: sites });
   }
 
   /** Undo (spec section 4.6): re-parses the previous snapshot. A clean no-op (the current state,

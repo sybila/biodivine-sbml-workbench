@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Self-authored fixture for the workbench's package-object reference tests (task C6).
+
+     NOT copied from any third party: a minimal Level 3 Version 1 document declaring the typed
+     `qual` package with two qualitative species and ONE transition whose input and output
+     reference them. It exercises the reference features on PACKAGE objects: the "Used by"
+     sites of `qual:input`/`qual:output` (whose carrying elements live below the transition,
+     not directly in the model), the route form's qualified structural path
+     (`qual:transition[0]` — API-FINDINGS C4-4), and the picker targets of the qual
+     attributes (`refTargetPackage "qual"`). Written for this repository; see
+     web/e2e/fixtures/README.md. -->
+<sbml xmlns="http://www.sbml.org/sbml/level3/version1/core"
+      xmlns:qual="http://www.sbml.org/sbml/level3/version1/qual/version1"
+      qual:required="true" level="3" version="1">
+  <model id="qualTransition">
+    <listOfCompartments>
+      <compartment id="c1" size="1.0" constant="true"/>
+    </listOfCompartments>
+    <qual:listOfQualitativeSpecies>
+      <qual:qualitativeSpecies qual:compartment="c1" qual:constant="true" qual:id="qs1" qual:initialLevel="0" qual:maxLevel="1"/>
+      <qual:qualitativeSpecies qual:compartment="c1" qual:constant="false" qual:id="qs2" qual:initialLevel="0" qual:maxLevel="1"/>
+    </qual:listOfQualitativeSpecies>
+    <qual:listOfTransitions>
+      <qual:transition qual:id="t1">
+        <qual:listOfInputs>
+          <qual:input qual:qualitativeSpecies="qs1" qual:sign="positive" qual:transitionEffect="none"/>
+        </qual:listOfInputs>
+        <qual:listOfOutputs>
+          <qual:output qual:qualitativeSpecies="qs2" qual:transitionEffect="production" qual:outputLevel="1"/>
+        </qual:listOfOutputs>
+        <qual:listOfFunctionTerms>
+          <qual:defaultTerm qual:resultLevel="1"/>
+        </qual:listOfFunctionTerms>
+      </qual:transition>
+    </qual:listOfTransitions>
+  </model>
+</sbml>

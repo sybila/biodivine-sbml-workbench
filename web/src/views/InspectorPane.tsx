@@ -1,6 +1,6 @@
 /**
  * The inspector pane (workbench spec, section 7.1 pane 3, section 8 F-INSPECT — the read-only
- * part; task C1B).
+ * part; task C1B, extended by task C6).
  *
  * For the selected object: a manifest-driven typed form (attributes of the declared packages
  * only, "Show all attributes" revealing the rest plus the unknown raw attributes), malformed
@@ -11,13 +11,22 @@
  * the notes sanitised with DOMPurify (section 10.3),
  * the RDF annotations (`bqbiol:*`, `bqmodel:*`) as qualifier → URI lists with readable namespace
  * names and identifiers.org links (`rel="noopener noreferrer"`), the SBO term with its bundled
- * label, the issues on this element (the basic list of F-INSPECT; the full issues panel is C2),
- * and the collapsible raw XML view.
+ * label, the "Used by" reference list (task C6: every site of the library's reference scan that
+ * spells the object's identifier — the reference attributes AND the MathML `<ci>` texts — each
+ * linking to the nearest indexed object above it), the issues on this element (the basic list of
+ * F-INSPECT; the full issues panel is C2), and the collapsible raw XML view.
+ *
+ * The object actions (task C4 part 1 + C6) are Duplicate, Rename… (the rename refactoring — the
+ * dialog lives in `InspectorPane`, outside the route branching: a successful rename remounts the
+ * object inspector, and the dialog must survive it — decision D31) and Delete… (the safe delete:
+ * the confirmation lists the references that would be left dangling, from the same scan the
+ * "Used by" section ran).
  *
  * Everything comes from ONE `read.object` request (plus the raw XML, fetched when the raw view
  * is opened); the form's field list is generated from the section 5.5 manifest, so a new library
  * class needs no UI change. The selection contract is the URL hash (decision D8), including the
- * `@path` form for the objects that carry no `id` — the rules (API-FINDINGS C1-4).
+ * `@path` form for the objects that carry no `id` — the rules (API-FINDINGS C1-4) — and, since
+ * task C6, package objects' structural paths (API-FINDINGS C4-4).
  */
 
 import { useEffect, useMemo, useState } from 'react';
@@ -33,11 +42,58 @@ import { MathFieldView } from '../math/MathFieldView';
 import { FormulaEditor } from '../math/FormulaEditor';
 import { EditableAttribute } from '../components/EditableAttribute';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { RenameDialog, siteLabel } from '../components/RenameDialog';
 import type { HashRoute } from '../lib/hashRoute';
 import type { ManifestClass } from '../lib/manifest';
-import type { Issue, ObjectAttribute, ObjectResult, OutlineResult } from '../protocol/messages';
+import type {
+  Issue,
+  ObjectAttribute,
+  ObjectResult,
+  OutlineResult,
+  ReferenceSite,
+} from '../protocol/messages';
+
+/** The route a "Used by" row (or the delete confirmation's listing) links to: the owner object
+ *  by its identifier when it has one, by its structural path otherwise (the rules and the
+ *  id-less package objects — decision D15's `@path` form, which since task C6 also accepts the
+ *  qualified segments of package elements, API-FINDINGS C4-4). */
+function ownerRoute(owner: { path: string; id: string | null; kind: string }): HashRoute {
+  return owner.id !== null
+    ? { view: 'object', kind: owner.kind, id: owner.id }
+    : { view: 'objectByPath', kind: owner.kind, path: owner.path };
+}
 
 export function InspectorPane({ route }: { route: HashRoute }) {
+  // The rename refactoring dialog (task C6) lives HERE, outside the route branching and outside
+  // `ObjectInspector`: a successful rename moves the route (to the renamed object, and the
+  // store's stale-selection guard may briefly land the route on the overview), which remounts
+  // the object inspector — a dialog rendered inside it would unmount before its outcome view
+  // could render. This component stays mounted across route changes, and the dialog renders
+  // whatever route the document facts put it behind.
+  const [renameTarget, setRenameTarget] = useState<{ kind: string; id: string } | null>(null);
+
+  return (
+    <>
+      <InspectorBody route={route} onRename={(kind, id) => setRenameTarget({ kind, id })} />
+      {renameTarget !== null ? (
+        <RenameDialog
+          kind={renameTarget.kind}
+          old={renameTarget.id}
+          onClose={() => setRenameTarget(null)}
+        />
+      ) : null}
+    </>
+  );
+}
+
+/** The route-shaped inspector content (the branching that {@link InspectorPane} wraps). */
+function InspectorBody({
+  route,
+  onRename,
+}: {
+  route: HashRoute;
+  onRename: (kind: string, id: string) => void;
+}) {
   if (route.view === 'welcome') {
     return (
       <div className={styles.inspectorEmpty} data-testid="inspector">
@@ -69,6 +125,7 @@ export function InspectorPane({ route }: { route: HashRoute }) {
     <ObjectInspector
       key={`${route.kind}/${route.view === 'object' ? route.id : route.path}`}
       route={route}
+      onRename={onRename}
     />
   );
 }
@@ -100,8 +157,13 @@ function GroupSummary({ route }: { route: Extract<HashRoute, { view: 'group' }> 
 /** The inspector of one object: everything from `read.object`, rendered. */
 function ObjectInspector({
   route,
+  onRename,
 }: {
   route: Extract<HashRoute, { view: 'object' | 'objectByPath' }>;
+  /** Opens the rename refactoring dialog for this object's identifier (task C6). The dialog
+   *  itself is rendered by `InspectorPane` — a successful rename remounts this component (its
+   *  key names the object), and the dialog must survive that. */
+  onRename: (kind: string, id: string) => void;
 }) {
   const manifest = useWorkbench((state) => state.manifest);
   const outline = useWorkbench((state) => state.outline);
@@ -192,6 +254,7 @@ function ObjectInspector({
       rawXml={rawXml}
       rawXmlLoading={rawXmlLoading}
       onLoadRawXml={() => void loadRawXml()}
+      onRename={onRename}
     />
   );
 }
@@ -207,6 +270,7 @@ function ObjectDetails({
   rawXml,
   rawXmlLoading,
   onLoadRawXml,
+  onRename,
 }: {
   data: ObjectResult;
   manifest: ManifestClass[] | null;
@@ -216,6 +280,7 @@ function ObjectDetails({
   rawXml: string | null;
   rawXmlLoading: boolean;
   onLoadRawXml: () => void;
+  onRename: (kind: string, id: string) => void;
 }) {
   const issues = useWorkbench((state) => state.issues);
   const issuesRevision = useWorkbench((state) => state.issuesRevision);
@@ -223,12 +288,58 @@ function ObjectDetails({
   // so the workbench shows it with the library's notice and READ-ONLY generic views — the edit
   // controls stay hidden (the library's object model describes Level 3).
   const readOnly = useWorkbench((state) => state.document?.summary.hasModel === false);
+  const revision = useWorkbench((state) => state.document?.revision ?? -1);
   const removeObject = useWorkbench((state) => state.removeObject);
   const duplicateObject = useWorkbench((state) => state.duplicateObject);
   const navigate = useWorkbench((state) => state.navigate);
+  const fetchReferences = useWorkbench((state) => state.fetchReferences);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [duplicatedNote, setDuplicatedNote] = useState<string | null>(null);
+
+  /** The reference scan of the selected object's identifier (task C6; spec section 8 F-INSPECT
+   *  "Used by", F-EDIT's rename preview and the safe delete's dangling listing all read it):
+   *  one `read.references` scan per revision — a USER-ACTION read (the bridge's cost note: one
+   *  model walk per call). `null` when the object carries no identifier (the scan addresses
+   *  objects by identifier). */
+  const [references, setReferences] = useState<{
+    loading: boolean;
+    sites: ReferenceSite[] | null;
+    error: string | null;
+  } | null>(null);
+  useEffect(() => {
+    const sid = data.id;
+    if (sid === null) {
+      setReferences(null);
+      return;
+    }
+    let live = true;
+    setReferences({ loading: true, sites: null, error: null });
+    void (async () => {
+      try {
+        const result = await fetchReferences(sid);
+        if (!live) {
+          return;
+        }
+        setReferences(
+          result.ok
+            ? { loading: false, sites: result.result.sites, error: null }
+            : { loading: false, sites: null, error: result.error.message },
+        );
+      } catch {
+        if (live) {
+          setReferences({
+            loading: false,
+            sites: null,
+            error: 'the request failed (worker incident)',
+          });
+        }
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [data.id, revision, fetchReferences]);
 
   /** The declared packages (the outline's declaration scan — API-FINDINGS C1-2). */
   const declaredPackages = useMemo(() => {
@@ -284,14 +395,15 @@ function ObjectDetails({
       <h2 className={styles.inspectorTitle}>
         <span className={styles.mono}>{data.id ?? data.path}</span>
       </h2>
-      {/* The object actions (task C4 part 1, spec section 8 F-EDIT: delete with a confirmation,
-          duplicate as a deep clone with fresh ids). Hidden for an unmodelled level (F-OPEN:
+      {/* The object actions (task C4 part 1 + task C6, spec section 8 F-EDIT: delete with a
+          confirmation listing the dangling references, duplicate as a deep clone with fresh ids,
+          and the rename refactoring with its preview). Hidden for an unmodelled level (F-OPEN:
           read-only generic views). */}
       <div className={styles.objectActions} data-testid="object-actions" hidden={readOnly}>
         <button
           type="button"
           data-testid="duplicate-object"
-          title="Deep clone with fresh ids, right after the original. The references inside the clone still point at the ORIGINAL objects — rewiring them is the rename refactoring of task C6 (needs the library's reference module, B2)."
+          title="Deep clone with fresh ids, right after the original. The references inside the clone still point at the ORIGINAL objects — use Rename… to rewire an identifier everywhere, in one transaction."
           onClick={() => {
             setActionError(null);
             setDuplicatedNote(null);
@@ -308,8 +420,8 @@ function ObjectDetails({
               const renamed = outcome.result.renamed ?? [];
               setDuplicatedNote(
                 renamed.length > 0
-                  ? `Duplicated with fresh ids: ${renamed.map((entry) => `${entry.old} → ${entry.new}`).join(', ')}. The references inside the clone still point at the original objects (the rename refactoring is task C6).`
-                  : 'Duplicated. The references inside the clone still point at the original objects (the rename refactoring is task C6).',
+                  ? `Duplicated with fresh ids: ${renamed.map((entry) => `${entry.old} → ${entry.new}`).join(', ')}. The references inside the clone still point at the original objects — "Rename…" rewrites an identifier everywhere in one transaction.`
+                  : 'Duplicated. The references inside the clone still point at the original objects — "Rename…" rewrites an identifier everywhere in one transaction.',
               );
               if (outcome.result.path !== null) {
                 navigate({ view: 'objectByPath', kind: data.kind, path: outcome.result.path });
@@ -319,10 +431,27 @@ function ObjectDetails({
         >
           Duplicate
         </button>
+        {data.id !== null ? (
+          <button
+            type="button"
+            data-testid="rename-object"
+            title="Rename this identifier everywhere — the declaration and every reference, the formula <ci> texts included — as ONE transaction, after previewing the changed sites."
+            onClick={() => {
+              // The re-check inside the closure: TypeScript does not carry the JSX ternary's
+              // narrowing of `data.id` into a callback.
+              if (data.id !== null) {
+                setActionError(null);
+                onRename(data.kind, data.id);
+              }
+            }}
+          >
+            Rename…
+          </button>
+        ) : null}
         <button
           type="button"
           data-testid="delete-object"
-          title="Delete this object (with a confirmation)"
+          title="Delete this object (the confirmation lists the references that would be left dangling)"
           onClick={() => {
             setActionError(null);
             setConfirmDelete(true);
@@ -601,6 +730,67 @@ function ObjectDetails({
         ) : null}
       </section>
 
+      {/* The "Used by" section (task C6; spec section 8 F-INSPECT: "reference sites from B2,
+          each clickable"). Every site of the library's reference scan that spells this object's
+          identifier — the reference attributes AND the MathML <ci> texts — links to the nearest
+          indexed object at or above the site (a <ci> belongs to the reaction, rule or function
+          definition whose formula spells it). */}
+      <section aria-label="Used by" data-testid="inspector-used-by">
+        <h3 className={styles.sectionTitle}>Used by</h3>
+        {data.id === null ? (
+          <p className={styles.inspectorHint}>
+            This object carries no identifier, and the reference scan addresses objects by
+            identifier — nothing can refer to it by one.
+          </p>
+        ) : references === null || references.loading ? (
+          <p className={styles.inspectorHint} data-testid="used-by-loading">
+            Scanning the document for references…
+          </p>
+        ) : references.error !== null || references.sites === null ? (
+          <p className={styles.inspectorHint} role="alert" data-testid="used-by-error">
+            The reference scan failed: {references.error}
+          </p>
+        ) : references.sites.length === 0 ? (
+          <p className={styles.inspectorHint} data-testid="used-by-empty">
+            Nothing in the document refers to this identifier.
+          </p>
+        ) : (
+          <>
+            <p className={styles.inspectorHint} data-testid="used-by-count">
+              {references.sites.length} reference site
+              {references.sites.length === 1 ? '' : 's'} refer
+              {references.sites.length === 1 ? 's' : ''} to{' '}
+              <span className={styles.mono}>{data.id}</span>:
+            </p>
+            <ul className={styles.usedByList} data-testid="used-by-list">
+              {references.sites.map((site, index) => {
+                const owner = site.owner;
+                return (
+                  <li key={`${site.path}-${index}`} data-testid="used-by-row">
+                    <span className={styles.mono}>{siteLabel(site)}</span>
+                    {owner !== null ? (
+                      <button
+                        type="button"
+                        className={styles.usedByOwner}
+                        data-testid="used-by-link"
+                        title={`Select the referring element (${owner.path})`}
+                        onClick={() => navigate(ownerRoute(owner))}
+                      >
+                        {owner.id ?? owner.kind}
+                      </button>
+                    ) : (
+                      <span className={styles.usedByOwner}>
+                        <span className={styles.mono}>{site.path}</span> (no indexed owner)
+                      </span>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        )}
+      </section>
+
       <section aria-label="Issues on this element">
         <h3 className={styles.sectionTitle}>Issues on this element</h3>
         {myIssues === null ? (
@@ -679,11 +869,43 @@ function ObjectDetails({
             The object <span className={styles.mono}>{data.id ?? data.path}</span> and its whole
             subtree leave the document. Undo (Ctrl/Cmd+Z) brings it back — one history entry.
           </p>
-          <p className={styles.inspectorHint} data-testid="delete-dangling-note">
-            References TO this object are not listed yet: the dangling-reference check needs the
-            library&apos;s reference module (task B2, surfaced by task C6). Anything that refers to
-            it by identifier will be left dangling.
-          </p>
+          {/* The safe delete (task C6; spec section 8 F-EDIT: "Delete, with a confirmation
+              listing dangling references (P1, needs B2)"): the reference scan the "Used by"
+              section already ran tells the user exactly what would be left dangling. */}
+          {data.id === null ? (
+            <p className={styles.inspectorHint} data-testid="delete-dangling-note">
+              This object carries no identifier, so the reference scan cannot address it; anything
+              that refers to it by identifier will be left dangling.
+            </p>
+          ) : references === null || references.loading ? (
+            <p className={styles.inspectorHint} data-testid="delete-dangling-note">
+              Checking which references would be left dangling…
+            </p>
+          ) : references.error !== null || references.sites === null ? (
+            <p className={styles.inspectorHint} role="alert" data-testid="delete-dangling-note">
+              The reference scan failed ({references.error}); anything that refers to{' '}
+              <span className={styles.mono}>{data.id}</span> by identifier may be left dangling.
+            </p>
+          ) : references.sites.length === 0 ? (
+            <p data-testid="delete-dangling-none">
+              No references to <span className={styles.mono}>{data.id}</span> were found — deleting
+              it leaves nothing dangling.
+            </p>
+          ) : (
+            <div>
+              <p data-testid="delete-dangling-heading">
+                {references.sites.length} reference site
+                {references.sites.length === 1 ? '' : 's'} would be left dangling:
+              </p>
+              <ul className={styles.danglingList} data-testid="delete-dangling-list">
+                {references.sites.map((site, index) => (
+                  <li key={`${site.path}-${index}`} data-testid="delete-dangling-row">
+                    <span className={styles.mono}>{siteLabel(site)}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </ConfirmDialog>
       ) : null}
     </div>

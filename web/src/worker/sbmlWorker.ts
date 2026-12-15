@@ -6,17 +6,19 @@
  * schemas, dispatches it, and answers with the typed response envelope. The UI thread never
  * loads the wasm module; this file is the only importer of `../wasm-pkg` in the app.
  *
- * Messages whose implementing task has not landed yet (the notes, rename and package edits, and
- * the `read.references` read) are answered with a typed `notImplemented` error, so the protocol
+ * Messages whose implementing task has not landed yet (the notes edit and the package edit) are
+ * answered with a typed `notImplemented` error, so the protocol
  * surface is complete from task C0 on (spec section 4.3). The navigator reads
  * (`read.list`, `read.outline`, `read.search`) landed with task C1 (GC1A); the inspector reads
  * (`read.object`, `read.children`, `read.rawXml`) and the `read.list` filter/sort/columns
  * options landed with task C1 (GC1B); `read.math` — the formula tree behind F-MATH — landed with
  * task C3 (GC3); the attribute-edit family and the snapshot history (`history.undo`/`redo`/
- * `state`) landed with task C4 part 1 (GC4A, spec sections 4.6 and 8 F-EDIT); and the formula
+ * `state`) landed with task C4 part 1 (GC4A, spec sections 4.6 and 8 F-EDIT); the formula
  * editing (`edit.setMath` — one transaction — plus the stateless `edit.checkMath` diagnostics
  * and the `read.mathScope` autocomplete source) landed with task C5 (GC5, spec section 8
- * F-MATH).
+ * F-MATH); and the references family (`read.references` — the A4 bridge's sites with the
+ * workbench's `owner` — plus `edit.renameSid`, the rename refactoring as one transaction)
+ * landed with task C6 (GC6, spec sections 6.2 and 8 F-EDIT/F-INSPECT).
  */
 
 import {
@@ -87,6 +89,7 @@ const TRANSACTIONAL_EDITS = new Set<WorkerRequest['type']>([
   'edit.duplicate',
   'edit.move',
   'edit.setMath',
+  'edit.renameSid',
   'history.undo',
   'history.redo',
 ]);
@@ -163,6 +166,11 @@ async function dispatch(request: WorkerRequest): Promise<unknown> {
       }
       return session.mathScope({ handle: request.handle, path: request.path });
     }
+    case 'read.references':
+      // The references bridge (task A4 → C6): every site that refers to `sid`, each with the
+      // workbench's `owner`. A USER-ACTION read (spec section 6.2's cost note): the scan walks
+      // the model once per call.
+      return session.references(request.sid);
     case 'validate':
       return { revision: session.currentRevision, issues: session.validate() };
 
@@ -231,6 +239,13 @@ async function dispatch(request: WorkerRequest): Promise<unknown> {
     case 'edit.checkMath':
       // The formula-syntax check: stateless diagnostics, never a transaction (task C5).
       return session.checkMath(request.infixText);
+    case 'edit.renameSid':
+      // The rename refactoring (task C6, spec section 8 F-EDIT): the A4 bridge's one-call
+      // rename — the declaration and every reference, the MathML `<ci>` texts included — as
+      // ONE transaction on a probe document (decision D31). A refusal propagates the bridge's
+      // `SbmlValueError` with its `rename` marker; `toWorkerError` maps it to a typed
+      // `valueError` whose `detail` carries the marker verbatim.
+      return await session.renameSid(request.old, request.new);
 
     // --- The snapshot history (task C4 part 1; spec section 4.6) --------------------------------
     case 'history.undo':
@@ -241,9 +256,7 @@ async function dispatch(request: WorkerRequest): Promise<unknown> {
       return session.historyState();
 
     // --- The families whose implementing task has not landed (spec section 9.1) ---------------
-    case 'read.references': // C6 (needs B2/A4)
     case 'edit.setNotes': // C4 part 2 (P1)
-    case 'edit.renameSid': // C6 (needs B2)
     case 'edit.enablePackage': // C8 (needs B3)
       throw new NotImplemented(request.type);
     default: {

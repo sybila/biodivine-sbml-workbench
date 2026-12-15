@@ -46,3 +46,20 @@ another source, so no third-party licence chain applies:
   condition "including at least one row with a comma/quote/newline" — newlines cannot occur in
   XML attribute values, so that case is unit-tested instead). Self-authored; no third-party
   source, no licence chain.
+- `comp_chain_selfauthored.xml` (task C6) — a self-authored Level 3 Version 1 document with the
+  `comp` package's chain references: a `comp:replacedElement` whose `comp:idRef` points at a
+  parameter declared in a `comp:modelDefinition`, which the definition's own `rateRule`
+  references by `variable` and by a MathML `<ci>`. It drives the reference features end-to-end:
+  the "Used by" scan (including the sites inside a model definition — the B2-4 index gap), the
+  rename refactoring with its `rewritten: false` chain site ("not rewritten (v1 scope)"), and
+  the safe delete's dangling listing. Validated through the library: 0 issues. The SHAPE mirrors
+  the library's typed-test fixture `test-inputs/comp/comp-21001-pass-00-01-sev1-l3v1.xml`
+  (provenance recorded in the library's `test-inputs/README.md`), reduced to the chain
+  references; no third-party document is copied, so no licence chain applies.
+- `qual_transition_selfauthored.xml` (task C6) — a self-authored Level 3 Version 1 document
+  declaring the typed `qual` package with two qualitative species and one transition whose
+  input/output reference them. It drives the reference features on PACKAGE objects: the "Used by"
+  sites of `qual:input` (carrier below the transition, owner walk landing on it), the D15 `@path`
+  route form for a package object (API-FINDINGS C4-4 — and the empirical correction recorded
+  there: the binding's `path()` emits LOCAL names even for prefixed elements). Validated through
+  the library: 0 issues. Self-authored; no third-party source, no licence chain.
