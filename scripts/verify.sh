@@ -119,6 +119,11 @@ if [ "$web_ready" -eq 1 ]; then
     run npm run typecheck
     run npm run format:check
 
+    printf '\n=== gate 3b: honest UI copy audit (spec section 10.3)\n'
+    cd "$ROOT"
+    run node "$ROOT/scripts/check-honest-copy.mjs"
+    cd "$ROOT/web"
+
     printf '\n=== gate 4: npm test (Vitest)\n'
     run npm test
 

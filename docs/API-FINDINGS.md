@@ -92,3 +92,53 @@ every published namespace; deciding "is this package declared in *this* document
 manifest package name `mathml` is **not** an SBML package (gate only SBML names on declarations),
 and the library module `constraint` is the `fbc` package. The workbench encodes both facts in
 `web/src/lib/packages.ts`. Priority: informational (a manifest note would help future consumers).
+## Findings from task C1 (part 1: shell, opening, navigator, overview — GC1A)
+
+### C1-1. Parser errors carry no line/column — only element names and character offsets
+
+Spec section 8 F-OPEN asks for the parser error "with its location as reported". What
+`biodivine-lib-xml-dom` reports is its own wording, which names the offending element
+("element `<model>` is never closed", "expected `</model>`, but `</sbml>` was found") or a
+**character offset** ("invalid attribute: position 25: ..."), never a line:column pair. The
+workbench shows the message **verbatim** (the e2e asserts the parser's own wording reaches the
+dialog; the unit test pins that no line number is invented) and says "the location as reported".
+This is the same gap spec section 6.4 puts out of scope (source positions need
+`biodivine-lib-xml-dom` changes in another repository); recorded here so the F-OPEN wording is not
+read as a promise the parser cannot keep. Proposed (maintainer's call, out of C-scope): expose the
+parse failure's byte offset and let consumers map it to line/column over the source text — the
+workbench could do that mapping itself if the offset were public. Priority: medium (it is the one
+place where "location as reported" undersells what the parser knows).
+
+### C1-2. `packages()` lists only typed packages at *known* URLs — declared packages can vanish
+
+`SbmlDocument.packages()` answered `[]` for `Mukandavire2020.xml`, which declares the layout
+package at `http://www.sbml.org/sbml/level3/version2/layout/version1` and the render package: the
+library's URL table knows only `.../level3/version1/layout/version1` (the published L3V1 URL), so
+the L3V2 declaration is unknown to it, and untyped packages (render, spatial) are "not in the list
+at all" by design. A consumer that trusts `packages()` for the navigator's "package sections only
+when declared" (spec section 7.1) would show nothing for that document. Workaround in the
+workbench: the outline scans the root start tag's `xmlns:` declarations (plus the live root's
+namespaced attributes) and classifies each URL against the manifest's namespace tables — known
+typed URL → typed badge; known untyped (render/spatial) → untyped badge; anything else →
+"not modelled" badge (honest, and it surfaces exactly this gap to the user). Proposed: a
+`declared_namespaces()` accessor that reports every namespace the root declares, typed or not.
+Priority: medium (the honest UI depends on it; the library's own `unmodelled-package` lint is the
+typed counterpart).
+
+### C1-3. `Model.getNotes()` is structure-sensitive; the workbench reads notes structurally
+
+`Model.getNotes()` answered `undefined` for a document whose `<notes>` carries the XHTML namespace
+directly on the `<notes>` element (`<notes xmlns="http://www.w3.org/1999/xhtml">…`), and returned
+the element for a COPASI-shaped one (`<notes><body xmlns="…">…`). The workbench does not depend on
+the typed getter: the navigator outline extracts the `<notes>` subtree structurally (any
+`listOf`-free child named `notes` of the model), which works for every shape seen so far. Recorded
+in case a future task wants the typed route. Priority: low.
+
+### C1-4. Rules carry no `id` — an object index that keys on `id` undercounts them
+
+SBML rules (`assignmentRule`, `rateRule`, `algebraicRule`) have no `id` attribute (they are
+identified by their variable). The navigator's object index therefore indexes **every** item of
+every `listOf*` container and lets `id` be null (the search simply cannot match a rule by
+identifier until C6/B2 gives it references). Not a library gap — recorded because it shaped the
+index design and will shape C1B's tables (a rules table cannot offer "select by id").
+Priority: informational.

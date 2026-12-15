@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Self-authored fixture (task C1A of the SBML Workbench build plan). Written for this repository,
+  not copied from another source; its provenance and licence position are recorded in
+  web/public/examples/README.md. It is a minimal SBML Level 1 Version 2 document — the level this
+  library does not model — so that the workbench can demonstrate its unmodelled-level handling:
+  the document opens, the library's `unmodelled-level` lint is shown prominently, and the views
+  are read-only.
+-->
+<sbml xmlns="http://www.sbml.org/sbml/level1" level="1" version="2">
+  <model name="Self-authored minimal Level 1 document">
+    <listOfCompartments>
+      <compartment id="c1" name="compartment 1" size="1.0"/>
+    </listOfCompartments>
+    <listOfSpecies>
+      <species id="s1" name="species 1" compartment="c1" initialAmount="0.0" boundaryCondition="false" constant="false" hasOnlySubstanceUnits="false"/>
+      <species id="s2" name="species 2" compartment="c1" initialAmount="1.5" boundaryCondition="true" constant="true" hasOnlySubstanceUnits="false"/>
+    </listOfSpecies>
+    <listOfParameters>
+      <parameter id="k1" name="rate 1" value="0.25"/>
+    </listOfParameters>
+  </model>
+</sbml>

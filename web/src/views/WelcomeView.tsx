@@ -1,11 +1,16 @@
 /**
- * The welcome view: what the app is, and where to start (workbench spec, section 1). The example
- * gallery itself lives in the top bar so there is exactly one instance of it on the page.
+ * The welcome view: what the app is, and where to start (workbench spec, section 1). The open
+ * paths live in the top bar's File menu and at the window level (drag-and-drop, paste), so this
+ * view only points at them.
  */
 
 import styles from './views.module.css';
 
-export function WelcomeView() {
+interface WelcomeViewProps {
+  onOpenExamples: () => void;
+}
+
+export function WelcomeView({ onOpenExamples }: WelcomeViewProps) {
   return (
     <div className={styles.hero}>
       <h1 className={styles.heroTitle}>SBML Workbench</h1>
@@ -15,10 +20,17 @@ export function WelcomeView() {
         unless you explicitly share it.
       </p>
       <p className={styles.heroText}>
-        Start with a bundled example from the <strong>Examples</strong> button above, or create a
-        blank Level 3 Version 2 document with <strong>New</strong>. Reading a document, validating
-        it and browsing its summary is task C0 of the build plan; editing, the network view and the
-        package views follow in C1–C9 (see <code>docs/PROGRESS.md</code>).
+        Start with a bundled example — the <strong>Examples</strong> button above, or the gallery
+        you can open here — or create a blank Level 3 Version 2 document with <strong>New</strong>.
+        You can also drop a file onto this window, paste XML text, or press <kbd>Ctrl/Cmd+O</kbd>.
+        Press <kbd>?</kbd> for the keyboard shortcuts.
+      </p>
+      <button type="button" data-testid="welcome-examples" onClick={onOpenExamples}>
+        Open the example gallery
+      </button>
+      <p className={styles.heroText}>
+        Reading, validation and browsing are in place; editing, the network view and the package
+        views follow in C1B–C9 (see <code>docs/PROGRESS.md</code>).
       </p>
     </div>
   );

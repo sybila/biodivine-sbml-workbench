@@ -3,9 +3,10 @@
  * `docs/ARCHITECTURE.md`).
  *
  * Zustand (spec section 4.2). The store holds what the UI shows — worker status, the open
- * document's summary, the validation results tagged with the revision they belong to, and the
- * supervisor's incidents — and drives the supervisor with intent-level requests. It never touches
- * wasm and never sees a wasm object: everything crossed the worker boundary as validated JSON.
+ * document's summary, the navigator's outline and search results, the validation results tagged
+ * with the revision they belong to, the URL-hash route, the theme — and drives the supervisor
+ * with intent-level requests. It never touches wasm and never sees a wasm object: everything
+ * crossed the worker boundary as validated JSON.
  *
  * Validation runs automatically after open (spec section 8, F-VALIDATE: the debounce is C2's;
  * the revision tagging is already here — results for a revision the UI has moved past are
@@ -15,7 +16,8 @@
 import { create } from 'zustand';
 import { WorkerSupervisor, type Incident, type WorkerStatus } from '../lib/supervisor';
 import { fetchExample } from '../lib/examples';
-import type { Issue, Summary } from '../protocol/messages';
+import { parseHash, formatHash, sameRoute, type HashRoute } from '../lib/hashRoute';
+import type { Issue, OutlineResult, SearchMatch, Summary } from '../protocol/messages';
 
 /** The open document as the UI sees it: the summary plus the revision and file name. */
 export interface OpenDocumentState {
@@ -30,6 +32,13 @@ export interface ActionError {
   kind: string;
   message: string;
 }
+
+/** The theme (spec section 7.2: dark mode required; the full settings view is task C9's F-SETTINGS).
+ *  `system` follows the OS preference through CSS; the other two pin the document's theme. */
+export type Theme = 'system' | 'light' | 'dark';
+
+/** The largest file the workbench opens (spec section 8, F-OPEN: "Files up to 20 MB MUST open"). */
+export const MAX_OPEN_BYTES = 20 * 1024 * 1024;
 
 interface WorkbenchState {
   /** The worker lifecycle (spec section 4.5). */
@@ -49,12 +58,32 @@ interface WorkbenchState {
   /** `true` while an open/new request is in flight (the UI shows progress over 300 ms, section
    *  7.2). */
   busy: boolean;
+  /** The navigator outline of the open document (task C1): groups with counts, the model's
+   *  identity, notes and annotation statements, namespace declarations. */
+  outline: OutlineResult | null;
+  /** The identifier search results of the open document (spec section 7.1). */
+  searchResults: SearchMatch[] | null;
+  /** `true` when the search stopped at its cap (the UI says so honestly). */
+  searchTruncated: boolean;
+  /** The URL-hash route (spec section 7.2: selection is reflected in the hash). */
+  route: HashRoute;
+  /** The theme. */
+  theme: Theme;
 
   openExample(file: string): Promise<void>;
   openText(fileName: string | null, text: string): Promise<void>;
+  /** Opens a `File` (the file picker, drag-and-drop): the 20 MB cap of spec section 8 F-OPEN is
+   *  checked here, before the text is read. */
+  openFile(file: File): Promise<void>;
   newDocument(): Promise<void>;
   dismissIncident(): void;
   dismissActionError(): void;
+  /** Runs the identifier search; stale results (a newer query, or a document that moved on) are
+   *  discarded. */
+  search(query: string): Promise<void>;
+  /** Navigates to a route by assigning the hash (a history entry: back and forward walk it). */
+  navigate(route: HashRoute): void;
+  setTheme(theme: Theme): void;
 }
 
 /** The store's `set`, reachable from the supervisor hooks created before the store exists. */
@@ -66,8 +95,17 @@ export const supervisor = new WorkerSupervisor({
   onIncident: (incident) => setStore?.({ incident }),
 });
 
+/** The current route, read from the URL (the store is browser-only: the hash is its input). */
+function currentRoute(): HashRoute {
+  return parseHash(window.location.hash);
+}
+
 export const useWorkbench = create<WorkbenchState>((set, get) => {
   setStore = set;
+
+  /** Bumped by every search call: an answer from an older generation is dropped (the queries can
+   *  arrive out of order, and only the newest one may write the results). */
+  let searchGeneration = 0;
 
   /** Validates the current document and stores the results only if the revision did not move. */
   async function validateCurrent(): Promise<void> {
@@ -96,8 +134,36 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
     }
   }
 
+  /** Loads the navigator outline of the current document (task C1). */
+  async function loadOutline(): Promise<void> {
+    const before = get().document;
+    if (before === null) {
+      return;
+    }
+    const requestedRevision = before.revision;
+    try {
+      const result = await supervisor.request({ requestId: '', type: 'read.outline' });
+      if (!result.ok) {
+        return; // the navigator stays empty; the overview still works from the summary
+      }
+      if (get().document?.revision !== requestedRevision) {
+        return;
+      }
+      set({ outline: result.result });
+    } catch {
+      // Crash or timeout: the supervisor recorded the incident.
+    }
+  }
+
   async function openDocument(fileName: string | null, text: string): Promise<void> {
-    set({ busy: true, actionError: null, validationError: null });
+    set({
+      busy: true,
+      actionError: null,
+      validationError: null,
+      outline: null,
+      searchResults: null,
+      searchTruncated: false,
+    });
     try {
       const result = await supervisor.request({
         requestId: '',
@@ -122,7 +188,13 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
         issuesRevision: null,
         busy: false,
       });
+      // The route of the *previous* document does not carry over: land on the overview. A
+      // replace, not an assign — opening a document must not add a history entry that "back"
+      // would walk into (the selection routes do; decision D8).
+      window.history.replaceState(null, '', formatHash({ view: 'overview' }));
+      set({ route: { view: 'overview' } });
       void validateCurrent();
+      void loadOutline();
     } catch {
       // Crash or timeout: incident recorded, rollback done; the banner shows it.
       set({ busy: false });
@@ -138,6 +210,11 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
     issues: null,
     issuesRevision: null,
     busy: false,
+    outline: null,
+    searchResults: null,
+    searchTruncated: false,
+    route: typeof window === 'undefined' ? { view: 'welcome' } : currentRoute(),
+    theme: 'system',
 
     async openExample(file) {
       set({ busy: true, actionError: null });
@@ -161,8 +238,42 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
       await openDocument(fileName, text);
     },
 
+    async openFile(file) {
+      if (file.size > MAX_OPEN_BYTES) {
+        set({
+          actionError: {
+            kind: 'invalidRequest',
+            message:
+              `"${file.name}" is ${(file.size / (1024 * 1024)).toFixed(1)} MB — the workbench ` +
+              `opens files up to 20 MB (spec section 8, F-OPEN).`,
+          },
+        });
+        return;
+      }
+      let text: string;
+      try {
+        text = await file.text();
+      } catch (error) {
+        set({
+          actionError: {
+            kind: 'internal',
+            message: error instanceof Error ? error.message : String(error),
+          },
+        });
+        return;
+      }
+      await openDocument(file.name, text);
+    },
+
     async newDocument() {
-      set({ busy: true, actionError: null, validationError: null });
+      set({
+        busy: true,
+        actionError: null,
+        validationError: null,
+        outline: null,
+        searchResults: null,
+        searchTruncated: false,
+      });
       try {
         const result = await supervisor.request({ requestId: '', type: 'session.newDocument' });
         if (!result.ok) {
@@ -181,7 +292,9 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
           issues: null,
           issuesRevision: null,
           busy: false,
+          route: { view: 'overview' },
         });
+        window.history.replaceState(null, '', formatHash({ view: 'overview' }));
         void validateCurrent();
       } catch {
         set({ busy: false });
@@ -195,5 +308,62 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
     dismissActionError() {
       set({ actionError: null });
     },
+
+    async search(query) {
+      const document = get().document;
+      const generation = ++searchGeneration;
+      if (document === null || query.trim().length === 0) {
+        set({ searchResults: null, searchTruncated: false });
+        return;
+      }
+      const requestedRevision = document.revision;
+      try {
+        const result = await supervisor.request({
+          requestId: '',
+          type: 'read.search',
+          query,
+          limit: 100,
+        });
+        if (!result.ok) {
+          set({ searchResults: null, searchTruncated: false });
+          return;
+        }
+        // Stale-result discipline: a newer search (generation moved on) or a document that moved
+        // on wins, and this answer is dropped.
+        if (generation !== searchGeneration) {
+          return;
+        }
+        if (get().document?.revision !== requestedRevision) {
+          return;
+        }
+        set({
+          searchResults: result.result.matches,
+          searchTruncated: result.result.truncated,
+        });
+      } catch {
+        // Crash or timeout: the supervisor recorded the incident.
+      }
+    },
+
+    navigate(route) {
+      if (sameRoute(get().route, route)) {
+        return;
+      }
+      // Assigning the hash pushes a history entry, so back and forward walk the session's
+      // navigation (spec section 7.2). The hashchange listener updates the store.
+      window.location.hash = formatHash(route);
+    },
+
+    setTheme(theme) {
+      set({ theme });
+    },
   };
 });
+
+/* The hashchange listener: the back and forward buttons drive the store from the URL. Installed
+ * once, for the life of the page (the store is a module singleton). */
+if (typeof window !== 'undefined') {
+  window.addEventListener('hashchange', () => {
+    setStore?.({ route: currentRoute() });
+  });
+}

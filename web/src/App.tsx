@@ -1,20 +1,41 @@
 /**
- * The application shell (workbench spec, section 7.1 — the three-pane layout is task C1's; this
- * is the scaffold's top bar, banner and main region).
+ * The application shell (workbench spec, section 7.1): the three-pane layout — navigator, main
+ * view, inspector — with single-column tab switching below 900 px, plus the window-level open
+ * paths of section 8 F-OPEN (drag-and-drop, paste), the parser-error dialog, the progress state
+ * for operations over 300 ms (section 7.2), the keyboard shortcuts and the theme.
  */
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import styles from './App.module.css';
 import { TopBar } from './components/TopBar';
 import { ExamplesGallery } from './components/ExamplesGallery';
 import { ErrorBanner } from './components/ErrorBanner';
+import { ErrorDialog } from './components/ErrorDialog';
+import { ShortcutsDialog } from './components/ShortcutsDialog';
+import { Navigator } from './components/Navigator';
 import { OverviewView } from './views/OverviewView';
 import { WelcomeView } from './views/WelcomeView';
+import { InspectorPane } from './views/InspectorPane';
 import { supervisor, useWorkbench } from './state/store';
+import type { HashRoute } from './lib/hashRoute';
+
+/** The three panes of the desktop layout; below 900 px the user picks one at a time (tab bar). */
+type PaneTab = 'navigator' | 'main' | 'inspector';
 
 export function App() {
-  const document = useWorkbench((state) => state.document);
+  const openDoc = useWorkbench((state) => state.document);
+  const busy = useWorkbench((state) => state.busy);
+  const theme = useWorkbench((state) => state.theme);
+  const openFile = useWorkbench((state) => state.openFile);
+  const openText = useWorkbench((state) => state.openText);
+  const route = useWorkbench((state) => state.route);
+  const navigate = useWorkbench((state) => state.navigate);
+
   const [galleryOpen, setGalleryOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const [tab, setTab] = useState<PaneTab>('main');
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Spawn the worker on mount so the status chip is honest from page load (the supervisor's
   // first request would otherwise spawn it lazily).
@@ -22,18 +43,232 @@ export function App() {
     supervisor.warmUp();
   }, []);
 
+  // The theme (spec section 7.2: dark mode required). `system` defers to the OS preference via
+  // the CSS media query; the other two pin the document element.
+  useEffect(() => {
+    const root = window.document.documentElement;
+    if (theme === 'system') {
+      root.removeAttribute('data-theme');
+    } else {
+      root.setAttribute('data-theme', theme);
+    }
+  }, [theme]);
+
+  // The hidden file input of the "Open…" menu item and the Ctrl/Cmd+O shortcut.
+  const pickFile = useCallback(() => {
+    fileInputRef.current?.click();
+  }, []);
+
+  // Window-level drag-and-drop and paste (spec section 8 F-OPEN: the open paths that are not the
+  // file picker or the gallery).
+  useEffect(() => {
+    let dragDepth = 0;
+    const onDragEnter = (event: DragEvent) => {
+      if (!event.dataTransfer?.types.includes('Files')) {
+        return;
+      }
+      event.preventDefault();
+      dragDepth += 1;
+      setDragging(true);
+    };
+    const onDragOver = (event: DragEvent) => {
+      if (event.dataTransfer?.types.includes('Files')) {
+        event.preventDefault(); // required for the drop to fire
+      }
+    };
+    const onDragLeave = (event: DragEvent) => {
+      event.preventDefault();
+      dragDepth = Math.max(0, dragDepth - 1);
+      if (dragDepth === 0) {
+        setDragging(false);
+      }
+    };
+    const onDrop = (event: DragEvent) => {
+      event.preventDefault();
+      dragDepth = 0;
+      setDragging(false);
+      const file = event.dataTransfer?.files?.[0];
+      if (file !== undefined) {
+        void openFile(file);
+      }
+    };
+    const onPaste = (event: ClipboardEvent) => {
+      // Never steal text from a field the user is typing in (the search box, a future editor).
+      const target = event.target;
+      if (
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        (target instanceof HTMLElement && target.isContentEditable)
+      ) {
+        return;
+      }
+      const text = event.clipboardData?.getData('text') ?? '';
+      if (text.trim().length > 0) {
+        event.preventDefault();
+        void openText('pasted XML', text);
+      }
+    };
+    window.addEventListener('dragenter', onDragEnter);
+    window.addEventListener('dragover', onDragOver);
+    window.addEventListener('dragleave', onDragLeave);
+    window.addEventListener('drop', onDrop);
+    window.addEventListener('paste', onPaste);
+    return () => {
+      window.removeEventListener('dragenter', onDragEnter);
+      window.removeEventListener('dragover', onDragOver);
+      window.removeEventListener('dragleave', onDragLeave);
+      window.removeEventListener('drop', onDrop);
+      window.removeEventListener('paste', onPaste);
+    };
+  }, [openFile, openText]);
+
+  // The keyboard shortcuts (spec section 7.2). The ones that are meaningful at C1 are wired; the
+  // sheet documents the rest and where they land (S/Z: C4, F8: C2).
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target;
+      const inField =
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        (target instanceof HTMLElement && target.isContentEditable);
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'o') {
+        event.preventDefault();
+        pickFile();
+        return;
+      }
+      if (event.key === 'Escape') {
+        // Close the topmost layer: shortcuts, then the gallery. Dialogs and the file menu handle
+        // their own Escape.
+        if (shortcutsOpen) {
+          setShortcutsOpen(false);
+        } else if (galleryOpen) {
+          setGalleryOpen(false);
+        }
+        return;
+      }
+      if (inField || event.metaKey || event.ctrlKey || event.altKey) {
+        return;
+      }
+      if (event.key === '?') {
+        event.preventDefault();
+        setShortcutsOpen((open) => !open);
+      } else if (event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        window.document.getElementById('object-search')?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [pickFile, shortcutsOpen, galleryOpen]);
+
+  // A route that names a group or an object only makes sense with a document open; with none,
+  // the welcome view shows (and the store's route stays as the URL says, so a reload after the
+  // document is gone is honest).
+  const effectiveRoute: HashRoute =
+    openDoc === null && route.view !== 'welcome' ? { view: 'welcome' } : route;
+
   return (
-    <div className={styles.app}>
-      <TopBar galleryOpen={galleryOpen} onToggleExamples={() => setGalleryOpen((open) => !open)} />
+    <div className={styles.app} data-tab={tab} data-document-open={openDoc !== null ? 'yes' : 'no'}>
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".xml,.sbml,text/xml,application/xml,application sbml+xml"
+        data-testid="file-input"
+        className={styles.hiddenFileInput}
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          if (file !== undefined) {
+            void openFile(file);
+          }
+          event.target.value = ''; // the same file twice in a row must fire change again
+        }}
+      />
+      <TopBar
+        galleryOpen={galleryOpen}
+        onToggleExamples={() => setGalleryOpen((open) => !open)}
+        onOpenFileClick={pickFile}
+        onOpenShortcuts={() => setShortcutsOpen(true)}
+      />
+      <nav className={styles.tabBar} aria-label="Panes (narrow window)">
+        {(
+          [
+            ['navigator', 'Navigator'],
+            ['main', 'View'],
+            ['inspector', 'Inspector'],
+          ] as Array<[PaneTab, string]>
+        ).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={tab === value}
+            data-testid={`tab-${value}`}
+            onClick={() => setTab(value)}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
       <ErrorBanner />
       {galleryOpen ? <ExamplesGallery onPicked={() => setGalleryOpen(false)} /> : null}
-      <main className={styles.main} id="main">
-        {document === null ? <WelcomeView /> : <OverviewView />}
-      </main>
+      <div className={styles.panes}>
+        <aside
+          className={`${styles.pane} ${styles.paneNavigator} pane-navigator`}
+          aria-label="Navigator"
+        >
+          <Navigator onNavigate={(next) => navigate(next)} />
+        </aside>
+        <main className={`${styles.pane} ${styles.paneMain} pane-main`} id="main">
+          {openDoc === null || effectiveRoute.view === 'welcome' ? (
+            <WelcomeView onOpenExamples={() => setGalleryOpen(true)} />
+          ) : (
+            <OverviewView route={effectiveRoute} />
+          )}
+        </main>
+        <aside
+          className={`${styles.pane} ${styles.paneInspector} pane-inspector`}
+          aria-label="Inspector"
+        >
+          <InspectorPane route={effectiveRoute} />
+        </aside>
+      </div>
       <footer className={styles.footer}>
         SBML Workbench — powered by <code>biodivine-lib-sbml</code> compiled to WebAssembly. The app
         makes no network requests beyond opening the files you choose.
       </footer>
+      {dragging ? (
+        <div className={styles.dropOverlay} data-testid="drop-overlay" aria-hidden="true">
+          <div className={styles.dropMessage}>Drop an SBML file to open it</div>
+        </div>
+      ) : null}
+      <ErrorDialog />
+      {shortcutsOpen ? <ShortcutsDialog onClose={() => setShortcutsOpen(false)} /> : null}
+      <ProgressOverlay busy={busy} />
+    </div>
+  );
+}
+
+/** The progress state for operations over 300 ms (spec section 7.2: "Never block the UI. Show
+ *  progress for operations over 300 ms"). The overlay appears only once an operation has been
+ *  running that long, so quick actions never flash it. */
+function ProgressOverlay({ busy }: { busy: boolean }) {
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    if (!busy) {
+      setVisible(false);
+      return;
+    }
+    const timer = setTimeout(() => setVisible(true), 300);
+    return () => clearTimeout(timer);
+  }, [busy]);
+  if (!visible) {
+    return null;
+  }
+  return (
+    <div className={styles.progressOverlay} role="status" data-testid="progress-overlay">
+      <div className={styles.progressCard}>
+        <span className={styles.progressSpinner} aria-hidden="true" />
+        Working…
+      </div>
     </div>
   );
 }

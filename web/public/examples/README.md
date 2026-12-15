@@ -46,6 +46,21 @@ README.md`: _"no licence grant accompanies any of them"_); the CC0 position for 
 - **Modifications:** none. Verbatim copy; SHA-256 of the copy:
   `8ba12dabb8c2171078c4e98efa2d283786885f2dce8ca7571a3a2f4f591dde8e`.
 
+## `level1_minimal_selfauthored.xml`
+
+- **What it is:** a minimal SBML **Level 1 Version 2** document (one compartment, two species,
+  one parameter) — a level this library does not model. It exists so the workbench can demonstrate
+  its unmodelled-level handling end to end (spec section 8 F-OPEN): the document opens, the
+  library's `unmodelled-level` lint is shown prominently, and the views are read-only.
+- **Source:** **self-authored** for this repository (task C1A of the build plan). Nothing was
+  copied from another source, so no third-party licence chain applies; the file's own header
+  comment says the same.
+- **Licence:** MIT, like the repository itself (the workbench's `LICENSE`).
+- **Modifications:** n/a (authored, not copied).
+- **Verified behaviour:** the library reads it as level 1 version 2, resolves **no** object model
+  (`model()` = undefined), and reports exactly one issue: the `unmodelled-level` lint (info,
+  package `unmodelled`). The e2e suite pins all three facts.
+
 ## Models deliberately NOT bundled
 
 `apoptosis_stable.sbml` and `model.sbml` (the other two top-level `test-inputs/` documents) are

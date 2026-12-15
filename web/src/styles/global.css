@@ -19,8 +19,32 @@
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
+/* Dark mode (spec section 7.2). The tokens are declared twice — once for the explicit
+   `[data-theme='dark']` the top bar's toggle sets, once for the OS preference — because CSS
+   cannot mix a media query into a selector list. `[data-theme='light']` pins light even when the
+   OS prefers dark. The severity colours meet WCAG AA (4.5:1 for the text-on-soft-background
+   pairs used by the `.severity-*` badges) in both schemes. */
+:root[data-theme='dark'] {
+  --accent: #60a5fa;
+  --accent-soft: #1e3a5f;
+  --bg: #0b1220;
+  --bg-raised: #111a2c;
+  --bg-sunken: #0e1626;
+  --text: #e2e8f0;
+  --text-muted: #94a3b8;
+  --border: #243044;
+  --error: #f87171;
+  --error-soft: #451a1a;
+  --warning: #fbbf24;
+  --warning-soft: #452f04;
+  --info: #93c5fd;
+  --info-soft: #1e3a5f;
+  --ok: #4ade80;
+  --ok-soft: #14351f;
+}
+
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme='light']) {
     --accent: #60a5fa;
     --accent-soft: #1e3a5f;
     --bg: #0b1220;

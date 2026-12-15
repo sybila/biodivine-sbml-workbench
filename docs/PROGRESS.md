@@ -14,7 +14,7 @@ workbench tasks commit to this repository.
 | 1 | **A1** sys crate skeleton, generator, document/issue/rule/list/element/`MathNode` classes, gates | lib | done | see `TASK-LOG` A1 block (run-level) | merged into `integration/workbench` (`d0bdeeb`, tip `e324a39`); 19 wasm tests; gates green except the pre-existing py-sys rustdoc-1.100 toolchain failure |
 | 2 | **A2** manifest (without `refTargets`), dispatch table, attribute types | lib | done | see `TASK-LOG` A2 block (run-level) | merged (`282f557`); 26 wasm tests; `SIdRef` convention: plain `SId` + no `refTargets` until A4 |
 | 3 | **C0** workbench scaffold, `verify.sh`, wasm build, worker supervisor + protocol | workbench | **done** | advisor conditions in the run-level task log | repo created (`main`, 4 commits, no remote); `scripts/verify.sh` green: 0 failed, 0 skipped; smoke e2e pins the worker round trip and zero main-thread wasm |
-| 4 | **C1** opening, overview, navigator, tables, inspector (read-only) | workbench | planned | — | depends on C0 |
+| 4 | **C1** opening, overview, navigator, tables, inspector (read-only) | workbench | **in progress** | part 1 (GC1A) done; see the run-level task log | C1A: shell, F-OPEN open paths, navigator, overview, hash routing; tables + inspector form are C1B |
 | 5 | **C2** validation panel, badges, issue navigation | workbench | planned | — | depends on C1 |
 | 6 | **C3** math display from the `MathNode` tree | workbench | planned | — | depends on C1 |
 | 7 | **B1** `math::infix` printer and parser | lib | planned | — | n/a dependencies |
@@ -63,6 +63,31 @@ issues = 150 error + 150 info, `packages()` empty), 733 rules, 108 manifest clas
 serialize → re-read → re-validate round trip that preserves the 300-issue count. The star
 re-export of the sys layer links every export into the `cdylib` (the linkage question the
 `README.md` "how a consumer links it" section poses is answered by this).
+
+### C1A — `scripts/verify.sh` run (2026-12-14/15, this machine; full log `/sandbox/verify-c1a.log`)
+
+| Gate | Result |
+| --- | --- |
+| 1. `cargo fmt -- --check` + `cargo clippy --target wasm32-unknown-unknown -D warnings` (`wasm/`) | **pass** (zero warnings; the Rust crate is untouched by C1A) |
+| 2. `scripts/build-wasm.sh` | **pass** (`web/src/wasm-pkg` produced; incremental) |
+| 3. `npm run lint` / `npm run typecheck` (app + worker programs) / `npm run format:check` | **pass** |
+| 3b. `scripts/check-honest-copy.mjs` (new; spec §10.3 audit) | **pass** — no "is valid" claim in 33 UI-copy files |
+| 4. `npm test` (Vitest) | **pass — 39 tests** (protocol schemas, structural paths, navigator helpers, and the library-derived outline counts) |
+| 5. `npm run build` + `scripts/check-budgets.mjs` | **pass** — JS **172.1 KB gz** of all emitted `.js` (entry 106.3 KB, worker 65.8 KB), budget 400 KB; wasm **714.3 KB gz**, budget 900 KB |
+| 6. `npx playwright test` against `vite preview` | **pass — 13 tests** (smoke ×3, opening paths ×6, hash navigation ×2, the 10 MB open ×1, axe-core ×1) |
+| summary | **failed: 0, skipped: 0** |
+
+The 10 MB open measured **831 ms** (budget: 5 s) with a worst main-thread frame gap of **16.8 ms**
+(rAF recorder; the parse and validation run in the worker). The large-model test is tagged
+`@large` but **included** in the default run, so `verify.sh` exercises it on every gate run.
+
+Notes on C1A's shape of work:
+
+- The Level 1 document is read-only **by construction today** (no edit UI exists yet); the
+  unmodelled-level notice says so to the user, and the **edit gating** (disabling edit affordances
+  per document when they exist) lands with **C4**.
+- `read.object`/`read.children`/`read.rawXml` stay `notImplemented`: the inspector's typed form is
+  C1B's. The hash scheme (decision D8) is the contract C1B builds on.
 
 ## Milestone reports
 

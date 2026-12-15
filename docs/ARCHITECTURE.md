@@ -1,6 +1,6 @@
 # ARCHITECTURE — as built
 
-The state of the build as of task C0. Updated by every task that moves the architecture (SPEC
+The state of the build as of task C1 (GC1A). Updated by every task that moves the architecture (SPEC
 §9.2). The specification is `docs/SPEC.md`; this file describes what exists, not what is planned.
 
 ## 1. Module map
@@ -51,7 +51,7 @@ biodivine-sbml-workbench/
                                    API-FINDINGS.md, PROGRESS.md
 ```
 
-## 2. The worker protocol (SPEC §4.3, as built at C0)
+## 2. The worker protocol (SPEC §4.3, as built at C0 and extended at C1)
 
 Hand-written discriminated-union RPC (decision D2), zod-validated at both ends. Every request
 carries `requestId`; every response carries `requestId` and either `ok` (with a typed `result`) or
@@ -64,11 +64,18 @@ timeout | internal`. `timeout` is raised by the supervisor, never by the worker.
 | --- | --- | --- |
 | Session | `session.open`, `session.newDocument`, `session.serialize`, `session.close` | **implemented** |
 | Read | `read.summary`, `read.manifest`, `read.rules` | **implemented** |
-| Read | `read.list`, `read.object`, `read.children`, `read.rawXml`, `read.math`, `read.references` | typed `notImplemented` (C1/C3/C6) |
+| Read | `read.list`, `read.outline`†, `read.search`† | **implemented** (C1: navigator counts, group pages, identifier search) |
+| Read | `read.object`, `read.children`, `read.rawXml`, `read.math`, `read.references` | typed `notImplemented` (C1B/C3/C6) |
 | Validate | `validate` → `{ revision, issues: Issue[] }`, each issue with an element **handle** | **implemented** |
 | Edit | `edit.setAttribute`, `edit.clearAttribute`, `edit.create`, `edit.remove`, `edit.duplicate`, `edit.move`, `edit.setMath`, `edit.setNotes`, `edit.renameSid`, `edit.enablePackage` | typed `notImplemented` (C4/C5/C6/C8) |
 | History | `history.undo`, `history.redo` | typed `notImplemented` (C4) |
 | History | `history.state` | implemented, honest zeros (snapshot history lands with C4) |
+
+† `read.outline` and `read.search` are **new message types** the C1 task added to the protocol
+(beyond the spec's §4.3 list): the outline answers in one round trip everything the navigator and
+the overview dashboard need (groups with counts, the model's identity, notes, annotation
+statements, namespace declarations — decision D9), and the search runs the subsequence match
+worker-side so the full index never crosses the boundary (decision D10).
 
 The worker also posts one lifecycle notification (`{ notify: "ready" }`) when it starts; it is not
 a response and carries no `requestId`.
@@ -108,10 +115,17 @@ One Zustand store (`web/src/state/store.ts`), no other client state at C0:
   issues: Issue[] | null,          // validation results for `issuesRevision`
   issuesRevision: number | null,   // stale-result discipline (SPEC §8 F-VALIDATE)
   busy: boolean,
+  // --- added at C1 (GC1A) ---
+  outline: OutlineResult | null,     // the navigator outline (groups, counts, notes, annotations)
+  searchResults: SearchMatch[] | null, // the identifier search (read.search)
+  searchTruncated: boolean,
+  route: HashRoute,                  // the URL-hash route (SPEC §7.2, decision D8)
+  theme: 'system' | 'light' | 'dark',
 }
 ```
 
-Selection, panels, the undo pointer and settings (SPEC §3.2's fuller state list) land with C1/C4.
+Panels, the undo pointer and the rest of the settings (SPEC §3.2's fuller state list) land with
+C1B/C4/C9.
 The store is the only consumer of the supervisor; components read the store and call its actions.
 
 ## 4. The worker supervisor (SPEC §4.5, as built)

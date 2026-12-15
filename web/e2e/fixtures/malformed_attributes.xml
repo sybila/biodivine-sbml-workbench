@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Self-authored malformed fixture (task C1A). NOT a well-formed XML document on purpose: the
+  <species> start tag is left unclosed and its attributes run into the closing tag. The library's
+  parser reports the syntax error with its position; the e2e test asserts the parser's own wording
+  reaches the error dialog verbatim (spec section 8 F-OPEN). Provenance: written for this
+  repository; see web/e2e/fixtures/README.md.
+-->
+<sbml xmlns="http://www.sbml.org/sbml/level3/version2/core" level="3" version="2">
+  <model id="malformed">
+    <listOfSpecies>
+      <species id="s1" compartment="c1" initialAmount="oops
+    </listOfSpecies>
+  </model>
+</sbml>

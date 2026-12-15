@@ -15,8 +15,36 @@
 
 import loadWasm, * as sbml from '../wasm-pkg/biodivine_sbml_workbench_wasm.js';
 import wasmUrl from '../wasm-pkg/biodivine_sbml_workbench_wasm_bg.wasm?url';
-import type { Handle, Issue, PackageInfo, RuleInfo, Summary } from '../protocol/messages';
+import type {
+  Handle,
+  Issue,
+  ListResult,
+  ListRow,
+  OutlineResult,
+  PackageInfo,
+  RuleInfo,
+  SearchMatch,
+  SearchResult,
+  Summary,
+} from '../protocol/messages';
 import { parsePath, resolveSegments } from '../lib/structuralPath';
+import type { OutlineElement } from '../lib/outline';
+import {
+  buildGroups,
+  buildObjectIndex,
+  buildPackageAtlas,
+  classifyDeclaration,
+  declarationsFromRoot,
+  extractAnnotation,
+  extractNotesXml,
+  findModelElement,
+  listJsName,
+  modelMetaOf,
+  scanNamespaceDeclarations,
+  searchEntries,
+  type ObjectIndexEntry,
+  type PackageAtlas,
+} from '../lib/outline';
 import { HandleNotFound, NoDocument } from './errors';
 
 type SbmlDocument = sbml.SbmlDocument;
@@ -43,7 +71,7 @@ function nullableString(value: unknown): string | null {
 /** Reads one attribute of an element as a nullable string (core attributes are in no namespace,
  *  so the unqualified read is the right one). The binding layer answers `undefined` for an
  *  absent attribute; the protocol carries `null`. */
-function attributeOrNone(element: XmlElement, name: string): string | null {
+function attributeOrNone(element: OutlineElement, name: string): string | null {
   return element.attribute(name) ?? null;
 }
 
@@ -52,7 +80,17 @@ export class DocumentSession {
   private revision = 0;
   /** `nodeId` -> live element wrapper, valid only while `revision` is current (spec section 4.4).
    *  Cleared on every document change; handles from older revisions resolve by path. */
-  private registry = new Map<string, XmlElement>();
+  private registry = new Map<string, OutlineElement>();
+  /** The text of the open document: the namespace-declaration scan of the navigator runs over it
+   *  (the live root's attributes alone can miss a declaration no attribute uses). */
+  private openText: string | null = null;
+  /** The manifest-derived package atlas, built once (the manifest is static for the worker's
+   *  lifetime). */
+  private atlas: Promise<PackageAtlas> | null = null;
+  /** Per-revision caches of the navigator reads (spec section 7.1): the outline result and the
+   *  object index. Both are dropped with the document. */
+  private outlineCache: { revision: number; value: OutlineResult } | null = null;
+  private indexCache: { revision: number; entries: ObjectIndexEntry[] } | null = null;
 
   get currentRevision(): number {
     return this.revision;
@@ -69,7 +107,10 @@ export class DocumentSession {
     const doc = wasm.SbmlDocument.read(text);
     this.release();
     this.doc = doc;
+    this.openText = text;
     this.registry.clear();
+    this.outlineCache = null;
+    this.indexCache = null;
     this.revision += 1;
   }
 
@@ -79,7 +120,10 @@ export class DocumentSession {
     const doc = wasm.SbmlDocument.createBlank();
     this.release();
     this.doc = doc;
+    this.openText = null;
     this.registry.clear();
+    this.outlineCache = null;
+    this.indexCache = null;
     this.revision += 1;
   }
 
@@ -92,7 +136,10 @@ export class DocumentSession {
   /** Closes the document and frees its wasm objects. */
   close(): void {
     this.release();
+    this.openText = null;
     this.registry.clear();
+    this.outlineCache = null;
+    this.indexCache = null;
     this.revision += 1;
   }
 
@@ -202,11 +249,144 @@ export class DocumentSession {
   }
 
   /* ------------------------------------------------------------------------------------------ */
+  /* The navigator reads (task C1): outline, one group page, identifier search                   */
+  /* ------------------------------------------------------------------------------------------ */
+
+  /** The manifest-derived package atlas (list → package, URL → package), built once. */
+  private async packageAtlas(): Promise<PackageAtlas> {
+    if (this.atlas === null) {
+      this.atlas = (async () => {
+        await ensureWasm();
+        return buildPackageAtlas(sbml.sbmlManifest() as unknown[]);
+      })();
+    }
+    return this.atlas;
+  }
+
+  /** The per-revision object index (the search's input), built by the pure walk of
+   *  `lib/outline.ts`. */
+  private objectIndex(): ObjectIndexEntry[] {
+    const doc = this.requireDoc();
+    if (this.indexCache !== null && this.indexCache.revision === this.revision) {
+      return this.indexCache.entries;
+    }
+    const entries = buildObjectIndex(doc.root());
+    this.indexCache = { revision: this.revision, entries };
+    return entries;
+  }
+
+  /** The navigator outline and the overview's document facts, in one request (spec sections 7.1
+   *  and 8 F-OVERVIEW). Cached per revision. */
+  async outline(): Promise<OutlineResult> {
+    const doc = this.requireDoc();
+    if (this.outlineCache !== null && this.outlineCache.revision === this.revision) {
+      return this.outlineCache.value;
+    }
+    const atlas = await this.packageAtlas();
+    const root = doc.root();
+    const model = findModelElement(root);
+    const packageOf = (listName: string): string => atlas.listPackage.get(listName) ?? 'core';
+
+    const declarations: OutlineResult['declarations'] = [];
+    const seenUrls = new Set<string>();
+    const addDeclaration = (prefix: string, url: string): void => {
+      if (seenUrls.has(url)) {
+        return;
+      }
+      seenUrls.add(url);
+      declarations.push({ prefix, url, classification: classifyDeclaration(url, atlas) });
+    };
+    // The root's own namespace first (the default `xmlns`), then the `xmlns:` scan of the
+    // original text, then the namespaced attributes of the live root.
+    addDeclaration('', root.namespaceUri());
+    if (this.openText !== null) {
+      for (const decl of scanNamespaceDeclarations(this.openText)) {
+        addDeclaration(decl.prefix, decl.url);
+      }
+    }
+    for (const decl of declarationsFromRoot(root)) {
+      addDeclaration(decl.prefix, decl.url);
+    }
+
+    const annotation = extractAnnotation(model);
+    const value: OutlineResult = {
+      revision: this.revision,
+      model: modelMetaOf(model),
+      groups: buildGroups(model, packageOf),
+      declarations,
+      notesXml: extractNotesXml(model),
+      rdfStatements: annotation.rdfStatements,
+      annotationTexts: annotation.annotationTexts,
+    };
+    this.outlineCache = { revision: this.revision, value };
+    return value;
+  }
+
+  /** One page of one component group (spec section 4.3 `list(kind, ...)`). `kind` accepts the
+   *  group's `js` name (`species`), its XML name (`listOfSpecies`) or the manifest's list name;
+   *  the match is exact first, then case-insensitive. Rows carry handles (spec section 4.4). */
+  async list(kind: string, offset: number = 0, limit: number = 100): Promise<ListResult> {
+    const entries = this.objectIndex();
+    const wanted = kind.trim();
+    const find = (predicate: (entryName: string) => boolean): ObjectIndexEntry[] => {
+      const found = entries.filter((entry) => entry.listName !== null && predicate(entry.listName));
+      return found;
+    };
+    let group = find((name) => name === wanted || listJsName(name) === wanted);
+    if (group.length === 0) {
+      const lower = wanted.toLowerCase();
+      group = find(
+        (name) => name.toLowerCase() === lower || listJsName(name).toLowerCase() === lower,
+      );
+    }
+    if (group.length === 0) {
+      throw new HandleNotFound(`no component group named "${kind}" in this document`);
+    }
+    const listName = group[0].listName ?? wanted;
+    const total = group.length;
+    const items: ListRow[] = [];
+    for (let i = offset; i < Math.min(offset + limit, total); i += 1) {
+      const entry = group[i];
+      if (entry === undefined) {
+        break;
+      }
+      items.push({
+        index: i,
+        kind: entry.kind,
+        id: entry.id,
+        name: entry.name,
+        metaid: entry.metaid,
+        listName,
+        path: entry.path,
+        handle: this.makeHandle(entry.element),
+      });
+    }
+    return { revision: this.revision, listName, total, items };
+  }
+
+  /** The identifier search (spec section 7.1): subsequence-or-substring over id, name and
+   *  metaid, ranked, capped at `limit` (default 100; the UI never needs more at once). */
+  async search(query: string, limit: number = 100): Promise<SearchResult> {
+    const entries = this.objectIndex();
+    const { hits, truncated } = searchEntries(entries, query, limit);
+    const matches: SearchMatch[] = hits.map(({ entry }) => ({
+      listName: entry.listName,
+      kind: entry.kind,
+      id: entry.id,
+      name: entry.name,
+      metaid: entry.metaid,
+      path: entry.path,
+      handle: this.makeHandle(entry.element),
+    }));
+    return { revision: this.revision, query, truncated, matches };
+  }
+
+  /* ------------------------------------------------------------------------------------------ */
   /* Handles (spec section 4.4)                                                                   */
   /* ------------------------------------------------------------------------------------------ */
 
   /** Makes a handle for a live element and registers its node id for the current revision. */
-  makeHandle(element: XmlElement): Handle {
+  makeHandle(element: OutlineElement): Handle {
     const handle: Handle = {
       revision: this.revision,
       nodeId: element.nodeId(),
@@ -220,7 +400,7 @@ export class DocumentSession {
   /** Resolves a handle: by node id while the revision matches, otherwise by structural path,
    *  falling back to the recorded `id`/`metaid`. Throws a `NoDocument` when nothing is open and a
    *  plain error (mapped to `notFound`) when the handle does not resolve. */
-  resolveHandle(handle: Handle): XmlElement {
+  resolveHandle(handle: Handle): OutlineElement {
     const doc = this.requireDoc();
     if (handle.revision === this.revision) {
       const registered = this.registry.get(handle.nodeId);

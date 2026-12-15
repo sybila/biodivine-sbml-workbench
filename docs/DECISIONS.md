@@ -101,3 +101,76 @@ workspace `[patch.crates-io]` does not apply here; `scratch-wasm-verify` from G0
 Because a path dependency reads the **library working tree**, the library checkout must stay on
 `integration/workbench` (tip `282f557`, carrying A1+A2) for any workbench build to be meaningful.
 `README.md` documents how to switch to a git-pinned dependency once the bindings merge upstream.
+## D8 — URL-hash scheme: `#/overview`, `#/group/<js>`, `#/object/<kind>/<id>`
+
+**Date:** 2026-12-14 (task C1A). **Status:** taken.
+
+Spec section 7.2 requires selection in the URL hash and gives `#/species/glucose` as an example.
+The literal scheme cannot distinguish a *group* selection from an *object* selection whose kind
+equals a group name, and it gives the overview no route at all. The workbench namespaces the
+routes: `#/overview` (the default route of an open document), `#/group/<js>` (a component group),
+`#/object/<kind>/<id>` (one object, ids URI-encoded). `lib/hashRoute.ts` parses and formats them;
+unknown hashes fall back to the welcome route. Opening a document *replaces* the current history
+entry with `#/overview` (so "back" never lands on a stale object route); selecting navigates by
+*assigning* the hash, so back and forward walk the session (the e2e pins both). The §7.1 example
+is honoured in spirit — `#/object/species/glucose` selects glucose — and the deviation from the
+literal example is pinned by a unit test (`tests/navigatorHelpers.test.ts`) so it stays visible.
+
+## D9 — the navigator counts come from a structural walk, not the typed lists
+
+**Date:** 2026-12-14 (task C1A). **Status:** taken.
+
+Spec section 8 F-OVERVIEW's acceptance criterion is "the counts match the library's list lengths".
+The workbench computes its counts with a structural walk of the element tree
+(`lib/outline.ts`, run by the worker on the wasm elements) rather than by calling the typed lists
+(`Model.getSpeciesList().length()` and friends), for three reasons: (1) the typed layer resolves
+**no model** for an unmodelled level (a Level 1 document), where the structural facts still exist
+and the `unmodelled-level` lint says nothing was validated; (2) one walk answers every question at
+once — groups, counts, the search index, notes, annotation statements — instead of one typed
+accessor per class; (3) it sees the containers of untyped packages too. The acceptance criterion
+is still honoured at the strongest level: `tests/outlineCounts.test.ts` loads the built wasm
+module and asserts the walk's counts **equal the typed list lengths** for every fixture, on both
+sides of the comparison obtained from the library (nothing hardcoded from the UI). A drift in
+either direction fails the test.
+
+## D10 — the identifier search is a subsequence/substring match, no dependency
+
+**Date:** 2026-12-14 (task C1A). **Status:** taken.
+
+Spec section 7.1 asks for "fuzzy search by id, name or metaid". The advisor's condition for C1A
+forbids pulling in a fuzzy-search dependency without justification, and none is made: the search
+(`lib/outline.ts::searchEntries`) matches a case-insensitive **substring** of id/name/metaid
+first, then a weaker tier of **subsequence** match ("gcs" finds "Glucose"), substring hits ranked
+first, capped at 100 results with an honest "keep typing" note. Real scoring algorithms (Levenshtein
+windows, etc.) can join with C2's issue navigation if the UX demands it; the protocol shape
+(`read.search`) does not change.
+
+## D11 — self-authored fixtures for the Level 1, malformed and qual cases
+
+**Date:** 2026-12-14 (task C1A). **Status:** taken.
+
+`test-inputs/` holds no Level 1 document (all 67 fixtures are level 3), and the fixtures that
+could exercise the other edge cases carry no clean redistribution chain (`test-qual/` "predates
+this note and carries no recorded provenance", per the library's `test-inputs/README.md`; decision
+D4 keeps `model.sbml` and `apoptosis_stable.sbml` out of the bundle for the same reason). The
+three documents the C1A acceptance criteria need are therefore **self-authored** for this
+repository, labelled as such in `web/public/examples/README.md` and `web/e2e/fixtures/README.md`:
+
+- `web/public/examples/level1_minimal_selfauthored.xml` — a minimal L1V2 document; the e2e and a
+  unit test prove through the library that it parses as level 1 (`level() == 1`), resolves no
+  model, and reports exactly the `unmodelled-level` lint (the advisor's condition (b));
+- `web/e2e/fixtures/malformed_attributes.xml` — deliberately not well-formed; the dialog shows
+  the parser's wording verbatim (the advisor's fidelity condition);
+- `web/e2e/fixtures/qual_minimal_selfauthored.xml` — a minimal L3V1 document declaring the typed
+  `qual` package, driving the navigator's "package sections only when declared" path without a
+  third-party licence chain.
+
+## D12 — the navigator uses list semantics, not an ARIA tree
+
+**Date:** 2026-12-14 (task C1A). **Status:** taken.
+
+The first implementation used `role="tree"`/`treeitem`; the axe-core gate flagged it (a tree with
+malformed parent/child relationships is *worse* for screen-reader users than no tree at all). The
+outline is now a plain list of buttons with `aria-current` carrying the selection — keyboard
+reachable, axe-clean. A true collapsible tree can join with C2's issue badges if the design wants
+one; the decision is recorded so the downgrade is not read as an oversight.
