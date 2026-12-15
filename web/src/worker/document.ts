@@ -76,7 +76,9 @@ import {
   type TypedContext,
 } from '../lib/elementData';
 import { queryEntries } from '../lib/listQuery';
-import { HandleNotFound, InvalidRequest, NoDocument } from './errors';
+import { HandleNotFound, InvalidRequest, NoDocument, rethrowEditError } from './errors';
+import { SnapshotHistory, type HistoryLimits } from './history';
+import type { EditCreateItem, EditResult } from '../protocol/messages';
 
 /** The address of a `read.object` request: handle, structural path or identifier (spec section
  *  4.3; the path form addresses the id-less rules, API-FINDINGS C1-4). */
@@ -131,6 +133,10 @@ function rawAttributeOf(element: OutlineElement, name: string): string | null {
 export class DocumentSession {
   private doc: SbmlDocument | null = null;
   private revision = 0;
+  /** The snapshot history of spec section 4.6 (decision D24): `stack[cursor]` is the live
+   *  document's serialisation; every edit transaction pushes one snapshot, undo/redo re-parse.
+   *  The limits are configurable so the unit test can lower the byte cap (D24). */
+  private readonly history: SnapshotHistory;
   /** `nodeId` -> live element wrapper, valid only while `revision` is current (spec section 4.4).
    *  Cleared on every document change; handles from older revisions resolve by path. */
   private registry = new Map<string, OutlineElement>();
@@ -145,12 +151,23 @@ export class DocumentSession {
   private outlineCache: { revision: number; value: OutlineResult } | null = null;
   private indexCache: { revision: number; entries: ObjectIndexEntry[] } | null = null;
 
+  constructor(limits?: HistoryLimits) {
+    this.history = new SnapshotHistory(limits);
+  }
+
   get currentRevision(): number {
     return this.revision;
   }
 
   get isOpen(): boolean {
     return this.doc !== null;
+  }
+
+  /** The live document's current serialisation — the snapshot the history holds and the worker
+   *  pushes to the supervisor as the last good state after every transaction (spec section 4.5:
+   *  a restart reloads "the last good snapshot"). `null` when no document is open. */
+  get currentSnapshot(): string | null {
+    return this.history.current;
   }
 
   /** Opens (or replaces) the document. Throws the binding layer's parse error for a document that
@@ -165,19 +182,28 @@ export class DocumentSession {
     this.outlineCache = null;
     this.indexCache = null;
     this.revision += 1;
+    // The baseline of the snapshot history: the serialisation of the freshly parsed document (not
+    // the raw text — the history stores serialisations, so undoing to the baseline answers the
+    // same bytes the baseline was made of).
+    this.history.reset(doc.toXmlString());
   }
 
-  /** Creates the blank Level 3 Version 2 document (spec section 8, F-EDIT "New model"). */
+  /** Creates the blank Level 3 Version 2 document of spec section 8 F-EDIT "New model": a model
+   *  and one compartment, which validates cleanly (the unit test pins it). The binding layer's
+   *  `createBlank` yields the empty root; the app's New menu item opens THIS document (decision
+   *  D22, `wasm/src/edit.rs::create_blank_model_xml`). */
   async newDocument(): Promise<void> {
     const wasm = await ensureWasm();
-    const doc = wasm.SbmlDocument.createBlank();
+    const text = wasm.createBlankModelXml();
+    const doc = wasm.SbmlDocument.read(text);
     this.release();
     this.doc = doc;
-    this.openText = null;
+    this.openText = text;
     this.registry.clear();
     this.outlineCache = null;
     this.indexCache = null;
     this.revision += 1;
+    this.history.reset(doc.toXmlString());
   }
 
   /** Serialises the live document (spec section 4.6: snapshot-based history re-parses exactly
@@ -194,6 +220,7 @@ export class DocumentSession {
     this.outlineCache = null;
     this.indexCache = null;
     this.revision += 1;
+    this.history.clear();
   }
 
   /** The model summary (the C0 subset of spec section 8, F-OVERVIEW). `level`/`version` are
@@ -870,6 +897,270 @@ export class DocumentSession {
       handle: this.makeHandle(entry.element),
     }));
     return { revision: this.revision, query, truncated, matches };
+  }
+
+  /* ------------------------------------------------------------------------------------------ */
+  /* The edit family and the snapshot history (task C4 part 1, spec sections 4.3, 4.4 and 4.6;   */
+  /* decision D22). Every edit is ONE transaction: one `editApply` call on the current snapshot, */
+  /* one re-parse of the answer, one history entry. The multi-step edits (a reaction created      */
+  /* together with its reactants) travel in a single request's `items` tree, so they are ONE     */
+  /* history entry too.                                                                           */
+  /* ------------------------------------------------------------------------------------------ */
+
+  /** The address of an edit target: the structural path of the element (handles resolve to it —
+   *  the edit helpers work on paths, and the path survives the re-parse the transaction ends
+   *  with) plus the element's kind, for the manifest lookup of the value syntax. */
+  private editAddress(target: { handle?: Handle; path?: string }): { path: string; kind: string } {
+    if (target.handle !== undefined) {
+      const element = this.resolveHandle(target.handle);
+      return { path: element.path(), kind: element.localName() };
+    }
+    if (target.path !== undefined) {
+      // The path form: the kind is the last segment's name without its index. The Rust helper
+      // resolves the path itself and answers `notFound` when it does not resolve, so no
+      // re-resolution happens here (and prefixed package names — which the TS path parser does
+      // not accept — keep working).
+      const last = target.path.split('/').pop() ?? '';
+      return { path: target.path, kind: last.replace(/\[\d+\]$/, '') };
+    }
+    throw new InvalidRequest('the edit request needs at least one of handle or path');
+  }
+
+  /** The manifest type of one attribute of elements named `kind`, mapped to the value-syntax the
+   *  edit helper validates (`SId`/`MetaId`/`SboTerm`; `null` = no syntax check — the repair path
+   *  must be able to write a raw string back). */
+  private async valueTypeFor(kind: string, name: string): Promise<string | null> {
+    const { attributes } = await this.groupAttributes(kind);
+    const attribute = attributes.find((candidate) => candidate.name === name);
+    const type = attribute !== undefined && typeof attribute.type === 'string' ? attribute.type : null;
+    switch (type) {
+      case 'SId':
+      case 'SIdRef':
+        return 'SId';
+      case 'MetaId':
+        return 'MetaId';
+      case 'SboTerm':
+        return 'SboTerm';
+      default:
+        return null;
+    }
+  }
+
+  /** The parsed answer of one `editApply` call. The helper is ours (decision D22), but the
+   *  boundary discipline of spec section 10.3 applies to it like anywhere else: the shape is
+   *  checked here, not cast through. */
+  private parseEditEnvelope(raw: string): { xml: string; path: string | null; renamed?: { old: string; new: string }[] } {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      throw new Error('the edit helper answered a message that is not valid JSON');
+    }
+    if (typeof parsed !== 'object' || parsed === null) {
+      throw new Error('the edit helper answered a message that is not an object');
+    }
+    const record = parsed as { xml?: unknown; result?: unknown };
+    if (typeof record.xml !== 'string') {
+      throw new Error('the edit helper answered a message without an "xml" string');
+    }
+    const result =
+      typeof record.result === 'object' && record.result !== null
+        ? (record.result as { path?: unknown; renamed?: unknown })
+        : {};
+    const path = typeof result.path === 'string' ? result.path : null;
+    let renamed: { old: string; new: string }[] | undefined;
+    if (Array.isArray(result.renamed)) {
+      renamed = result.renamed.flatMap((entry) => {
+        if (
+          typeof entry === 'object' &&
+          entry !== null &&
+          typeof (entry as { old?: unknown }).old === 'string' &&
+          typeof (entry as { new?: unknown }).new === 'string'
+        ) {
+          return [{ old: (entry as { old: string }).old, new: (entry as { new: string }).new }];
+        }
+        return [];
+      });
+    }
+    return renamed === undefined ? { xml: record.xml, path } : { xml: record.xml, path, renamed };
+  }
+
+  /** Runs ONE edit transaction: the helper applies the request to the current snapshot, the answer
+   *  is validated, the new state is parsed BEFORE anything changes (a failure leaves the session
+   *  untouched), then the history takes the snapshot and the revision moves. Answers the protocol
+   * 's edit result: the new revision, the history state, and the created element's path (and the
+   *  renamed identifiers of a `duplicate`) when the operation produced them. */
+  private async applyEditTransaction(
+    request: Record<string, unknown>,
+  ): Promise<EditResult> {
+    const wasm = await ensureWasm();
+    const current = this.history.current;
+    if (current === null) {
+      throw new NoDocument('this edit');
+    }
+    let raw: string;
+    try {
+      raw = wasm.editApply(current, JSON.stringify(request));
+    } catch (error) {
+      rethrowEditError(error);
+    }
+    const envelope = this.parseEditEnvelope(raw);
+    // Parse first: the session changes only once the new state is known to be readable.
+    const next = wasm.SbmlDocument.read(envelope.xml);
+    this.history.push(envelope.xml);
+    this.release();
+    this.doc = next;
+    this.openText = envelope.xml;
+    this.registry.clear();
+    this.outlineCache = null;
+    this.indexCache = null;
+    this.revision += 1;
+    const result: EditResult = {
+      revision: this.revision,
+      canUndo: this.history.canUndo,
+      canRedo: this.history.canRedo,
+      historyDepth: this.history.depth,
+      path: envelope.path,
+    };
+    if (envelope.renamed !== undefined) {
+      result.renamed = envelope.renamed;
+    }
+    return result;
+  }
+
+  /** The result of a no-op undo/redo (nothing to move): the current state, unchanged. */
+  private noopHistoryResult(): EditResult {
+    return {
+      revision: this.revision,
+      canUndo: this.history.canUndo,
+      canRedo: this.history.canRedo,
+      historyDepth: this.history.depth,
+      path: null,
+    };
+  }
+
+  /** Sets one attribute (spec section 8 F-EDIT; decision D23: the UI commits on blur/Enter/
+   *  toggle, so one call is one history entry). The value syntax (SId/metaid/sboTerm) is checked
+   *  against the manifest type of the attribute; a malformed value throws `valueError`. */
+  async setAttribute(
+    target: { handle?: Handle; path?: string },
+    name: string,
+    value: string,
+  ): Promise<EditResult> {
+    const address = this.editAddress(target);
+    const valueType = await this.valueTypeFor(address.kind, name);
+    return this.applyEditTransaction({
+      op: 'setAttribute',
+      path: address.path,
+      name,
+      value,
+      valueType,
+    });
+  }
+
+  /** Clears one attribute: the malformed-value repair path's escape hatch and the "unset" of an
+   *  optional attribute. */
+  async clearAttribute(
+    target: { handle?: Handle; path?: string },
+    name: string,
+  ): Promise<EditResult> {
+    const address = this.editAddress(target);
+    return this.applyEditTransaction({ op: 'clearAttribute', path: address.path, name });
+  }
+
+  /** Creates one object (spec section 8 F-EDIT). The `items` tree carries the structured children
+   *  (a reaction's reactants, its kinetic law) in the SAME transaction — one history entry
+   *  (spec section 4.6). Answers the new element's structural path. */
+  async create(params: {
+    parentHandle?: Handle;
+    parentPath?: string;
+    listName?: string | null;
+    kind: string;
+    namespaceUri?: string | null;
+    initial?: Record<string, string>;
+    items?: EditCreateItem[];
+  }): Promise<EditResult> {
+    let parentPath: string | null = null;
+    if (params.parentHandle !== undefined) {
+      parentPath = this.resolveHandle(params.parentHandle).path();
+    } else if (params.parentPath !== undefined) {
+      parentPath = params.parentPath;
+    }
+    return this.applyEditTransaction({
+      op: 'create',
+      parentPath,
+      listName: params.listName ?? null,
+      kind: params.kind,
+      namespaceUri: params.namespaceUri ?? null,
+      initial: params.initial ?? {},
+      items: params.items ?? [],
+    });
+  }
+
+  /** Removes one element from its parent (the dangling-reference listing that would make the
+   *  confirmation dialog informative needs task B2 — the UI says so; decision noted in
+   *  PROGRESS.md). */
+  async remove(target: { handle?: Handle; path?: string }): Promise<EditResult> {
+    const address = this.editAddress(target);
+    return this.applyEditTransaction({ op: 'remove', path: address.path });
+  }
+
+  /** Duplicates one element: a deep clone in the same list with fresh `id`/`metaid` values
+   *  (`<old>_copy`, …). The references inside the clone still point at the ORIGINAL objects —
+   *  rewiring them is the rename refactoring of task C6 (needs B2); the UI says so. */
+  async duplicate(target: { handle?: Handle; path?: string }): Promise<EditResult> {
+    const address = this.editAddress(target);
+    return this.applyEditTransaction({ op: 'duplicate', path: address.path });
+  }
+
+  /** Moves one element within its parent to `newIndex` (the position among the parent's element
+   *  children AFTER the move). The reordering UI is task C10's P2; the operation and its test
+   *  land with C4 part 1 because the protocol defined it (spec section 4.3). */
+  async move(target: { handle?: Handle; path?: string }, newIndex: number): Promise<EditResult> {
+    const address = this.editAddress(target);
+    return this.applyEditTransaction({ op: 'move', path: address.path, newIndex });
+  }
+
+  /** Undo (spec section 4.6): re-parses the previous snapshot. A clean no-op (the current state,
+   *  unchanged) when the history has nothing to undo — undoing past the oldest kept entry is not
+   *  an error (decision D24). */
+  async undo(): Promise<EditResult> {
+    const xml = this.history.undo();
+    if (xml === null) {
+      return this.noopHistoryResult();
+    }
+    await this.reparseSnapshot(xml);
+    return this.noopHistoryResult();
+  }
+
+  /** Redo (spec section 4.6): re-parses the next snapshot; a clean no-op at the redo head. */
+  async redo(): Promise<EditResult> {
+    const xml = this.history.redo();
+    if (xml === null) {
+      return this.noopHistoryResult();
+    }
+    await this.reparseSnapshot(xml);
+    return this.noopHistoryResult();
+  }
+
+  /** The `history.state` answer (spec section 4.3): the revision plus the history state. */
+  historyState(): { revision: number; canUndo: boolean; canRedo: boolean; depth: number } {
+    return { revision: this.revision, ...this.history.state() };
+  }
+
+  /** Re-parses a snapshot into the live session (undo/redo): the node ids change, so the
+   *  registry goes; handles from older revisions resolve by their structural path — the §4.4
+   *  fallback the bounded-history unit test exercises. */
+  private async reparseSnapshot(xml: string): Promise<void> {
+    const wasm = await ensureWasm();
+    const doc = wasm.SbmlDocument.read(xml);
+    this.release();
+    this.doc = doc;
+    this.openText = xml;
+    this.registry.clear();
+    this.outlineCache = null;
+    this.indexCache = null;
+    this.revision += 1;
   }
 
   /* ------------------------------------------------------------------------------------------ */
