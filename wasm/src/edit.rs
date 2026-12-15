@@ -626,7 +626,7 @@ fn create_subtree(context: &XmlElement, item: &CreateItem) -> Result<XmlElement,
             None => {
                 return Err(EditError::value(format!(
                     "the namespace of \"{}\" is not declared in this document; enable the \
-                     package first (that control lands with task C8)",
+                     package first (the overview's \"Enable package…\" control)",
                     item.kind
                 )));
             }
