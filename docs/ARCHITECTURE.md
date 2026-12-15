@@ -70,7 +70,11 @@ biodivine-sbml-workbench/
 │   │   ├── lib/                   *** runs on the main thread ***
 │   │   │   ├── supervisor.ts      WorkerSupervisor: lifecycle, timeouts, restart from the last
 │   │   │   │                      good snapshot, incident records (SPEC §4.5) — UI side (D6)
-│   │   │   ├── structuralPath.ts  path parse/format/resolve — the handle fallback (SPEC §4.4)
+│   │   │   ├── structuralPath.ts  path parse/format/resolve — the handle fallback (SPEC §4.4;
+│   │   │   │                      qualified segments accepted since C6, API-FINDINGS C4-4)
+│   │   │   ├── referencePickers.ts the C6 picker derivation (SPEC §8 F-EDIT): the SIdRef
+│   │   │   │                      attribute plan from the manifest's A4 reference schema —
+│   │   │   │                      nothing about the target classes is hardcoded (§4g, D32)
 │   │   │   ├── sbmlError.ts       reads the binding layer's marked Error fields (no instanceof)
 │   │   │   ├── examples.ts        the bundled example gallery list + fetch (base-path aware)
 │   │   │   ├── packages.ts        manifest package gating (the `mathml`/`core` quirks, A2)
@@ -92,7 +96,9 @@ biodivine-sbml-workbench/
 │   │   ├── components/            TopBar, WorkerStatusChip, ExamplesGallery, ErrorBanner,
 │   │   │                          GroupTableView, Navigator, StatusBar + IssuesPanel (C2),
 │   │   │                          EditableAttribute (the inspector's editable form field,
-│   │   │                          C4 part 1), CreateObjectDialog + ConfirmDialog (C4 part 1),
+│   │   │                          C4 part 1; the reference pickers of C6, §4g),
+│   │   │                          CreateObjectDialog + ConfirmDialog (C4 part 1),
+│   │   │                          RenameDialog (the rename refactoring of C6, §4g),
 │   │   │                          ExportMenu + SaveNoticeDialog (C4 part 2, §4e)
 │   │   ├── views/                 WelcomeView, OverviewView, GroupView, InspectorPane
 │   │   ├── math/                  the F-MATH display layer (task C3): renderMath.ts (MathNode
@@ -138,17 +144,17 @@ carries `requestId`; every response carries `requestId` and either `ok` (with a 
 Error kinds: `invalidRequest | notFound | parseError | valueError | freed | notImplemented |
 timeout | internal`. `timeout` is raised by the supervisor, never by the worker.
 
-| Family   | Messages                                                                                                                                                                         | State at C0                                                                                               |
+| Family   | Messages                                                                                                                                                                         | State (extended per task; the column started at C0)                                                      |
 | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
 | Session  | `session.open`, `session.newDocument`, `session.serialize`, `session.close`                                                                                                      | **implemented**                                                                                           |
 | Read     | `read.summary`, `read.manifest`, `read.rules`                                                                                                                                    | **implemented**                                                                                           |
 | Read     | `read.list`, `read.outline`†, `read.search`†                                                                                                                                     | **implemented** (C1: navigator counts, group pages, identifier search)                                    |
 | Read     | `read.object`, `read.children`, `read.rawXml`                                                                                                                                    | **implemented** (C1B: the inspector's single-request source; `read.rawXml` also takes a path)             |
-| Read     | `read.math`, `read.references`                                                                                                                                                   | `read.math` **implemented** (C3: the formula tree as JSON); `read.references` typed `notImplemented` (C6) |
+| Read     | `read.math`, `read.references`                                                                                                                                                   | `read.math` **implemented** (C3: the formula tree as JSON); `read.references` **implemented** (C6: the A4 bridge's sites, each with the workbench's `owner`) |
 | Validate | `validate` → `{ revision, issues: Issue[] }`, each issue with an element **handle**                                                                                              | **implemented**                                                                                           |
-| Edit     | `edit.setAttribute`, `edit.clearAttribute`, `edit.create`, `edit.remove`, `edit.duplicate`, `edit.move`, `edit.setMath`, `edit.setNotes`, `edit.renameSid`, `edit.enablePackage` | typed `notImplemented` (C4/C5/C6/C8)                                                                      |
-| History  | `history.undo`, `history.redo`                                                                                                                                                   | typed `notImplemented` (C4)                                                                               |
-| History  | `history.state`                                                                                                                                                                  | implemented, honest zeros (snapshot history lands with C4)                                                |
+| Edit     | `edit.setAttribute`, `edit.clearAttribute`, `edit.create`, `edit.remove`, `edit.duplicate`, `edit.move`, `edit.setMath`, `edit.setNotes`, `edit.renameSid`, `edit.enablePackage` | **implemented** except `edit.setNotes` and `edit.enablePackage` (typed `notImplemented`; C4/C5/C6 — the notes edit is C4's P1 half, the package edit C8's, §4g) |
+| History  | `history.undo`, `history.redo`                                                                                                                                                   | **implemented** (C4: the snapshot history, §4d)                                                                       |
+| History  | `history.state`                                                                                                                                                                  | **implemented** (C4: the revision + the history state, §4d)                                              |
 
 ‡ `read.list` grew the table options at C1B: `{offset, limit, sort, filter, columns}` — the
 filter and the sort run **worker-side** (the UI never pulls a whole list into memory), and the
@@ -459,8 +465,9 @@ defaults — `reversible` true, the L3V2 flags false; the unique-id suggestion `
 the group's existing ids; the optional-attributes disclosure; the reaction's reference rows in
 the one create request). Its entry points are the group tables' "+ Add" button AND the overview's
 "Create an object" section — a blank document has no `listOfSpecies` yet, so the group-only
-entry point could not reach it. `ConfirmDialog` carries the honest note that the
-dangling-reference listing needs B2/C6.
+entry point could not reach it. `ConfirmDialog` is the delete confirmation's shell; since task
+C6 its children carry the dangling-reference listing the reference scan answers (§4g) — the
+honest "not listed yet" note of C4 part 1 is gone.
 
 **The console handle (F-SHOWCASE subset, decision D26).** `window.sbmlWorkbench` exposes a
 documented READ-ONLY async proxy — `serialize()` and `historyState()` — installed by the store
@@ -468,11 +475,12 @@ module. It is the serialisation oracle the editing e2e's AC needs ("the serialis
 each step") and the beginning of spec section 8 F-SHOWCASE's developer handle; the rest (the
 experimenting surface) joins C9/C10.
 
-**Known limitations (recorded, not hidden).** Editing an object's `id` drops the selection (the
-route names the old id; the guard lands on the overview — the rename refactoring with preview is
-C6's). Duplicate does NOT rewire the references inside the clone (they still point at the
-originals until C6's `rename_sid`). Namespaced attributes (`qual:id`, …) are read-only in the
-form until C8. Reordering (`edit.move`) is implemented, tested at the worker level, and has no
+**Known limitations (recorded, not hidden).** Editing an object's `id` through the plain attribute
+field still drops the selection (the route names the old id; the guard lands on the overview) —
+the rename refactoring with its preview (§4g) is the way an identifier change is meant to happen.
+Duplicate does NOT rewire the references inside the clone (they still point at the originals; the
+duplicate button's note points at Rename…). Namespaced attributes (`qual:id`, …) are read-only in
+the form until C8. Reordering (`edit.move`) is implemented, tested at the worker level, and has no
 UI yet (P2, C10). Package-object creation refuses with an honest "enable the package first (task
 C8)" error — the namespace machinery exists, the B3 helper does not.
 
@@ -573,6 +581,90 @@ and Apply still stores the formula.
 `test-inputs/` fixture (the pinned 235/226/9 census) through `DocumentSession.setMath` and
 re-reads it structurally equal (the A3/B1 criterion, whitespace- and cn-type-insensitive) — the
 exhaustive half of the F-MATH AC; the UI path is `e2e/formulaEditing.spec.ts`.
+
+## 4g. The reference features (SPEC §8 F-EDIT / F-INSPECT — as built at C6)
+
+The four P1 reference features of the editor milestone, all on the task A4 bridge
+(`SbmlDocument.referencesTo` / `renameSid`; library task B2 underneath):
+
+**The protocol.** `read.references` (spec §4.3 `references(sid)`, sid-only by design — decision
+D33) answers `{ revision, sites: ReferenceSite[] }`: the bridge's plain site objects, each
+validated against `referenceSiteSchema` at the worker's boundary (spec §10.3 applies to the
+bridge too) and carrying the workbench's own `owner` addition — the nearest indexed object at or
+above the site, computed by the worker's owner walk (the same structural-path machinery the
+handle fallback uses). The owner is what a "Used by" row links to: a `<ci>` site belongs to the
+reaction, rule or function definition whose formula spells the identifier; an attribute site's
+carrier (`speciesReference`, `qual:input`) is its own owner when it is an indexed list item,
+otherwise the closest indexed ancestor (a `comp:replacedElement`'s owner is the model's parameter
+that carries it). `edit.renameSid` is ONE transaction like every edit: the bridge runs on a
+PROBE document parsed from the current snapshot (decision D31 — the live document is untouched
+unless the whole transaction succeeds), the answer's sites are validated against
+`renameSiteSchema`, and the result carries them as `renameSites`. A refusal propagates the
+bridge's `SbmlValueError` with its `rename` marker; `toWorkerError` maps it to a typed
+`valueError` whose `detail.rename` is the marker (validated: an unknown kind drops the marker
+rather than casting it). The marker is `{ kind: "invalidNewId"|"alreadyTaken"|"unknown", value,
+message }` — the dialog branches on the kind ALONE, never on the message (decision D33; the
+unit test holds the message constant and varies the marker, and vice versa).
+
+**"Used by" (F-INSPECT).** The inspector's section between Annotation and Issues: one
+`read.references` scan per revision for the selected object's identifier (a user-action read —
+the bridge's cost note: one model walk per call), every site a row (carrier class + attribute, or
+"formula identifier (MathML <ci>)"), each linking to its owner (the sid route form when the owner
+has an id, the D15 `@path` form otherwise — package objects included since task C6). Objects
+without an identifier get the honest "the scan addresses objects by identifier" note.
+
+**The rename refactoring (F-EDIT).** `RenameDialog`, rendered by `InspectorPane` OUTSIDE the
+route branching: a successful rename moves the route (and the store's stale-selection guard may
+briefly land it on the overview), which remounts the object inspector — a dialog inside it would
+unmount before its outcome view renders (the lesson of this task; recorded in DECISIONS D31).
+Flow: preview (the bridge's sites + the declaration row — the scan lists references, NOT the
+declaration, and the preview-vs-outcome equality is pinned by `tests/workerReferences.test.ts`:
+cholesterol `species_7` previews 40 sites + 1 declaration = the 41 sites `renameSid` reports) →
+one `edit.renameSid` transaction (the history depth moves by exactly one; the e2e pins it) →
+outcome (the changed sites; the comp chain references with `rewritten: false` render as "not
+rewritten (v1 scope)" with their kept value — the library's contract, fixed in A4). On success
+the dialog navigates to the renamed object; on refusal it stays open in the marker's state.
+
+**The safe delete (F-EDIT).** The delete confirmation reads the SAME scan the "Used by" section
+already ran: "N reference sites would be left dangling" + the listing, or the honest "no
+references found", or (an id-less object) the scan's address note. C4 part 1's static
+"not listed yet" note is gone.
+
+**The reference pickers (F-EDIT).** An `SIdRef`-typed attribute field takes a picker derived from
+the manifest ALONE (`lib/referencePickers.ts`, decision D32): the A4 `refTargets` state the target
+classes, the manifest's `lists.itemClass` mapping states which `read.list` group holds their
+objects (one capped request per group, 1000 rows — a truncated picker says so), the `UnitSId`
+space adds the L3 spec's predefined units (the one documented spec-knowledge constant of the
+module), and the wildcard (absent `refTargets`) degrades to free text with a note. Free text
+stays allowed everywhere; a value matching no candidate shows the warning (computed from the
+draft, so picking a valid target clears it). Targets the manifest gives no container for (the
+layout `GeneralGlyph`, the comp definition targets) are recorded as unmapped and noted honestly.
+The derivation test walks EVERY class and EVERY SIdRef attribute of the real manifest — nothing
+about the target classes is hardcoded on either side.
+
+**The structural-path parser (API-FINDINGS C4-4).** `lib/structuralPath.ts` accepts qualified
+segments (`qual:transition[3]`) since task C6: a qualified segment matches an element's
+`prefix:localName` exactly, an unqualified one keeps the pre-C6 local-name behaviour. The EMPIRICAL
+correction recorded in API-FINDINGS: the binding's `path()` emits LOCAL names even for prefixed
+elements (`transition[0]`, `prefix()` = `qual`), so the C4-4 premise ("paths carry qualified tag
+names") does not hold on the current build — the extension is kept as robustness (a future
+qualified path, or any hand-written qualified route, resolves) and the package-object route form
+is tested end to end (`e2e/references.spec.ts`, the qual fixture).
+
+**The object index and the comp definitions (API-FINDINGS B2-4).** `buildObjectIndex` now also
+visits the root's `comp:listOfModelDefinitions` subtree (each `modelDefinition` like a model), so
+the search, the formula scope, the ci-label index and the owner walk reach the objects the
+reference scan and the rename walk talk about. The entries carry a `definitionPath` marker: the
+component tables (`read.list`) stay model-scoped (their row counts keep matching the navigator's
+group counts) while the search and the references reach the definition entries.
+
+**The self-authored fixtures.** `e2e/fixtures/comp_chain_selfauthored.xml` (the chain references:
+the declaration, the `variable`, the `<ci>` text, and the chain reference the v1 rename lists but
+does not rewrite) and `e2e/fixtures/qual_transition_selfauthored.xml` (the package object: the
+`@path` route form, the `qual:input` site and its owner walk). Both validate with 0 issues
+(pinned by the worker unit test for the comp one); neither copies a third-party document, so no
+licence chain applies (the comp SHAPE mirrors the library's typed-test fixture, whose provenance
+the library records).
 
 ## 5. Build and gates
 

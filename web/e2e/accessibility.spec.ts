@@ -254,3 +254,56 @@ test('no serious or critical axe violations with the formula editor open (task C
     JSON.stringify(editorSerious),
   ).toEqual([]);
 });
+
+test('no serious or critical axe violations in the reference states (task C6)', async ({
+  page,
+}) => {
+  // The self-authored comp fixture: small, valid, and its object carries reference sites — the
+  // "Used by" list, the rename dialog and the safe-delete confirmation all reach real content.
+  await page.goto('/');
+  await page
+    .getByTestId('file-input')
+    .setInputFiles(
+      fileURLToPath(new URL('./fixtures/comp_chain_selfauthored.xml', import.meta.url)),
+    );
+  await expect(page.getByTestId('summary-level')).toBeVisible({ timeout: 20_000 });
+  await page.evaluate(() => {
+    window.location.hash = '#/object/parameter/p80';
+  });
+  await expect(page.getByTestId('used-by-list')).toBeVisible({ timeout: 20_000 });
+
+  const usedByState = await new AxeBuilder({ page }).analyze();
+  const usedBySerious = usedByState.violations.filter(
+    (violation) => violation.impact === 'serious' || violation.impact === 'critical',
+  );
+  expect(
+    usedBySerious.map((violation) => violation.id),
+    JSON.stringify(usedBySerious),
+  ).toEqual([]);
+
+  // The rename dialog with its loaded preview (the site list + the labelled input).
+  await page.getByTestId('rename-object').click();
+  await expect(page.getByTestId('rename-preview-count')).toBeVisible({ timeout: 20_000 });
+  const renameState = await new AxeBuilder({ page }).analyze();
+  const renameSerious = renameState.violations.filter(
+    (violation) => violation.impact === 'serious' || violation.impact === 'critical',
+  );
+  expect(
+    renameSerious.map((violation) => violation.id),
+    JSON.stringify(renameSerious),
+  ).toEqual([]);
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('rename-dialog')).toBeHidden();
+
+  // The delete confirmation with the dangling-reference listing.
+  await page.getByTestId('delete-object').click();
+  await expect(page.getByTestId('delete-dangling-list')).toBeVisible({ timeout: 20_000 });
+  const deleteState = await new AxeBuilder({ page }).analyze();
+  const deleteSerious = deleteState.violations.filter(
+    (violation) => violation.impact === 'serious' || violation.impact === 'critical',
+  );
+  expect(
+    deleteSerious.map((violation) => violation.id),
+    JSON.stringify(deleteSerious),
+  ).toEqual([]);
+});

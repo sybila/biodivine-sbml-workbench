@@ -30,8 +30,15 @@ export type ManifestType = z.infer<typeof manifestTypeSchema>;
 
 /** One attribute member of a manifest class (spec section 5.5). `type` is the Rust property type
  *  spelled as the binding layer writes it (`bool`, `f64`, `double`, `u32`, `i32`, `String`,
- *  `SId`, `MetaId`, `SboTerm`, an enumeration object, ...); `refTargets` appears only once task
- *  A4 lands it (A2 omits the field entirely, so it stays optional here). */
+ *  `SId`, `MetaId`, `SboTerm`, `SIdRef`, an enumeration object, ...).
+ *
+ *  The three reference fields are the task A4 schema (workbench spec section 5.5, task C6's
+ *  reference pickers): `refKind` is present exactly on the reference table's rows
+ *  (`"SId"`/`"UnitSId"`/`"MetaId"` — its presence IS the reference mark); `type === "SIdRef"`
+ *  exactly on the SId-typed references (a `UnitSId` row IS `SIdRef`-typed; `refKind` keeps the
+ *  identifier space); `refTargets` present exactly on the concrete targets (manifest CLASS names,
+ *  with `refTargetPackage`, `""` = core) — ABSENT means the wildcard (any object / any metaid):
+ *  free text with a warning, never a candidate list. */
 export const manifestAttributeSchema = z.object({
   name: z.string(),
   js: z.string(),
@@ -39,6 +46,8 @@ export const manifestAttributeSchema = z.object({
   required: z.boolean(),
   package: z.string(),
   refTargets: z.array(z.string()).optional(),
+  refTargetPackage: z.string().optional(),
+  refKind: z.enum(['SId', 'UnitSId', 'MetaId']).optional(),
 });
 export type ManifestAttribute = z.infer<typeof manifestAttributeSchema>;
 
@@ -130,7 +139,8 @@ export function classesForElement(index: ClassIndex, localName: string): Manifes
 /** One attribute of the form/column picker: the deduplicated attribute plus the classes that
  *  declare it (a core `id` and an `fbc` `id` are the same document attribute read by two
  *  classes). Deduplication keys on the XML attribute name and keeps the core entry when there is
- *  one. */
+ *  one. The reference fields (task A4, via task C6) ride along: the picker keys on
+ *  `type === "SIdRef"` + `refTargets` (see `lib/referencePickers.ts`). */
 export interface UnifiedAttribute {
   name: string;
   js: string;
@@ -138,6 +148,12 @@ export interface UnifiedAttribute {
   required: boolean;
   packageName: string;
   declaredBy: string[];
+  /** The A4 reference schema (task C6): `refKind` marks the identifier space, `refTargets` the
+   *  concrete target classes (absent = the wildcard), `refTargetPackage` their package
+   *  (`""` = core). */
+  refKind?: 'SId' | 'UnitSId' | 'MetaId';
+  refTargets?: string[];
+  refTargetPackage?: string;
 }
 
 /** The attributes of the given classes, deduplicated by XML name, core first then the rest in
@@ -155,6 +171,11 @@ export function unifiedAttributes(classes: readonly ManifestClass[]): UnifiedAtt
           required: attribute.required,
           packageName: attribute.package,
           declaredBy: [clazz['class']],
+          ...(attribute.refKind !== undefined ? { refKind: attribute.refKind } : {}),
+          ...(attribute.refTargets !== undefined ? { refTargets: attribute.refTargets } : {}),
+          ...(attribute.refTargetPackage !== undefined
+            ? { refTargetPackage: attribute.refTargetPackage }
+            : {}),
         });
       } else {
         existing.declaredBy.push(clazz['class']);
@@ -162,6 +183,15 @@ export function unifiedAttributes(classes: readonly ManifestClass[]): UnifiedAtt
         if (existing.packageName !== 'core' && attribute.package === 'core') {
           existing.packageName = attribute.package;
           existing.required = existing.required || attribute.required;
+        }
+        // The reference schema of a core declaration wins the same way (the A4 table keys on the
+        // (tag, attribute) pair regardless of the reading class).
+        if (existing.refKind === undefined && attribute.refKind !== undefined) {
+          existing.refKind = attribute.refKind;
+        }
+        if (existing.refTargets === undefined && attribute.refTargets !== undefined) {
+          existing.refTargets = attribute.refTargets;
+          existing.refTargetPackage = attribute.refTargetPackage;
         }
       }
     }

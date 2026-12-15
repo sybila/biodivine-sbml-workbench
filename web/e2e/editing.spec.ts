@@ -135,10 +135,14 @@ test.describe('the C4 editing cycle (task GC4A)', () => {
     expect(afterReaction).toContain('<reaction');
     expect(afterReaction).toContain('species="s1"');
 
-    // --- delete the reaction (the confirmation names the missing dangling-reference listing) ---
+    // --- delete the reaction (task C6: the confirmation lists the references that would be
+    //     left dangling — this one has none, and the dialog says so honestly) ---
     await page.getByTestId('delete-object').click();
     await expect(page.getByTestId('confirm-dialog')).toBeVisible();
-    await expect(page.getByTestId('delete-dangling-note')).toContainText('task B2');
+    await expect(page.getByTestId('delete-dangling-none')).toContainText(
+      'No references to r1 were found',
+      { timeout: 20_000 },
+    );
     await page.getByTestId('confirm-delete').click();
     await expect(page.getByTestId('confirm-dialog')).toBeHidden();
     // The selection named the deleted object: the stale-selection guard lands on the overview.

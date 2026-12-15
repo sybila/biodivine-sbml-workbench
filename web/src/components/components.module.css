@@ -1044,3 +1044,81 @@
 .createOptional {
   margin-top: 0.6rem;
 }
+
+/* -------------------------------------------------------------------------------------------- */
+/* The rename refactoring dialog (task C6, spec section 8 F-EDIT).                              */
+/* -------------------------------------------------------------------------------------------- */
+
+.renameLabel {
+  display: block;
+  margin-top: 0.6rem;
+  font-weight: 600;
+}
+
+.renameSiteList {
+  max-height: 14rem;
+  overflow-y: auto;
+  margin: 0.3rem 0 0;
+  padding-left: 1.2rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding-top: 0.3rem;
+  padding-bottom: 0.3rem;
+}
+
+.renameSiteList li {
+  margin: 0.1rem 0;
+  font-size: 0.9em;
+}
+
+/* The muted hint text inside the dialog (the same voice the inspector's hints use). */
+.inspectorHint {
+  color: var(--text-muted);
+  font-size: 0.9em;
+}
+
+/* The "Used by" section of the inspector (task C6, spec section 8 F-INSPECT). */
+.usedByList {
+  margin: 0.3rem 0 0;
+  padding-left: 0;
+  list-style: none;
+  max-height: 16rem;
+  overflow-y: auto;
+}
+
+.usedByList li {
+  margin: 0.15rem 0;
+  font-size: 0.92em;
+}
+
+.usedByOwner {
+  margin-left: 0.4rem;
+}
+
+/* The dangling-reference listing of the delete confirmation (task C6). */
+.danglingList {
+  margin: 0.3rem 0 0;
+  padding-left: 1.2rem;
+  max-height: 10rem;
+  overflow-y: auto;
+}
+
+.danglingList li {
+  margin: 0.1rem 0;
+  font-size: 0.9em;
+}
+
+/* The reference picker's warning (a value that matches no target) and the wildcard note. */
+.pickerWarning {
+  color: var(--warning, #b45309);
+  font-size: 0.9em;
+  display: block;
+  margin-top: 0.2rem;
+}
+
+.pickerNote {
+  color: var(--text-muted);
+  font-size: 0.9em;
+  display: block;
+  margin-top: 0.2rem;
+}

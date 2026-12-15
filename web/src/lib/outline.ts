@@ -71,6 +71,12 @@ export interface ObjectIndexEntry {
   path: string;
   /** The live element (worker side); the search turns it into rows with handles. */
   element: OutlineElement;
+  /** Set when the entry comes from a `comp` model definition rather than the top-level model
+   *  (task C6, API-FINDINGS B2-4): the definition's structural path. The component tables
+   *  (`read.list`) stay model-scoped so their row count matches the navigator's group count; the
+   *  search, the formula scope and the reference owners reach the definition entries through
+   *  this marker. */
+  definitionPath?: string;
 }
 
 /** The manifest-style `js` name of a list: the XML name without the `listOf` prefix, first letter
@@ -161,20 +167,30 @@ export function buildGroups(
  *  an `assignmentRule` is identified by its variable, not by an id), so entries may have
  *  `id: null`; the counts of the navigator and the rows of `read.list` need every item, the
  *  search simply cannot match one by identifier. A depth-first descent through nested `model`
- *  elements lets `comp` submodels join the index too. */
+ *  elements lets `comp` submodels join the index too.
+ *
+ *  The `comp` package's **model definitions** join the index as well (task C6, API-FINDINGS
+ *  B2-4): the library's reference scan and rename walk the model AND the root's
+ *  `comp:listOfModelDefinitions` subtree, so an index that stopped at the model would miss
+ *  exactly the objects the reference features talk about (the `p80` parameter of a
+ *  `comp:modelDefinition` is referenced by a `rateRule` inside the definition). Each
+ *  `modelDefinition` is visited like a model: it enters the index itself (when it carries an
+ *  `id`) and so does every item of its `listOf*` containers. */
 export function buildObjectIndex(root: OutlineElement): ObjectIndexEntry[] {
   const entries: ObjectIndexEntry[] = [];
-  const visitModel = (model: OutlineElement): void => {
+  const visitModel = (model: OutlineElement, kind = 'model', definitionPath?: string): void => {
+    const scope = definitionPath === undefined ? {} : { definitionPath };
     const id = identifierOf(model, 'id');
     if (id !== null) {
       entries.push({
         listName: null,
-        kind: 'model',
+        kind,
         id,
         name: identifierOf(model, 'name'),
         metaid: identifierOf(model, 'metaid'),
         path: model.path(),
         element: model,
+        ...scope,
       });
     }
     for (const child of model.childElements()) {
@@ -196,6 +212,7 @@ export function buildObjectIndex(root: OutlineElement): ObjectIndexEntry[] {
           metaid: identifierOf(item, 'metaid'),
           path: item.path(),
           element: item,
+          ...scope,
         });
       }
     }
@@ -203,6 +220,16 @@ export function buildObjectIndex(root: OutlineElement): ObjectIndexEntry[] {
   const model = findModelElement(root);
   if (model !== null) {
     visitModel(model);
+  }
+  // The comp model definitions live on the ROOT, beside the model (the library's fixture and the
+  // comp specification put `comp:listOfModelDefinitions` there; `localName()` strips the prefix).
+  for (const child of root.childElements()) {
+    if (child.localName() !== 'listOfModelDefinitions') {
+      continue;
+    }
+    for (const definition of child.childElements()) {
+      visitModel(definition, definition.localName(), definition.path());
+    }
   }
   return entries;
 }

@@ -95,12 +95,53 @@ export function toWorkerError(error: unknown, requestType: string): WorkerError 
   if (isValueError(error)) {
     const info = parseSbmlError(error);
     const kind: WorkerErrorKind = requestType === 'session.open' ? 'parseError' : 'valueError';
-    const detail =
-      info.attribute === undefined && info.raw === undefined
-        ? undefined
-        : { attribute: info.attribute ?? null, raw: info.raw ?? null };
+    // The A4 bridge's rename refusal marker (task C6): `{ rename: { kind, value, message } }` on
+    // the thrown value. The dialog branches on the marker ALONE — it never parses the message —
+    // so the marker rides the protocol's `detail` verbatim (its shape is validated here: an
+    // unknown marker kind or a missing field drops the marker rather than casting it through).
+    const refusal = renameRefusalOf(error);
+    const detailParts: Record<string, unknown> = {};
+    if (info.attribute !== undefined) {
+      detailParts.attribute = info.attribute;
+    }
+    if (info.raw !== undefined) {
+      detailParts.raw = info.raw;
+    }
+    if (refusal !== null) {
+      detailParts.rename = refusal;
+    }
+    const detail = Object.keys(detailParts).length === 0 ? undefined : detailParts;
     return { kind, message: info.message, detail };
   }
   const info = parseSbmlError(error);
   return { kind: 'internal', message: `${info.name}: ${info.message}` };
+}
+
+/** The valid marker kinds of the A4 bridge's rename refusal (`RenameError`'s variants). */
+const RENAME_REFUSAL_KIND_SET = new Set<unknown>(['invalidNewId', 'alreadyTaken', 'unknown']);
+
+/** Reads the A4 bridge's rename refusal marker off a thrown value (task C6), validated: `null`
+ *  when the value carries no well-formed marker. The marker is `{ kind, value, message }` with
+ *  `kind` one of `invalidNewId` / `alreadyTaken` / `unknown` and `message` the identifier type's
+ *  syntax explanation (present for `invalidNewId` only, `null` otherwise — the bridge's shape). */
+function renameRefusalOf(
+  error: unknown,
+): { kind: string; value: string; message: string | null } | null {
+  if (typeof error !== 'object' || error === null) {
+    return null;
+  }
+  const record = (error as { rename?: unknown }).rename;
+  if (typeof record !== 'object' || record === null) {
+    return null;
+  }
+  const candidate = record as { kind?: unknown; value?: unknown; message?: unknown };
+  if (
+    typeof candidate.kind !== 'string' ||
+    !RENAME_REFUSAL_KIND_SET.has(candidate.kind) ||
+    typeof candidate.value !== 'string'
+  ) {
+    return null;
+  }
+  const message = typeof candidate.message === 'string' ? candidate.message : null;
+  return { kind: candidate.kind, value: candidate.value, message };
 }

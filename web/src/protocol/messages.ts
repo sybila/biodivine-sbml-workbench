@@ -21,6 +21,10 @@
  * Task C5 (GC5) added the formula editing: `edit.setMath` (one transaction, like the other
  * edits), the stateless `edit.checkMath` diagnostics (parse-on-keystroke; never a transaction),
  * the `read.mathScope` autocomplete source, and the A3 verdict (`infix`) on `read.math`.
+ * Task C6 (GC6) implemented the references bridge family: `read.references` (the A4 bridge's
+ * `referencesTo` sites, each with the workbench's `owner` addition) and `edit.renameSid` (ONE
+ * transaction; its result carries the `renameSites` the rename acted on). The remaining
+ * `notImplemented` stubs are `edit.setNotes` (C4 part 2's P1) and `edit.enablePackage` (C8).
  */
 
 import { z } from 'zod';
@@ -642,6 +646,15 @@ export const readMathSchema = z.object({
   path: z.string().optional(),
   field: z.string(),
 });
+/** `read.references` (spec section 4.3 `references(sid)`; task C6): every site of the open
+ *  document that refers to the identifier `sid` — the A4 bridge's `referencesTo` answer, each
+ *  site validated against {@link referenceSiteSchema} at the worker's boundary and carrying the
+ *  workbench's `owner` (the nearest indexed object at or above the site). Sid-only by design:
+ *  spec section 4.3 defines the read as `references(sid)`, and the inspector's "Used by", the
+ *  rename preview and the safe delete all address an object by its `id`. (The bridge's metaid
+ *  pair stays unbound until a task needs it — recorded in the GC6 TASK-LOG block.) A cost note
+ *  from task A4: the scan walks the model once per call — under a millisecond on the 320 KB
+ *  fixture, but a USER-ACTION read, never per keystroke. */
 export const readReferencesSchema = z.object({
   requestId,
   type: z.literal('read.references'),
@@ -791,6 +804,15 @@ export const editSetNotesSchema = z.object({
   handle: handleSchema,
   xhtml: z.string(),
 });
+/** Renames one identifier everywhere (task C6, spec section 8 F-EDIT "Rename identifier with
+ *  refactoring"): ONE transaction — the A4 bridge's `renameSid` changes the declaration and
+ *  every reference (including the MathML `<ci>` texts) in a single walk, and the result carries
+ *  the sites it acted on (`renameSites`; `rewritten: false` marks the comp chain references the
+ *  v1 scope lists but does not write). A refusal is a typed `valueError` whose `detail` carries
+ *  the A4 bridge's marker `{ rename: { kind, value, message } }` — `kind` one of
+ *  `invalidNewId` / `alreadyTaken` / `unknown`; the dialog branches on the marker ALONE, never on
+ *  the message. A refusal wrote nothing (the bridge checks before it writes): the document stays
+ *  byte-identical and no history entry is made. */
 export const editRenameSidSchema = z.object({
   requestId,
   type: z.literal('edit.renameSid'),
@@ -803,9 +825,90 @@ export const editEnablePackageSchema = z.object({
   pkg: z.string(),
 });
 
+/* -------------------------------------------------------------------------------------------- */
+/* The references bridge (task A4; the workbench's window on the library's `references` module,   */
+/* task C6: the inspector's "Used by", the rename refactoring and the safe delete's              */
+/* dangling-reference listing — workbench spec sections 6.2 and 8 F-EDIT / F-INSPECT).            */
+/*                                                                                               */
+/* The bridge answers PLAIN JS objects (a class instance cannot ride inside one — the binding    */
+/* layer's exported classes implement no `JsCast`; workbench spec section 4.4). The worker       */
+/* validates every site against these schemas at its own boundary too (spec section 10.3: no     */
+/* unchecked casts anywhere).                                                                    */
+/* -------------------------------------------------------------------------------------------- */
+
+/** One REFERENCE site (`referencesTo`): an element whose reference attribute spells the
+ *  identifier, or the text of a MathML `<ci>` that does. `attribute`/`attributeNamespace`/
+ *  `refKind` are `null` for a `<ci>` text site. `owner` is the workbench's addition: the nearest
+ *  indexed object at or above the site (the referring element the UI links to — a `<ci>` site
+ *  belongs to the reaction or rule whose formula spells it). */
+export const referenceSiteSchema = z.object({
+  kind: z.enum(['attribute', 'mathIdentifier']),
+  /** The carrying element's QUALIFIED tag name (`speciesReference`, `comp:replacedElement`,
+   *  `ci`, ...). */
+  class: z.string(),
+  /** The carrying element's namespace URL (the empty string when it carries none). */
+  classNamespace: z.string(),
+  attribute: z.string().nullable(),
+  attributeNamespace: z.string().nullable(),
+  refKind: z.enum(['SId', 'UnitSId', 'MetaId']).nullable(),
+  /** The structural path of the CARRYING element (spec section 4.4; package elements are
+   *  qualified — `qual:transition[3]` — and the TS path parser accepts them since task C6). */
+  path: z.string(),
+  nodeId: z.string(),
+  /** The value as the document writes it (the referenced identifier). */
+  value: z.string(),
+  /** The nearest indexed object at or above the site: what a "Used by" row links to. `null` when
+   *  no indexed ancestor exists (the UI shows the path as text instead). */
+  owner: z
+    .object({
+      path: z.string(),
+      id: z.string().nullable(),
+      kind: z.string(),
+    })
+    .nullable(),
+});
+export type ReferenceSite = z.infer<typeof referenceSiteSchema>;
+
+/** The result of `read.references` (spec section 4.3 `references(sid)`). */
+export const referencesResultSchema = z.object({
+  revision: z.number().int().nonnegative(),
+  sites: z.array(referenceSiteSchema),
+});
+
+/** One RENAME site (`renameSid`): what the rename acted on. `rewritten: false` marks the comp
+ *  chain reference the v1 rename LISTS but does not write (its value resolves in a submodel's
+ *  namespace) — its `new` equals its `old` (the library's contract, fixed in A4): the UI shows
+ *  it as "not rewritten (v1 scope)", never as a change. */
+export const renameSiteSchema = z.object({
+  kind: z.enum(['declaration', 'attribute', 'mathIdentifier']),
+  class: z.string(),
+  classNamespace: z.string(),
+  attribute: z.string().nullable(),
+  path: z.string(),
+  nodeId: z.string(),
+  old: z.string(),
+  new: z.string(),
+  rewritten: z.boolean(),
+});
+export type RenameSite = z.infer<typeof renameSiteSchema>;
+
+/** The A4 bridge's refusal marker on a thrown `SbmlValueError` (task A4): the rename dialog
+ *  branches on `kind` ALONE — it never parses the message (the `message` is the identifier type's
+ *  syntax explanation, present for `invalidNewId` only). */
+export const RENAME_REFUSAL_KINDS = ['invalidNewId', 'alreadyTaken', 'unknown'] as const;
+export const renameRefusalSchema = z.object({
+  kind: z.enum(RENAME_REFUSAL_KINDS),
+  value: z.string(),
+  message: z.string().nullable(),
+});
+export type RenameRefusal = z.infer<typeof renameRefusalSchema>;
+
 /** The result of every implemented edit request and of undo/redo (spec section 4.6): the new
  *  revision, the history state after the transaction, and — for `create`/`duplicate` — the
- *  structural path of the new element plus the identifiers `duplicate` freshly assigned. */
+ *  structural path of the new element plus the identifiers `duplicate` freshly assigned.
+ *  `renameSites` rides along for `edit.renameSid` (task C6): the sites the rename acted on, in
+ *  document order, declarations first — the rename dialog's outcome view and the preview-vs-
+ *  outcome equality test read it. */
 export const editResultSchema = z.object({
   revision: z.number().int().nonnegative(),
   canUndo: z.boolean(),
@@ -816,6 +919,8 @@ export const editResultSchema = z.object({
   path: z.string().nullable(),
   /** The identifier sites `duplicate` renamed (`{old, new}`), when the operation was one. */
   renamed: z.array(z.object({ old: z.string(), new: z.string() })).optional(),
+  /** The sites the rename refactoring acted on (task C6; `edit.renameSid` only). */
+  renameSites: z.array(renameSiteSchema).optional(),
 });
 export type EditResult = z.infer<typeof editResultSchema>;
 
@@ -925,6 +1030,7 @@ export const resultSchemaByType: Partial<Record<WorkerRequest['type'], z.ZodType
   'read.children': childrenResultSchema,
   'read.rawXml': rawXmlResultSchema,
   'read.math': mathResultSchema,
+  'read.references': referencesResultSchema,
   validate: validateResultSchema,
   'history.state': historyStateResultSchema,
   'edit.setAttribute': editResultSchema,
@@ -935,6 +1041,7 @@ export const resultSchemaByType: Partial<Record<WorkerRequest['type'], z.ZodType
   'edit.move': editResultSchema,
   'edit.setMath': editResultSchema,
   'edit.checkMath': mathCheckResultSchema,
+  'edit.renameSid': editResultSchema,
   'history.undo': editResultSchema,
   'history.redo': editResultSchema,
 };
@@ -956,6 +1063,7 @@ export interface ResultTypeMap {
   'read.children': ChildrenResult;
   'read.rawXml': RawXmlResult;
   'read.math': MathResult;
+  'read.references': z.infer<typeof referencesResultSchema>;
   validate: z.infer<typeof validateResultSchema>;
   'history.state': z.infer<typeof historyStateResultSchema>;
   'edit.setAttribute': EditResult;
@@ -966,6 +1074,7 @@ export interface ResultTypeMap {
   'edit.move': EditResult;
   'edit.setMath': EditResult;
   'edit.checkMath': MathCheckResult;
+  'edit.renameSid': EditResult;
   'history.undo': EditResult;
   'history.redo': EditResult;
 }

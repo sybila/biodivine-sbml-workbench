@@ -8,9 +8,15 @@
  *  - **double / integer** (`f64`, `u32`, `i32`) → a text input accepting scientific notation,
  *    validated on input (decision D23: feedback on input, commit on blur/Enter);
  *  - **enumeration** → a dropdown of the manifest's values (commits on change);
- *  - **SId / SIdRef / MetaId / SboTerm** → a text input with the syntax validation on input
+ *  - **SId / MetaId / SboTerm** → a text input with the syntax validation on input
  *    (`lib/identifiers.ts`, the same patterns the worker's edit helpers enforce authoritatively);
- *    the reference PICKER (a dropdown of the existing target objects) is task C6's;
+ *  - **SIdRef** → the same input PLUS the reference picker (task C6; spec section 8 F-EDIT:
+ *    "reference pickers for `SIdRef` attributes, which list the existing objects of the target
+ *    classes from `refTargets` and allow free text with a warning when the value matches no
+ *    target"). The picker is DERIVED FROM THE MANIFEST (`lib/referencePickers.ts`): the A4
+ *    `refTargets` state the target classes, the manifest's `lists.itemClass` mapping states which
+ *    `read.list` group holds them, and the wildcard (`refTargets` absent) degrades to free text
+ *    with a note. Nothing about the target classes is hardcoded.
  *  - **String** → a plain text input.
  *
  * The repair path (spec section 8 F-INSPECT: "Malformed values are shown raw with a red marker
@@ -24,15 +30,27 @@
  * the C4 edit surface does not carry yet).
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import styles from './components.module.css';
 import { useWorkbench } from '../state/store';
 import { isValidSId, isValidSboTerm, isValidSbmlNumber } from '../lib/identifiers';
-import type { UnifiedAttribute } from '../lib/manifest';
+import {
+  buildItemClassIndex,
+  candidateWarning,
+  pickerPlanFor,
+  PREDEFINED_UNITS,
+  targetLabelOf,
+} from '../lib/referencePickers';
+import type { ManifestClass, UnifiedAttribute } from '../lib/manifest';
 import type { AttributeValueRead } from '../protocol/messages';
 
 /** The manifest types that take a numeric input (the binding layer's spellings). */
 const NUMERIC_TYPES = new Set(['f64', 'double', 'float', 'u32', 'i32', 'integer', 'long', 'int']);
+
+/** The candidate cap of one picker list (decision D32): the picker fetches each target group
+ *  with this cap in ONE `read.list` request; a longer list says so honestly ("showing the first
+ *  …") instead of pretending to be exhaustive. Free text stays available either way. */
+const PICKER_ROW_CAP = 1000;
 
 /** The value of a typed read as the text the input starts from. */
 function textOf(read: AttributeValueRead, raw: string | null): string {
@@ -98,6 +116,9 @@ export function EditableAttribute({
 }): React.ReactElement {
   const setAttribute = useWorkbench((state) => state.setAttribute);
   const clearAttribute = useWorkbench((state) => state.clearAttribute);
+  const fetchList = useWorkbench((state) => state.fetchList);
+  const manifest = useWorkbench((state) => state.manifest);
+  const revision = useWorkbench((state) => state.document?.revision ?? -1);
 
   const [draft, setDraft] = useState<string>(() => textOf(read, rawValue));
   const [error, setError] = useState<string | null>(null);
@@ -121,6 +142,84 @@ export function EditableAttribute({
     setDraft(textOf(read, rawValue));
     setSetting(false);
   }, [readKey, rawValue]);
+
+  /* --- The reference picker (task C6; spec section 8 F-EDIT). The plan is derived from the
+     manifest ALONE (`lib/referencePickers.ts`): `type === "SIdRef"` takes a picker, the A4
+     `refTargets` state the target classes, the manifest's `lists.itemClass` mapping states which
+     `read.list` group holds their objects, and the wildcard (`refTargets` absent) degrades to
+     free text with a note. The unit test walks every SIdRef attribute of the real manifest and
+     asserts the derivation — nothing here is a hand-written list. --- */
+  const itemClassIndex = useMemo(
+    () => buildItemClassIndex(manifest ?? ([] as readonly ManifestClass[])),
+    [manifest],
+  );
+  const plan = useMemo(() => pickerPlanFor(field, itemClassIndex), [field, itemClassIndex]);
+  const [picker, setPicker] = useState<{
+    rows: Array<{ id: string; name: string | null }>;
+    ids: Set<string>;
+    truncated: boolean;
+    error: string | null;
+  } | null>(null);
+
+  useEffect(() => {
+    if (plan.mode !== 'picker' || readOnly) {
+      setPicker(null);
+      return;
+    }
+    let live = true;
+    setPicker(null);
+    void (async () => {
+      const rows: Array<{ id: string; name: string | null }> = [];
+      const ids = new Set<string>();
+      let truncated = false;
+      let error: string | null = null;
+      for (const listKind of plan.listKinds) {
+        try {
+          const result = await fetchList(listKind, { offset: 0, limit: PICKER_ROW_CAP });
+          if (!live) {
+            return;
+          }
+          if (!result.ok) {
+            // A group the document does not have (no `<listOfUnitDefinitions>` yet, say) is
+            // simply no candidates from that target — not an error the user has to read.
+            if (result.error.kind !== 'notFound') {
+              error = result.error.message;
+            }
+            continue;
+          }
+          if (result.result.total > PICKER_ROW_CAP) {
+            truncated = true;
+          }
+          for (const row of result.result.items) {
+            if (row.id !== null && !ids.has(row.id)) {
+              ids.add(row.id);
+              rows.push({ id: row.id, name: row.name });
+            }
+          }
+        } catch {
+          if (live) {
+            error = 'the request failed (worker incident)';
+          }
+        }
+      }
+      // The unit space adds the predefined units of the Level 3 specification (documented spec
+      // knowledge in `lib/referencePickers.ts` — the manifest cannot state them).
+      if (plan.unitSpace) {
+        for (const unit of PREDEFINED_UNITS) {
+          if (!ids.has(unit)) {
+            ids.add(unit);
+            rows.push({ id: unit, name: 'predefined unit' });
+          }
+        }
+      }
+      if (live) {
+        setPicker({ rows, ids, truncated, error });
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [plan, readOnly, fetchList, revision]);
 
   if (readOnly) {
     return <ReadOnlyValue read={read} rawValue={rawValue} />;
@@ -307,9 +406,82 @@ export function EditableAttribute({
   const malformedError = read.state === 'malformed' ? read.error : null;
   const inlineError = error;
 
+  /* The picker's warning (spec section 8 F-EDIT: "free text with a warning when the value
+     matches no target"): computed from the DRAFT, so picking a valid target clears it and typing
+     a non-matching value shows it. `null` while the candidates load or when the scan failed —
+     the picker never warns about a value it cannot check. */
+  const pickerWarning =
+    field.type === 'SIdRef' && plan.mode === 'picker' && picker !== null && picker.error === null
+      ? candidateWarning(draft, picker.ids, targetLabelOf(plan))
+      : null;
+
   return (
     <span className={styles.fieldWrapper}>
       {widget}
+      {field.type === 'SIdRef' ? (
+        plan.mode === 'picker' ? (
+          <span className={styles.fieldEditor}>
+            <select
+              className={styles.fieldInput}
+              aria-label={`Pick an existing value for ${field.name}`}
+              data-testid={`field-picker-${field.name}`}
+              value=""
+              disabled={busy || picker === null}
+              onChange={(event) => {
+                if (event.target.value.length > 0) {
+                  void commit(event.target.value);
+                }
+              }}
+            >
+              <option value="">
+                {picker === null
+                  ? 'loading targets…'
+                  : `choose an existing ${targetLabelOf(plan)}…`}
+              </option>
+              {picker?.rows.map((row) => (
+                <option key={row.id} value={row.id}>
+                  {row.name !== null ? `${row.id} — ${row.name}` : row.id}
+                </option>
+              ))}
+            </select>
+            {picker !== null && picker.truncated ? (
+              <span
+                className={styles.pickerNote}
+                data-testid={`field-picker-truncated-${field.name}`}
+              >
+                showing the first {PICKER_ROW_CAP} candidates — type the identifier freely for the
+                rest
+              </span>
+            ) : null}
+            {picker !== null && picker.error !== null ? (
+              <span
+                className={styles.pickerNote}
+                role="alert"
+                data-testid={`field-picker-error-${field.name}`}
+              >
+                the target list could not be loaded: {picker.error} — type the identifier freely.
+              </span>
+            ) : null}
+          </span>
+        ) : (
+          /* The wildcard (the A4 schema's absent `refTargets`: any object / any metaid) or the
+             targets the manifest gives no enumerable list for — free text, honestly noted. */
+          <span className={styles.pickerNote} data-testid={`field-targets-note-${field.name}`}>
+            {plan.targetClasses === null
+              ? 'This attribute may reference any object — the workbench cannot enumerate a target list for it; validation reports an unknown identifier.'
+              : `The target classes of this attribute (${plan.unmappedTargets.join(', ')}) have no enumerable list in the current view — type the identifier freely.`}
+          </span>
+        )
+      ) : null}
+      {pickerWarning !== null ? (
+        <span
+          className={styles.pickerWarning}
+          role="status"
+          data-testid={`field-picker-warning-${field.name}`}
+        >
+          ⚠ {pickerWarning}
+        </span>
+      ) : null}
       {read.state === 'malformed' ? (
         <span
           className={styles.malformedValue}
