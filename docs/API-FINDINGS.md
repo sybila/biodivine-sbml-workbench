@@ -394,3 +394,161 @@ through `listOf*` containers; `mathFieldsOf` names fields after the list ITEM). 
 while fixing it: SBML gives an event a single DIRECT `<trigger>` child — there is no
 `listOfTriggers` (the library's validator reports one as an unknown child, rule 10102); a
 fixture the C5 work first authored with one was the discovery. No library change.
+
+## Findings from task B3 (the small library helpers — SPEC §6.3)
+
+Task B3 investigated the four candidates of SPEC §6.3 and implemented only where the gap was
+real. Each verdict below cites its evidence: a probe run recorded in
+`/sandbox/scratch-gb3-probe/` (a scratch crate with a path dependency on the library), a test
+name, or a code reference. One candidate became library code (B3-4, merged into
+`integration/workbench` @ `72b15a7`, branch `feat/wasm-sys-helpers` @ `ee05a2f`); the other
+three are recorded as already covered or out of scope, with the reason.
+
+### B3-1. Enable a package on a document — VERDICT: already covered (the library helper exists)
+
+**What was needed:** C8B's "enable package" flow (SPEC F-EDIT P1). The workbench's create op
+already anticipates it: `wasm/src/edit.rs` refuses a prefixed kind whose namespace is not
+declared — "enable the package first (that control lands with task C8)".
+
+**What exists:** `Sbml::activate_package(NS_*)` — public, documented, doctested, and already
+bound in Python (`document.activate_package`). It declares the package's conventional prefix on
+the `<sbml>` element and sets `<prefix>:required="false"` unless the attribute already says
+`"true"` (it then keeps it). The typed write path calls it automatically: writing a package
+property or child through the property/child layer activates the package before the name is
+built (`src/xml/impl_sbml_property.rs`, `src/xml/impl_sbml_child.rs`).
+
+**The empirical check SPEC §6.3 asks for** (probe 1, `/sandbox/scratch-gb3-probe/probe-output.txt`):
+adding a `QualitativeSpecies` to a fresh `Sbml::default()` L3V2 document through the typed API
+(`QualitativeSpecies::new(doc, id, compartment, constant)` + push into `model.qual_species()`)
+yields `xmlns:qual="…/qual/version1"` and `qual:required="false"` on the root, and `validate()`
+reports **0 issues** — the document is valid as built. Even `new_empty` + push activates the
+package (the list container's write path does it). `activate_package(NS_QUAL)` alone on a fresh
+document declares the namespace and sets `required="false"`; an existing `required="true"`
+survives it; all ten typed packages activate cleanly (probe 1d–1f).
+
+**The nuance C8B must know:** five packages carry a rule that REQUIRES `required="true"` —
+`arrays-10203`, `comp-20212`, `distrib-20103`, `dyn-10203`, `multi-20103`. Probe 1f activated
+all ten packages with the default `false` and got exactly those five errors; `fbc`, `qual`,
+`groups`, `layout` and `req` have no such rule (either value is valid for them). An
+enable-package flow that always wrote `false` would produce documents failing those five rules.
+
+**What C8B can call:** the sys crate does not expose `activate_package` (its `SbmlDocument` has
+no such method, and the generic `XmlElement` wrapper cannot declare a namespace — it has
+`setAttribute(name, value, namespaceUri)` but no `declareNamespace`; whether xml-dom declares a
+prefix for a namespaced attribute on a document that never declared it was not established, and
+the procedure below does not need to know). The working sequence today is a **workbench wasm
+bulk helper** in `wasm/src/edit.rs` — that crate depends on `biodivine-lib-sbml` directly and
+already runs the `editApply` text→text pattern: parse the text into `Sbml`, call
+`doc.activate_package(NS_XXX)` (the `NS_*` constants are public at the crate root), serialise
+back — and for the five packages above set `required="true"` (either by writing the attribute
+after activation or by offering the user the choice). Proposed JS shape if the sys crate binds
+it later (NOT done speculatively): `SbmlDocument.enablePackage(name)` — declares, sets the
+per-package default `required` (`true` for arrays/comp/distrib/dyn/multi, `false` otherwise),
+answers the declared prefix. No library change proposed; priority: none (library), low (sys
+crate convenience, when C8B lands).
+
+### B3-2. List the declared packages — VERDICT: already covered (no native enumerator; none needed)
+
+**What was needed:** F-OVERVIEW's "declared packages (with required flag, and a badge saying
+whether the package is typed, untyped/raw, or not modelled)", the navigator's package sections,
+and F-INSPECT's gating of package attributes on declarations.
+
+**What exists (Rust):** per-package `Sbml::declared_package_prefix(NS_*)` — note its contract:
+it answers `Ok(prefix)` only when the document BOTH declares the namespace AND carries a
+`<prefix>:required` attribute for the matched URL (probe 2: `test-qual/basic_example.xml`
+answers `Ok("qual")`); plus `package_of_namespace_url`, `package_urls_of`, `written_url_of`,
+and the raw `Element::namespace_declarations()`. There is NO "enumerate every declared package"
+accessor — the library's own version table (`PACKAGE_VERSIONS`) is `pub(crate)`.
+
+**What exists (JS/workbench):** A1's `SbmlDocument.packages()` (the ten typed packages at
+published URLs, with prefix/url/version/required) AND C1A's `read.outline` declarations — the
+xmlns scan of the root start tag plus the live root's namespaced attributes, classified against
+the manifest, carrying the `required` flag (`web/src/worker/document.ts`,
+`web/src/lib/outline.ts`). C1-2's finding stands: `packages()` is not a declaration source; the
+outline scan is.
+
+**Evidence:** probe 2 (`probe-output.txt`): `model.sbml` binds the UNPUBLISHED qual URL
+`…/level3/version2/qual/version1` — `declared_package_prefix(NS_QUAL)` is `Err` and
+`package_of_namespace_url` of that URL is `None`, so the library correctly reports no qual
+declaration (A1 finding 9 re-confirmed); the workbench's raw scan is the only view that shows
+the URL at all (as an "unknown" classification). A native enumerator would still miss that URL
+(it is not in `PACKAGE_VERSIONS`), so it would not have answered C1-2's case either.
+
+**Proposed change:** none. A Rust-side raw-declaration accessor would duplicate what the
+workbench's scan already answers, and the Rust primitives compose for any consumer that needs
+them. Priority: none.
+
+### B3-3. Structural path to and from an element — VERDICT: out of scope for the library (stays in the sys crate)
+
+**What was needed:** SPEC §4.4's handle `{revision, nodeId, path}` — the `path` surviving
+undo/redo, which re-parses the document and changes node ids.
+
+**What exists:** the sys crate computes it, in two places: `XmlElement::path()`
+(`biodivine-lib-sbml-wasm-sys/src/element.rs`) and the references bridge's own
+`structural_path` (`…/src/references.rs`). The shape is pinned: every non-root segment is
+`tag[index]`, the index among ALL element siblings, root included
+(`sbml/model[0]/listOfSpecies[5]/species[0]` — C0's recording; the SPEC §4.4 example's
+unindexed `listOfSpecies` is misleading and `web/src/lib/structuralPath.ts` + its tests hold
+the real shape). The library's XML layer exposes the primitives (`parent_element()`, the child
+list) but no path helper, and no library consumer needs one: the object model addresses objects
+by `id`/`metaid` and by references, not by structural address.
+
+**Decision:** the path stays a sys-crate (workbench) concern — it is a UI/protocol addressing
+artifact, not a fact of the object model, and SPEC §6.3 itself allows it ("This MAY live in the
+sys crate if it does not belong in the library's domain"). Two notes recorded rather than acted
+on: (a) paths carry QUALIFIED tag names (`qual:transition[3]`), and the workbench's TypeScript
+segment parser rejects colons (API-FINDINGS C4-4) — that is a workbench-side fix owned by C6,
+not a library one; (b) the two sys-crate path computations are a small duplication a later
+A-task could unify — out of B3's scope, recorded here so it is not lost.
+
+**Proposed change:** none. Priority: none.
+
+### B3-4. Issue grouping by package — VERDICT: implemented (`RuleDescriptor.package`, native)
+
+**What was needed:** F-VALIDATE's "group by … package" and the coverage box's per-package rule
+counts. A1 had derived the package from the rule-id prefix in the sys crate (SPEC §6.3 allowed
+this "until `RuleDescriptor` carries the package itself"), which resolves seeded A1 finding 6.
+
+**The audit that decided it** (probe 4, recorded in `probe-output.txt`; the derivation ran over
+ALL 733 rules of `RuleSet::CORE`): 728 map cleanly — the 138 core rules (bare numeric ids) and
+the 590 package rules, every one of them `prefix-digits` across the ten packages (the FBC
+suspicion in the task brief is disproved: all 56 `fbc-*` rules map to `fbc`). The five library
+lints do NOT map: `not-validated` → `"not"`, `unmodelled-level`/`unmodelled-package` →
+`"unmodelled"`, `unused-namespace` → `"unused"` (strings that are no package at all), and
+`SANITY_CHECK` (no dash) → `"core"` (a package a lint does not belong to — and the derivation's
+own doc comment claimed lints report `"core"`, contradicting its code for the four dashed ones).
+The unsoundness was user-visible: the workbench's coverage box rendered "not: 1", "unmodelled:
+2", "unused: 1" as packages (`/sandbox/scratch-gb3-probe/coverage-box-before.txt`, recorded
+against the built module), and the issues panel grouped the cholesterol model's 150
+`not-validated` issues under "not" — an e2e pinned it. The lints are not exotic: `not-validated`
+fires 152 times across three `test-inputs/` fixtures (150 of them cholesterol),
+`unmodelled-package` once (Mukandavire2020), `unused-namespace` four times
+(distrib-example1) — `lint-emission.txt`.
+
+**What was implemented** (library branch `feat/wasm-sys-helpers`, merged into
+`integration/workbench` @ `72b15a7`): `RuleDescriptor` gains
+`package: Option<&'static str>` — `Some("core")` for the core rules, the conventional prefix
+for the package rules, `None` for a library lint (a lint belongs to no package; `kind` says
+so). The table states the fact per row (all 733 rows); the agreement test
+`the_packages_of_the_table_agree_with_the_rule_id_convention` holds the field against the
+id convention for every rule, so the two cannot drift. `RuleDescriptor::new` keeps its four
+parts and states `None`: an extension's rule belongs to no published package, and a
+constructor that guessed from the id would be the spelling heuristic the field replaces
+(decision D22 in `docs/design/decisions.md`; `docs/design/specification.md`'s rule row updated).
+The sys crate's `rulePackage()` reads the field and reports a lint as `"lint"` — the same word
+its `kind` uses; the prefix derivation remains only as the fallback for an id the table does
+not describe (a rule injected through `validate_with`). Wasm tests:
+`biodivine-lib-sbml-wasm-sys/tests/validation.rs` (whole-table audit, sampled ids, a real
+fixture report). The py-sys inventory classifies the field NOT BOUND — the new `rule-package`
+rule records why (the WASM side consumes it; no Python consumer exists; the four sibling fields
+keep the `field` rule's row) — and `BINDINGS.md` is regenerated (6993 items); the Python
+wrappers are unchanged. `make verify` green on the branch and on the integration branch (skips:
+libpython3.11, `SPEC=`, `./syntactic`).
+
+**Workbench impact (applied with this task's test-alignment commit):** the lint bucket is now
+`"lint"`, so the coverage box shows `core: 138` + the ten packages + `lint: 5`
+(`/sandbox/scratch-gb3-probe/coverage-box-after.txt`), and the issues panel groups lints under
+"lint". `e2e/issues.spec.ts` (package grouping + filter) and `tests/issues.test.ts` (fixtures)
+were updated to the new buckets. A later C task may want to relabel the bucket in the coverage
+box's prose ("grouped by the package they belong to" — a lint is not a package; cosmetic, the
+information is honest as it stands). Priority: done.
