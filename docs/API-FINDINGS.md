@@ -355,6 +355,19 @@ when package objects become selectable by path. Proposed: extend `SEGMENT_PATTER
 `([A-Za-z_][\w.-]*:)?[A-Za-z_][\w.-]*` and teach `resolveSegments` to compare qualified names.
 Priority: medium (a real gap, currently unreachable in the shipped routes).
 
+**Correction (task C6, measured on the built module):** the premise does NOT hold on the current
+build. `tag_name()` answers the LOCAL name for package elements too: the binding's `path()` for
+`qual:transition` is `sbml/model[0]/listOfTransitions[2]/transition[0]` (and `prefix()` answers
+`qual`), and the references bridge's site paths are local names as well
+(`.../listOfReplacedElements[0]/replacedElement[0]` for a `comp:replacedElement`). The D15 `@path`
+route form therefore already selected package objects before C6 — `e2e/references.spec.ts` pins
+that end to end now (the qual fixture). The proposed parser extension LANDED anyway (task C6:
+qualified segments parse, and a qualified segment matches `prefix:localName` exactly while an
+unqualified one keeps the local-name behaviour) as robustness for a future qualified path or a
+hand-written qualified route; all pre-C6 path tests stayed green. Priority: done (correction
+recorded; no library change proposed — `tag_name()`'s local-name behaviour is consistent with the
+`path()` doc comment "every segment is a local name").
+
 ---
 
 ## Findings from task C5 (the formula editing — F-MATH editing half, GC5)
@@ -552,3 +565,66 @@ libpython3.11, `SPEC=`, `./syntactic`).
 were updated to the new buckets. A later C task may want to relabel the bucket in the coverage
 box's prose ("grouped by the package they belong to" — a lint is not a package; cosmetic, the
 information is honest as it stands). Priority: done.
+
+---
+
+## Findings from task C6 (the reference features — F-EDIT/F-INSPECT P1 half, GC6)
+
+### C6-1. (workbench-side fix, recorded for the log's completeness) the object index missed the comp model definitions
+
+**What the app needed:** the inspector's "Used by" links and the rename preview must reach every
+object the library's reference scan talks about — and the scan (B2) walks the model AND the root's
+`comp:listOfModelDefinitions` subtree. The workbench's object index (`lib/outline.ts`, C1) walked
+only the model subtree (plus nested `model` elements), so the objects INSIDE a model definition
+(the comp fixture's `p80` parameter and its `rateRule`) were invisible to the search, the formula
+scope and the owner walk — TASK-LOG B2-4's "check the workbench for the same gap", confirmed.
+
+**What exists:** `buildObjectIndex` (a pure walk over the element tree). **The fix (landed with
+this task):** the walk also visits the root's `listOfModelDefinitions` subtree (each
+`modelDefinition` like a model), and the entries carry a `definitionPath` marker so `read.list`
+stays model-scoped (the component tables' counts keep matching the navigator's group counts) while
+the search and the reference features reach the definition entries. The self-authored comp fixture
+pins it (`tests/workerReferences.test.ts`: the definition's parameter is searchable, the tables
+exclude it, every reference site — including the ones inside the definition — resolves an owner).
+**Proposed change:** none (workbench-side). Priority: done.
+
+### C6-2. The bridge's reference sites carry no declaration row and no owner — both are workbench additions, by design
+
+**What the app needed:** the rename preview must show the DECLARATION site too (the scan lists
+references only — `referencesTo("species_7")` answers 40 sites, the rename changes 41), and the
+"Used by" rows must link to something clickable (a `<ci>` site's carrier is the `<ci>` element —
+not an object).
+
+**What exists:** the A4 bridge's contract: reference sites (carrying element + value) and rename
+sites (what the rename acted on, `rewritten` flag). **The workbench's handling:** the preview adds
+the declaration row (and the unit test pins preview == outcome: the 40 previewed sites + 1
+declaration == the 41 sites `renameSid` reports); the worker computes an `owner` per site (the
+nearest indexed object at or above the carrying element — decision D33). **Proposed change:** none
+— the owner is a workbench concept (what a row LINKS to in the object tree), and the declaration
+row is one line of composition; putting either in the library would move UI semantics into the
+domain layer. Recorded so the maintainer knows the gap was seen and is deliberate. Priority: none.
+
+### C6-3. `RenameSite.attribute` has no namespace, so a namespaced reference attribute is shown by local name only
+
+**What the app needed:** nothing blocking — the comp chain site's attribute is `idRef`
+(`comp:idRef`); the dialog and the delete listing show `replacedElement.idRef`.
+
+**What exists:** the library's `RenameSite` reports the attribute's LOCAL name but not its
+namespace (the bridge documents this: it does not re-derive `attributeNamespace`), while the
+REFERENCE sites do carry `attributeNamespace`. **The workbench's handling:** the rename/outcome
+rows show `class.attribute` without the namespace prefix — unambiguous in practice (the carrying
+class is namespaced and shown). **Proposed change (low):** if a future surface needs to distinguish
+two same-local-name attributes in different namespaces on a rename site, `RenameSite` could carry
+the attribute's namespace like `ReferenceSite` does. Priority: low (no collision exists in today's
+surface — the same argument as A4-3).
+
+### C6-4. The manifest's list `js` names keep the item name's capitalisation (`unitDefinitions`, not `units`)
+
+**What the app needed:** the picker's candidate fetch addresses a group by its `js` name; the
+guess "units" for `listOfUnitDefinitions` is wrong.
+
+**What exists:** the manifest's `lists[].js` values (`unitDefinitions`, `compartments`,
+`species`, ...) and `lib/outline.ts`'s `listJsName` (strip `listOf`, lower-case the first letter)
+— both agree, and the picker derives its fetches from the manifest mapping, never from a guess.
+**Proposed change:** none — recorded because the C6 tests initially guessed `units` and the
+manifest corrected it; the derivation is the contract. Priority: none.

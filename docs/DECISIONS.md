@@ -557,3 +557,93 @@ for the diagnostics-message choice to be designed and recorded):
   already answers the tree (labels resolve against the open document's object index). After
   Apply, the typeset view re-fetches `read.math` (the revision moved) — the stored formula is the
   one shown.
+
+## D31 — the rename refactoring runs on a probe document, and its dialog lives outside the route branching
+
+**Date:** 2026-12-15 (task C6, GC6). **Status:** taken.
+
+`edit.renameSid` is ONE transaction, but the A4 bridge's `renameSid` walks and writes the document
+it is called on — the edit family's text-to-text `editApply` pattern does not apply (the bridge is
+the showcase path, and a refusal must write NOTHING). The design:
+
+- **The bridge runs on a PROBE document** parsed from the current snapshot: `read(snapshot)` →
+  `probe.renameSid(old, new)` (a refusal throws before anything is written — the bridge's
+  check-before-write contract, plus the probe means even a serialisation or re-parse failure leaves
+  the live document and the history untouched) → `toXmlString()` → the shared commit half
+  (`commitEditedState`: parse first, then history + revision — the `applyEditTransaction`
+  discipline). One history entry; `old === new` is the bridge's no-op, answered as a clean
+  no-transaction result. The probe costs one extra parse of the snapshot (a few milliseconds on
+  the 320 KB fixture — the same cost the snapshot history's undo already pays), on a user action.
+- **The refusal is the marker, end to end.** The bridge throws `SbmlValueError` with
+  `rename: { kind, value, message }`; `toWorkerError` validates the marker (an unknown kind drops
+  it rather than casting it) and rides it in `detail.rename`; the dialog's `refusalStateOf` reads
+  the kind through the protocol schema and maps the three kinds to the three states — the message
+  text is shown (for `invalidNewId`, where it IS the syntax explanation) but never parsed. The
+  unit test holds the message constant and varies the marker (three states) and holds the marker
+  constant and varies the message (one state).
+- **The dialog is rendered by `InspectorPane`, outside the route branching.** A successful rename
+  moves the route (the dialog navigates to the renamed object; the store's stale-selection guard
+  may briefly land the route on the overview), which REMOUNTS the object inspector — a dialog
+  rendered inside it unmounts before its outcome view renders. The first implementation of this
+  task hit exactly that (the outcome never appeared in the e2e); the fix is structural, not a
+  wait.
+- **The preview is composed from `referencesTo` + the declaration row** (the scan lists references,
+  NOT the declaration), and the equality "preview set == the sites `renameSid` reports as changed
+  (declaration included)" is pinned by the worker unit test on cholesterol `species_7`
+  (40 + 1 = 41). The dialog's outcome view reports what the rename ACTUALLY did (`renameSites`),
+  so a preview that under-listed would contradict the outcome on screen.
+
+## D32 — the reference pickers derive from the manifest; candidates come from `read.list`, capped and honest
+
+**Date:** 2026-12-15 (task C6, GC6). **Status:** taken.
+
+The F-EDIT reference pickers ("list the existing objects of the target classes from `refTargets`,
+allow free text with a warning") are derived, never enumerated by hand:
+
+- **The plan comes from the manifest ALONE** (`lib/referencePickers.ts`): `type === "SIdRef"` takes
+  a picker; the A4 `refTargets` state the target classes (absent = the wildcard: free text + a
+  note, never a candidate list); `refKind` states the identifier space; the manifest's
+  `lists.itemClass` mapping states which `listOf*` group holds each target class's objects. The
+  derivation test walks every class and every SIdRef attribute of the real manifest — the
+  acceptance criterion "no hardcoded list" is a test, not a comment.
+- **The candidates come from `read.list`** — the existing, worker-side, one-request-per-page read —
+  one capped request (1000 rows) per target group, deduplicated; a truncated list says so
+  ("showing the first 1000 — type the identifier freely"). A group the document does not have
+  (no `<listOfUnitDefinitions>` yet) is simply no candidates from that target, not an error.
+- **The `UnitSId` space adds the L3 spec's predefined units** (`time`, `volume`, `area`, `litre`,
+  `item`, `l`, `ml`) — the one documented spec-knowledge constant of the module; the manifest
+  cannot state them (they are not declared objects).
+- **Targets with no container degrade honestly**: the layout `GeneralGlyph` and the comp
+  definition targets (`ModelDefinition`, `ExternalModelDefinition`, `model`) have no
+  `listOf*` mapping; the field records them as unmapped and notes it ("type the identifier
+  freely") instead of offering an empty dropdown.
+- **The warning is computed from the DRAFT**: picking a valid target clears it, typing a
+  non-matching value shows it, and an unloaded or failed candidate set never warns (the picker
+  must not warn about a value it cannot check). Free text commits through the same one-transaction
+  `edit.setAttribute` path as every other field.
+
+## D33 — `read.references` is sid-only; the metaid pair stays unbound; the object index covers the comp definitions with a scope marker
+
+**Date:** 2026-12-15 (task C6, GC6). **Status:** taken.
+
+- **`read.references` keeps the spec §4.3 shape: `references(sid)`.** The inspector's "Used by",
+  the rename preview and the safe delete all address an object by its `id`; the bridge's
+  `referencesToMetaid`/`renameMetaid` pair has no consumer yet and stays unbound (no protocol
+  message) until a task needs it — recorded in the GC6 TASK-LOG block rather than speculatively
+  extended now.
+- **The bridge's sites carry no owner information** (the contract is the carrying element's
+  path/nodeId), so the worker computes the `owner` addition itself: the nearest indexed object at
+  or above the site, by the same structural-path machinery the handle fallback uses. The owner is
+  a workbench concept (what a row LINKS to), not a library one.
+- **The object index covers the comp model definitions with a scope marker** (API-FINDINGS B2-4):
+  `buildObjectIndex` visits the root's `comp:listOfModelDefinitions` subtree (each
+  `modelDefinition` like a model), so the search, the formula scope, the ci-label index and the
+  owner walk reach the objects the reference scan talks about. The entries carry a
+  `definitionPath` marker and `read.list` stays MODEL-scoped: the component tables' row counts
+  keep matching the navigator's group counts (a definition's `listOfParameters` is not the model's
+  `listOfParameters` group). C8's comp views are the dedicated surface for the definitions.
+- **The structural-path parser accepts qualified segments** (API-FINDINGS C4-4), with the
+  empirical correction the C6 tests recorded: the binding's `path()` emits LOCAL names even for
+  prefixed elements, so the premise "package objects are not selectable by `@path` until the
+  parser is extended" did not hold on the current build — the extension is kept as robustness and
+  the package-object route form is tested end to end regardless.
