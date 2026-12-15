@@ -445,6 +445,13 @@ all ten packages with the default `false` and got exactly those five errors; `fb
 `groups`, `layout` and `req` have no such rule (either value is valid for them). An
 enable-package flow that always wrote `false` would produce documents failing those five rules.
 
+> **Correction (task C8 part 2 — see C8B-1 below):** the probe tested only the DEFAULT value, so
+> it missed the two packages whose rule demands `"false"`: **groups-20103** and **req-10103**.
+> "Either value is valid" holds for qual, fbc and layout ONLY; groups and req are locked to
+> `"false"` by their own rules. The C8 part 2 helper enforces the three-way policy (ruleTrue /
+> ruleFalse / either) derived from the library's value rules, and the parameterised test over all
+> ten packages pins it in BOTH directions.
+
 **What C8B can call:** the sys crate does not expose `activate_package` (its `SbmlDocument` has
 no such method, and the generic `XmlElement` wrapper cannot declare a namespace — it has
 `setAttribute(name, value, namespaceUri)` but no `declareNamespace`; whether xml-dom declares a
@@ -652,3 +659,82 @@ lists. **Proposed change (low):** either `read.list` also matches the manifest's
 qual lists is reconciled with `listJsName`. Priority: low (no UI surface hits it today — but the
 C6-4 "derive from the manifest" contract is actively misleading for these two lists until the
 divergence is reconciled; a future task that trusts C6-4 literally will hit the throw).
+
+## Findings from task C8 part 2 (comp view, untyped raw sections, enable-package — GC8B)
+
+### C8B-1. CORRECTION to B3-1: `groups` and `req` require `required="false"` — the B3 probe tested only the default value
+
+**What the app needed:** the enable-package flow's per-package `required` values (F-EDIT P1).
+B3-1's verdict said "fbc, qual, groups, layout and req allow either value" — based on a probe
+that activated all ten packages with the DEFAULT (`false`) and counted the errors.
+
+**What the library's value rules actually say** (`src/constants/package_value_rules.rs`, the
+library's own ground truth, extracted rule by rule during C8 part 2):
+
+- REQUIRES `"true"`: arrays-10203, comp-20212, distrib-20103, dyn-10203, multi-20103 (the five
+  B3-1 found);
+- REQUIRES `"false"`: **groups-20103** ("The value of attribute groups:required on the SBML object
+  must be set to false"), **req-10103** ("The value of attribute req:required on the SBML object
+  must be set to false") — B3-1's probe never asked for `"true"`, so it never saw these two;
+- NO value rule (only the boolean-type rules): qual, fbc, layout.
+
+**The workbench's handling:** the helper's policy table (`wasm/src/edit.rs::package_policy`) is
+three-way (ruleTrue / ruleFalse / either) and ENFORCES the locked values whatever the request
+says; the parameterised unit test over ALL TEN packages (`tests/enablePackage.test.ts`) asks for
+the OPPOSITE of the rule's value for every locked package and pins the serialised root. The
+dialog shows the locked value and the rule that demands it. **Proposed change:** none for the
+library (the rules are correct; B3-1's prose was incomplete — this entry corrects it). Priority:
+none. A future task that reads B3-1's "either value" sentence literally will produce documents
+failing groups-20103/req-10103 — this entry is the correction.
+
+### C8B-2. No `test-inputs/` document declares the SPATIAL package — the raw-section path is covered by a self-authored fixture
+
+**What the app needed:** an e2e for the spatial raw-XML section (F-PKG render/spatial).
+
+**What exists:** `test-inputs/` carries NO spatial fixture — "spatial" appears only as the core
+`spatialDimensions` attribute and as the dyn package's `dyn:spatialComponent` (the dyn package's
+own spatial structures, not the SBML Spatial package). The render side is covered by a genuine
+fixture: `Mukandavire2020.xml` DECLARES render (`xmlns:render` + `render:required="false"` on the
+root — verified) but carries no render elements (the honest empty state the e2e pins).
+
+**The workbench's handling:** the spatial path is covered by `spatial_raw_selfauthored.xml`
+(SELF-AUTHORED, D4/D11-labelled): a minimal L3V2 document declaring the spatial namespace with one
+element in it (`spatial:region` — a SELF-AUTHORED spelling; the Spatial package is untyped in the
+library, so no specification content model is exercised or claimed here — the fixture exercises
+the WORKBENCH's raw-section scan and the library's `unmodelled-package` lint, which it reports
+exactly once). **Proposed change:** none. Priority: none — a genuine spatial fixture would need a
+document the library's own tests do not carry, and the lint path is identical for both untyped
+packages.
+
+### C8B-3. The manifest does not state per-attribute namespacing — the package-create flow derives it from the member's package (the library's own write path)
+
+**What the app needed:** creating a package object (the tables' "+ Add" on a package group — the
+C4 part 1 deferral "Package kinds arrive with C8") and writing its attributes: `qual:id` is
+namespaced, but a core attribute on the same element (`sboTerm`) is not — the create form must
+know which KEY to write each attribute under.
+
+**What exists:** the manifest's attribute members carry `package` (the A2 generator derives it
+from the library's own `NS_*` usage in the accessor bodies — the same ground truth the library
+writes by), but there is no explicit "namespaced" flag. The fixtures confirm the rule the library
+follows: a member whose package is not core is written namespaced (`qual:id`, `qual:compartment`,
+`qual:constant`, `multi:id`, `multi:compartment`, `fbc:charge`, `dyn:cboTerm`, ...), and core
+members stay unqualified even on package elements.
+
+**The workbench's handling:** the create dialog writes a non-core member's initial attribute under
+a `prefix:name` key (the document's binding prefix for the member's package, from the declaration
+scan — D44), and the helper resolves the prefix in scope. The rule is the library's write path,
+verified against the fixtures (the qual-create e2e-level check: a created `qual:qualitativeSpecies`
+validates with 0 issues — pinned in `tests/`). **Proposed change (low):** the sys crate's manifest
+could carry a per-member `namespaced` flag derived from the same `NS_*` source the generator
+already reads — then no consumer has to infer it. Priority: low (the inference is verified; the
+flag would only remove the inference).
+
+### C8-1 status (from the C8 part 1 section above): the five generic-table packages are NOT blocked by the divergence
+
+The C8 part 2 sweep checked the divergence's reach: the manifest's `lists[].js` and the outline's
+`js` AGREE for every list of the five generic-table packages (distrib `listOfUncertainties` →
+`uncertainties`, arrays `listOfDimensions`/`listOfIndices` → `dimensions`/`indices`, req
+`listOfChangedMaths` → `changedMaths`, multi `listOfSpeciesTypes` → `speciesTypes`, comp
+`listOfSubmodels` → `submodels`/`listOfPorts` → `ports`). The divergence is qual-specific
+(`qualSpecies` vs `qualitativeSpecies`). The sweep addresses the lists by the XML name or the
+outline's js regardless — the C8-1 discipline stands until the reconciliation lands.

@@ -116,6 +116,14 @@ biodivine-sbml-workbench/
 │   │   │   ├── groupsWalk.ts      the C8 worker-side groups walk (§4i, D39): groups, members
 │   │   │   │                      resolved against the object index + the membership map the
 │   │   │   │                      table badges read (tsconfig.worker.json include list)
+│   │   │   ├── compWalk.ts        the C8 part 2 worker-side comp walk (§4j, D41): model
+│   │   │   │                      definitions + ports, external definitions, submodels +
+│   │   │   │                      deletions, replacement sites with the references resolved
+│   │   │   │                      structurally (tsconfig.worker.json include list)
+│   │   │   ├── unmodelledWalk.ts  the C8 part 2 worker-side walk of the two untyped packages
+│   │   │   │                      (§4j, D43): the declaration, the root's package attributes
+│   │   │   │                      and every element in the package's namespace (tsconfig.worker
+│   │   │   │                      .json include list)
 │   │   │   ├── geneAssociations.ts the C8 fbc association parser/printer (§4i, D39): the XML
 │   │   │   │                      tree → AST → the readable boolean expression (the one
 │   │   │   │                      parenthesis rule); unreadable forms answer null (raw fallback)
@@ -130,11 +138,14 @@ biodivine-sbml-workbench/
 │   │   │                          RenameDialog (the rename refactoring of C6, §4g),
 │   │   │                          ExportMenu + SaveNoticeDialog (C4 part 2, §4e; the graph
 │   │   │                          entries wired at C7, §4h),
+│   │   │                          EnablePackageDialog (the C8 part 2 package declaration, §4j),
 │   │   │                          NetworkGraphCanvas (the C7 Cytoscape component — the only
 │   │   │                          importer of `cytoscape`, §4h; lazy-loaded, D30/D34)
 │   │   ├── views/                 WelcomeView, OverviewView, GroupView, InspectorPane,
 │   │   │                          NetworkView + LayoutDrawingView (the C7 view routes §4h,
-│   │   │                          both lazy boundaries)
+│   │   │                          both lazy boundaries), PackageView (Qual/Fbc/Groups/Comp —
+│   │   │                          §4i/§4j) + RawPackageView (the untyped render/spatial
+│   │   │                          sections, §4j; both lazy boundaries)
 │   │   ├── types/                 cytoscape-fcose.d.ts (the fcose package ships no types)
 │   │   ├── math/                  the F-MATH display layer (task C3): renderMath.ts (MathNode
 │   │   │                          JSON → presentation MathML, DOM-built — injection-free),
@@ -848,6 +859,77 @@ lazy chunk (`PackageView`), out of the initial-JS budget (D34).
 three in `tsconfig.worker.json`'s include list), `geneAssociations.ts`, `qualGraph.ts`.
 `web/src/views/`: `PackageView.tsx`, `QualView.tsx`, `FbcView.tsx`, `GroupsView.tsx` (one lazy
 boundary), `packageViews.module.css`.
+
+## 4j. The comp view, the untyped raw sections, enable-package and the generic package tables (SPEC §8 F-PKG comp/render/spatial + F-EDIT — as built at C8 part 2)
+
+Decisions D41–D44 record the design; this section records the shape as built.
+
+**The protocol additions.** Two new reads — `read.comp` (`lib/compWalk.ts`: the definition tree,
+the ports with what they expose, the external definitions, the submodels with their deletions and
+every replacement site with its references resolved STRUCTURALLY inside the walk — the comp chain
+attributes are among the reference-table rows the manifest does not type, API-FINDINGS A4, so they
+are read off the raw elements) and `read.unmodelledPackage(pkg)` (`lib/unmodelledWalk.ts`: the
+declaration, the root's package attributes and every element in the package's namespace). The
+comp view routes at `#/package/comp` (PACKAGE_VIEW_NAMES extended — the D40 gate comes free); the
+untyped sections at `#/untyped/<render|spatial>` (D43 — a route family of its own, because the
+typed-visibility gate does not apply to untyped classifications). One new transaction:
+`edit.enablePackage` (D42); `edit.setAttribute`/`edit.clearAttribute` gained the optional `ns`
+(the attribute's namespace URI — namespaced-attribute editing, the `wasm/src/edit.rs` C8 promise).
+
+**The comp view (`#/package/comp`).** The definition cards (id, name, the object count and the
+port count), each port showing what it exposes (linked through the D15 `@path` form when it
+resolves inside the definition), the external definitions (id, `comp:source`, `modelRef` — the
+file is NOT fetched: spec §10.3), the submodel cards (the `modelRef` linked to the definition or
+external definition it names, the `timeConversionFactor`, the deletions) and the replacement table
+(carrier linked through the sid form, the site kind, the reference linked through the `@path` form
+when it resolves, the `submodelRef`). The "not flattened" note is the view's first content line
+(D41). Counting convention (§4h extended): one entry per `comp:modelDefinition`,
+`comp:externalModelDefinition`, `comp:submodel`, `comp:port`, `comp:replacedElement` and
+`comp:replacedBy` in document order; the submodels' count equals the `read.list` total of
+`listOfSubmodels` (the only one of the six the object index also sees).
+
+**The untyped raw sections (`#/untyped/render`, `#/untyped/spatial`).** The library's
+`unmodelled-package` explanation (the workbench's plain-words text — `lib/issues.ts` — plus the
+library's OWN lint message and the rule table's summary when the issue stream carries one), the
+declared namespace URL, the root's package attributes and every element in the package's namespace
+as raw XML (a `<details>` per element). A document that declares the package but carries no
+elements in it answers the honest empty state (Mukandavire2020: declares render, carries none).
+The navigator's entry rides in the "Other declarations" section; the view gates on the SAME
+declaration scan (D40's source, untyped classification).
+
+**Enable-package (F-EDIT P1).** The overview's "Enable package…" button (next to the
+declared-packages badges) opens the dialog: the ten typed packages with their declared state, the
+three-way `required` policy shown per row (the rule-locked rows display the value AND the rule
+that demands it — D42), the `required` checkbox for qual/fbc/layout only, and the honest note
+that declaring a package makes its rules apply to the existing objects (fbc:strict, multi:isType).
+One transaction each; the declaration scan re-runs (the store's `applyEditResult` →
+`refreshDocumentFacts`), so the navigator's package section and the gated table columns appear —
+and disappear again on undo. The untyped packages are NOT offered (no typed content to enable).
+
+**Package-object creation (D44).** The tables' "+ Add" control joined the package groups: the
+dialog resolves the group's package declaration (the outline scan) — the declaration's URL becomes
+the element's and its `listOf*` container's `namespaceUri`; a non-core manifest member's initial
+attribute is written under a `prefix:name` key (the library's own write path is the ground truth —
+API-FINDINGS C8B-3); the helper resolves the prefix in scope. Namespaced attribute SET/CLEAR
+(`ns` on the two edit messages) closed the inspector's read-only package fields.
+
+**The generic package tables (distrib, arrays, dyn, req, multi).** Verified, not built (the C1B
+manifest-driven surface was the design): multi's model-level `multi:listOfSpeciesTypes` is a
+navigator group whose table renders the library's species types; distrib/arrays/dyn/req add no
+model-level list (their content hangs off core objects), so their generic surface is the
+manifest-gated COLUMNS and INSPECTOR ENTRIES on the core tables — pinned by
+`tests/packageTablesC8b.test.ts` (the declaration exists, no model-level group exists — honest,
+the package content exists in the text, `read.object` carries the package members) and by the
+e2e sweep. The C8-1 list-name divergence (API-FINDINGS) is qual-specific: the five packages'
+lists agree between the manifest's `lists[].js` and the outline's `js` — the sweep addresses them
+by the XML name or the outline's js regardless (the discipline stands).
+
+**The module map additions.** `web/src/lib/`: `compWalk.ts`, `unmodelledWalk.ts` (both in
+`tsconfig.worker.json`'s include list), `hashRoute.ts` extended (comp + the untyped route family),
+`packages.ts` unchanged, `outline.ts` exports `untypedPackageOfUrl`. `web/src/views/`:
+`CompView.tsx` (joins the `PackageView` lazy chunk), `RawPackageView.tsx` (its own lazy chunk,
+1.3 KB gz). `web/src/components/`: `EnablePackageDialog.tsx`. `wasm/src/edit.rs`: the
+`enablePackage` op + `attribute_qname` (the namespaced attribute path) + the qualified create keys.
 
 ## 5. Build and gates
 

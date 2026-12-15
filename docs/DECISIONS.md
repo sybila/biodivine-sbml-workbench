@@ -887,3 +887,110 @@ allow free text with a warning") are derived, never enumerated by hand:
 - **The CSV export stays WYSIWYG** (the C4 part 2 rule): the `groups` column is excluded from the
   typed-column request (`valueColumnKeysOf`) and rendered from the same `read.groups` walk the
   badges use — the file and the screen cannot disagree.
+
+## D41 — the comp view is a structural walk (`read.comp`); the replacement links route through the D15 `@path` form
+
+**Date:** 2026-12-15 (task C8 part 2, GC8B). **Status:** taken.
+
+- **The walk** (`lib/compWalk.ts`, decision D39 extending D36/D40): the model definitions (with
+  their ports and the object counts), the external model definitions, the submodels (with their
+  deletions) and every replacement site, with the references resolved STRUCTURALLY inside the
+  walk. The comp chain attributes (`comp:idRef`, `comp:portRef`, `comp:deletion`, `comp:modelRef`,
+  `comp:submodelRef`) are among the reference-table rows the manifest does NOT type (the 16
+  unmarked rows, API-FINDINGS A4) — the walk reads them off the raw elements, exactly as the task
+  brief prescribes, and the resolution is the specification's own: a submodel's `modelRef` names a
+  definition or an external definition; a replacement's `idRef` names an object INSIDE the
+  referenced definition; `portRef` names a port of it; `deletion` names a deletion of the
+  submodel. No object-index dependency: the walk stands alone (the unit tests run it against the
+  built module AND an independent regex scan of the raw fixture text).
+- **The link routing**: a definition-scoped target (an `idRef` object, a port, a deletion) routes
+  through the D15 `@path` form — unambiguous, because the same identifier may repeat in two
+  definitions AND in the model itself (the `eg-ports` fixture has `S` and `D` in BOTH definitions
+  and in the model). A carrier with an `id` routes through the D8 sid form (the carriers are the
+  model's own objects). An unresolved reference is shown raw with the honest marker, never a wrong
+  link (the C8 part 1 discipline).
+- **The "not flattened" note** is the view's first content line (the spec's honesty requirement
+  for the comp item): the workbench shows the composition as stored — it does not compose the
+  submodels' content into the model's objects.
+
+## D42 — enable-package: the three-way `required` policy, corrected from the library's own value rules
+
+**Date:** 2026-12-15 (task C8 part 2, GC8B). **Status:** taken. Corrects task B3's finding B3-1
+(recorded in API-FINDINGS C8B-1 — the B3 probe tested only the DEFAULT value and so missed the two
+packages whose rule demands `"false"`).
+
+- **The policy table** (`wasm/src/edit.rs::package_policy`, derived from the library's value rules
+  in `src/constants/package_value_rules.rs`): five packages whose rule REQUIRES `required="true"`
+  (arrays-10203, comp-20212, distrib-20103, dyn-10203, multi-20103) — the helper writes `"true"`
+  whatever is requested; two packages whose rule REQUIRES `required="false"` (groups-20103,
+  req-10103) — the helper writes `"false"` whatever is requested; three packages with NO value
+  rule (qual, fbc, layout — only the boolean-type rules) honour the request and default to
+  `"false"`. `activate_package`'s default `"false"` is corrected by the helper, never trusted
+  (the advisor's condition).
+- **The transaction**: ONE `editApply` call (the text→text pattern, D22) — parse → the library's
+  `activate_package` → correct the root's `<prefix>:required` (found by local name + namespace
+  URI, so a document that bound the package under an unconventional prefix is corrected
+  consistently) → serialise. Enabling an already-declared package with the same values is a clean
+  no-op (no history entry); the dialog disables declared rows, so the no-op path is a backstop.
+- **The honest consequence, stated before the commit**: declaring a package makes ITS rules apply
+  to the document's existing objects — enabling `fbc` reports a missing `fbc:strict` on the model,
+  `multi` a missing `multi:isType` on every compartment (the unit test pins exactly these two
+  reports; the other eight packages stay at the blank document's clean report). The dialog says
+  so; the workbench never hides a consequence like this.
+- **The dialog lives on the overview** (next to the declared-packages badges): a blank document
+  has no package groups yet, and the overview is where the declaration facts live. The untyped
+  packages (render, spatial) are NOT offered — they carry no typed content to enable (spec §1.2);
+  their raw sections appear with the declaration.
+- **The parameterised test over ALL TEN packages** (`tests/enablePackage.test.ts`) asserts the
+  serialised root's `required` value, the validation report (no declaration/reference issues; the
+  two content-rule reports pinned by rule id), the either-value honouring, the rule-locking in
+  BOTH directions, the undo byte-identity and the no-op/refusal paths. The e2e drives the full
+  flow on the UI (blank → enable → types visible → undo → gone).
+
+## D43 — the untyped packages get a raw-XML section at `#/untyped/<render|spatial>`
+
+**Date:** 2026-12-15 (task C8 part 2, GC8B). **Status:** taken.
+
+- **Why a route family of its own**: `PACKAGE_VIEW_NAMES` gates on the TYPED classification
+  (D40's declaration scan); render/spatial classify as `untyped` (spec §1.2: "untyped in the
+  library. Show their content only as raw XML"). They get `#/untyped/<name>` — the route always
+  parses (the router stays total), the view gates on the SAME declaration scan (an untyped
+  classification with the matching package name) and answers an undeclared name with the honest
+  not-declared state.
+- **The content** (`lib/unmodelledWalk.ts`, D39): the declared URL, the root's package attributes
+  (the `required` flag), and every element ANYWHERE in the document in the package's namespace —
+  with its structural path and raw XML. A document that declares the package but carries no
+  elements in it answers the honest empty state (the Mukandavire2020 fixture: it DECLARES render
+  and carries no render elements — verified). The namespace match is the declaration
+  classification's own spelling (`untypedPackageOfUrl`, exported from `lib/outline.ts`), so what
+  the navigator badges "untyped" and what the walk collects can never diverge.
+- **The explanation is the library's**: the view shows the workbench's plain-words text for the
+  `unmodelled-package` lint (`lib/issues.ts::unmodelledExplanation` — the same wording the issues
+  panel shows) AND the library's own lint message when the issue stream carries one (the rule id,
+  the message and the rule table's summary). The navigator's entry rides in the "Other
+  declarations" section, where the untyped badge already lives.
+
+## D44 — package-object creation: the element's namespace comes from the declaration; a non-core manifest member is written namespaced
+
+**Date:** 2026-12-15 (task C8 part 2, GC8B). **Status:** taken.
+
+- **The surface**: the component tables' "+ Add" control joined the package groups (C4 part 1 had
+  deferred it: "Creating objects of a package arrives with task C8"). The create dialog resolves
+  the group's package declaration (the outline scan — the same source as D40's gate): the
+  declaration's URL becomes the element's (and its `listOf*` container's) `namespaceUri`, so
+  `qual:qualitativeSpecies` is created inside `qual:listOfQualitativeSpecies`; an undeclared
+  package group refuses with the honest "enable it first" message.
+- **The attribute-key rule**: a manifest member whose `package` is not core is written NAMESPACED
+  by the library itself — the fixtures confirm it (`qual:id`, `qual:compartment`, `multi:id`,
+  `fbc:charge`, ...). The dialog therefore writes the initial attributes under `prefix:name` keys
+  (the document's binding prefix for the attribute's package, from the declaration), and the
+  helper resolves the prefix in scope (`wasm/src/edit.rs::attribute_qname`). The rule is recorded
+  in API-FINDINGS C8B-3: the manifest does not state per-attribute namespacing explicitly (the
+  sys crate's generator derives the member's package from the library's own `NS_*` usage — the
+  same ground truth), so the heuristic is the library's write path, verified against the fixtures.
+- **Namespaced attribute editing landed with the same task** (the `wasm/src/edit.rs` promise:
+  "arrives with task C8"): `edit.setAttribute`/`edit.clearAttribute` carry the attribute's
+  `namespaceUri` (the raw attribute read's `namespaceUri`), and the helper resolves it in scope —
+  a URI the document does not bind is an honest refusal. The inspector's package fields
+  (`fbc:charge`, `qual:compartment`, ...) are editable through the same form; the e2e and the
+  worker tests pin the set/clear round trip.
