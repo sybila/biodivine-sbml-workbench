@@ -17,7 +17,16 @@ import { create } from 'zustand';
 import { WorkerSupervisor, type Incident, type WorkerStatus } from '../lib/supervisor';
 import { fetchExample } from '../lib/examples';
 import { parseHash, formatHash, sameRoute, type HashRoute } from '../lib/hashRoute';
-import type { Issue, OutlineResult, SearchMatch, Summary } from '../protocol/messages';
+import { parseManifest, type ManifestClass } from '../lib/manifest';
+import type {
+  Handle,
+  Issue,
+  OutlineResult,
+  ParseResult,
+  ReadListOptions,
+  SearchMatch,
+  Summary,
+} from '../protocol/messages';
 
 /** The open document as the UI sees it: the summary plus the revision and file name. */
 export interface OpenDocumentState {
@@ -69,6 +78,11 @@ interface WorkbenchState {
   route: HashRoute;
   /** The theme. */
   theme: Theme;
+  /** The section 5.5 manifest, deeply parsed (task C1B): the tables' columns and the inspector's
+   *  form are generated from it. Loaded once per worker lifetime (the manifest is static). */
+  manifest: ManifestClass[] | null;
+  /** The manifest could not be read (a bindings shape drift — it fails loudly, spec §10.3). */
+  manifestError: string | null;
 
   openExample(file: string): Promise<void>;
   openText(fileName: string | null, text: string): Promise<void>;
@@ -84,6 +98,20 @@ interface WorkbenchState {
   /** Navigates to a route by assigning the hash (a history entry: back and forward walk it). */
   navigate(route: HashRoute): void;
   setTheme(theme: Theme): void;
+  /** Loads the manifest once (the App calls it on mount; a second call is a no-op). */
+  loadManifest(): Promise<void>;
+  /** One component-group page (spec section 4.3 `read.list`): the tables' only source — filter,
+   *  sort and the typed column values all run worker-side, one request per page (§4.4). */
+  fetchList(kind: string, options: ReadListOptions): Promise<ParseResult<'read.list'>>;
+  /** One object's inspector data (spec section 4.3 `read.object`), addressed by handle, path or
+   *  identifier. */
+  fetchObject(target: {
+    handle?: Handle;
+    path?: string;
+    sid?: string;
+  }): Promise<ParseResult<'read.object'>>;
+  /** One element's raw XML (the inspector's collapsible raw view). */
+  fetchRawXml(handle: Handle): Promise<ParseResult<'read.rawXml'>>;
 }
 
 /** The store's `set`, reachable from the supervisor hooks created before the store exists. */
@@ -215,6 +243,8 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
     searchTruncated: false,
     route: typeof window === 'undefined' ? { view: 'welcome' } : currentRoute(),
     theme: 'system',
+    manifest: null,
+    manifestError: null,
 
     async openExample(file) {
       set({ busy: true, actionError: null });
@@ -356,6 +386,41 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
 
     setTheme(theme) {
       set({ theme });
+    },
+
+    async loadManifest() {
+      if (get().manifest !== null || get().manifestError !== null) {
+        return; // loaded (or failed) already; the manifest is static for the worker's lifetime
+      }
+      try {
+        const result = await supervisor.request({ requestId: '', type: 'read.manifest' });
+        if (!result.ok) {
+          set({ manifestError: result.error.message });
+          return;
+        }
+        // The protocol validated the records structurally; the deep parse fails loudly on a
+        // shape drift (lib/manifest.ts) — a bindings bug must surface, not render garbage.
+        set({ manifest: parseManifest(result.result.manifest) });
+      } catch {
+        // A crash or timeout: the supervisor recorded the incident.
+        set({ manifestError: 'the manifest request failed (worker incident)' });
+      }
+    },
+
+    async fetchList(kind, options) {
+      return supervisor.request({ requestId: '', type: 'read.list', kind, options });
+    },
+
+    async fetchObject(target) {
+      return supervisor.request({
+        requestId: '',
+        type: 'read.object',
+        ...target,
+      });
+    },
+
+    async fetchRawXml(handle) {
+      return supervisor.request({ requestId: '', type: 'read.rawXml', handle });
     },
   };
 });

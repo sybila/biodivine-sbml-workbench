@@ -470,6 +470,10 @@ export const readListSchema = z.object({
  * API-FINDINGS C1-4), or by `id`/`metaid` (a cold load of an object URL). The worker requires at
  * least one address (the schema stays a plain object so the discriminated union keeps working).
  */
+/** The options of a `read.list` request: the page window, the worker-side sort and filter, and
+ *  the attribute columns whose typed values the rows carry (spec sections 4.3 and 4.4). */
+export type ReadListOptions = NonNullable<z.infer<typeof readListSchema>['options']>;
+
 export const readObjectSchema = z.object({
   requestId,
   type: z.literal('read.object'),

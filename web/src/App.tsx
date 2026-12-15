@@ -38,10 +38,14 @@ export function App() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Spawn the worker on mount so the status chip is honest from page load (the supervisor's
-  // first request would otherwise spawn it lazily).
+  // first request would otherwise spawn it lazily), and load the manifest the tables and the
+  // inspector generate their columns and forms from (task C1B; it is static for the worker's
+  // lifetime, so it loads once).
+  const loadManifest = useWorkbench((state) => state.loadManifest);
   useEffect(() => {
     supervisor.warmUp();
-  }, []);
+    void loadManifest();
+  }, [loadManifest]);
 
   // The theme (spec section 7.2: dark mode required). `system` defers to the OS preference via
   // the CSS media query; the other two pin the document element.

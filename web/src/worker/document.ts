@@ -18,6 +18,7 @@ import wasmUrl from '../wasm-pkg/biodivine_sbml_workbench_wasm_bg.wasm?url';
 import type {
   AttributeValueRead,
   ChildElement,
+  ReadListOptions,
   ChildrenResult,
   Handle,
   Issue,
@@ -74,17 +75,6 @@ import {
 } from '../lib/elementData';
 import { queryEntries } from '../lib/listQuery';
 import { HandleNotFound, NoDocument } from './errors';
-
-/** The `read.list` options the UI sends (spec section 4.3): the page window, the worker-side
- *  sort and filter, and the attribute columns whose typed values the rows must carry (spec
- *  section 4.4: one request per page, values included — no N+1 follow-ups). */
-export interface ReadListOptions {
-  offset?: number;
-  limit?: number;
-  sort?: { by: string; direction: 'asc' | 'desc' };
-  filter?: string;
-  columns?: string[];
-}
 
 /** The address of a `read.object` request: handle, structural path or identifier (spec section
  *  4.3; the path form addresses the id-less rules, API-FINDINGS C1-4). */
