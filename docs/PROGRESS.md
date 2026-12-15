@@ -24,7 +24,7 @@ used (§10.1); library tasks branch from `integration/workbench`.
 | 6 | **C3** math display from the `MathNode` tree | workbench | `feat/c3-math-display` (kept; tip `4f3319a`) → merged `d2ae427` (`--no-ff`) | **done** | advisor-accepted — goal GC3 closed *done*; conditions recorded in the TASK-LOG GC3 block | F-MATH display half as built: `read.math` + the representability verdict (D21); the DOM-built presentation MathML renderer with the three-way operator-exhaustiveness gate (D20); the inspector's maths fields, the label-mode toggle (D19); failure isolation pinned on a self-authored fixture |
 | 7 | **B1** `math::infix` printer and parser | lib | — | planned | — | n/a dependencies |
 | 8 | **A3** infix bridge in the sys crate | lib | — | planned | — | depends on B1, A1 |
-| 9 | **C4** attribute editing, create, delete, duplicate, undo/redo, new model, save | workbench | `feat/c4a-editing` (kept; tip `35aa659`) → merged `24f6961` (`--no-ff`) | **part 1 done** (P0 half + history); part 2 pending | advisor-accepted — goal GC4A (see the TASK-LOG GC4A block for the gate record) | Part 1: the edit family (`setAttribute`/`clearAttribute`/`create`/`remove`/`duplicate`/`move`) + the snapshot history (§4.6, D24) + the inspector's editable form (D23) + create/delete/duplicate dialogs + new model (model + compartment, validates cleanly) + dirty marker/beforeunload + the F-OPEN read-only gate (D25) + the read-only `window.sbmlWorkbench` handle (D26). **Deferred (recorded):** dangling-reference listing on delete → C6/B2; infix kinetic law → C5; reference pickers → C6; rename-with-preview → C6/B2; reorder UI → C10 (the worker `move` is implemented and tested); package-object creation + namespaced-attribute editing → C8/B3; Save/Download (F-SAVE) → part 2 (the goal's AC scope was the F-EDIT P0 half + history); notes editing → part 2 (P1) |
+| 9 | **C4** attribute editing, create, delete, duplicate, undo/redo, new model, save | workbench | `feat/c4a-editing` (kept; tip `35aa659`) → merged `24f6961`; `feat/c4b-save` (kept) → merged (`--no-ff`) | **done** (part 1 + part 2) | advisor-accepted — goals GC4A and GC4B (see the TASK-LOG GC4A/GC4B blocks for the gate records) | Part 1: the edit family (`setAttribute`/`clearAttribute`/`create`/`remove`/`duplicate`/`move`) + the snapshot history (§4.6, D24) + the inspector's editable form (D23) + create/delete/duplicate dialogs + new model + dirty marker/beforeunload + the F-OPEN read-only gate (D25) + the read-only `window.sbmlWorkbench` handle (D26). Part 2 (GC4B): **F-SAVE** — save as `.xml` with the original filename (or `model.xml`), the once-per-session formatting notice (sessionStorage, D27), the File System Access write path + the download fallback (call-time feature detection), the round-trip guarantee (byte-identical re-serialisation, two fixtures), and the single Export menu (validation report CSV/JSON wired from C2, current-table CSV with filter/sort + the 10 000-row cap and honest truncation D28, graph SVG/PNG disabled naming C7). Saving is not a transaction (no history/revision/validation; dirty clears). **Deferred (recorded):** dangling-reference listing on delete → C6/B2; infix kinetic law → C5; reference pickers → C6; rename-with-preview → C6/B2; reorder UI → C10; package-object creation + namespaced-attribute editing → C8/B3; notes editing → C8/C9 (P1); graph SVG/PNG export → C7 |
 | 10 | **C5** formula editing | workbench | — | planned | — | depends on A3, C3, C4 |
 | 11 | **B2** identifier reference table, `references_to`, `rename_sid` | lib | — | planned | — | n/a dependencies |
 | 12 | **A4** references bridge + `refTargets` in the manifest | lib | — | planned | — | depends on B2, A2; must update the A2 manifest test that asserts `refTargets` appears nowhere |
@@ -48,6 +48,25 @@ used (§10.1); library tasks branch from `integration/workbench`.
   merged into `integration/workbench` (tip `282f557` as of C0). `main` untouched; nothing pushed.
 
 ## Latest gate results
+
+### C4 part 2 (GC4B) — `scripts/verify.sh` run (2026-12-15, this machine; full log `/sandbox/verify-c4b.log`)
+
+**failed: 0, skipped: 0** — every gate ran. Highlights: cargo fmt + clippy `-D warnings` (wasm32)
+clean; the wasm build unchanged at **757.1 KB gzipped of the 900 KB budget** (no wasm change —
+saving and exporting are pure UI-side, on the existing `session.serialize` / `read.list`
+messages); the JS budget passes (**229.2 KB gzipped of 400 KB**); the honest-copy audit clean over
+61 UI-copy files; Vitest **234 tests** (the 42 new: `saveFile.test.ts` 13 — the filename rules, the
+sessionStorage notice flag, the call-time feature detection, the picker/cancel/fallback/error write
+paths; `tableExport.test.ts` 17 — WYSIWYG cell text, RFC 4180 quoting of commas/quotes/newlines,
+the paged collector with the 10 000-row cap and honest truncation; `storeSave.test.ts` 12 — the
+notice gating, "saving is not a transaction" (only `session.serialize` is requested), the dirty
+marker, the save-back name continuity, and the export's filter/sort/columns + revision guard +
+truncation notice); Playwright **56 tests** (the 11 new: `save.spec.ts` 7 — the byte-identical
+round trip on two fixtures, the File System Access picker branch, the download fallback branch, the
+once-per-session notice in both directions, the filename logic for picker/paste/drop/new, and
+"saving is not a transaction" end-to-end; `tableExport.spec.ts` 3 — the filtered RFC 4180 export,
+the honest menu states, and the truncated export on a generated 11 000-species model; plus the
+extended axe gate over the Export menu and the save-notice dialog).
 
 ### C4 part 1 (GC4A) — `scripts/verify.sh` run (2026-12-15, this machine; full log `/sandbox/verify-c4a.log`)
 
