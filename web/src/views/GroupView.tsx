@@ -1,0 +1,40 @@
+/**
+ * The group route's main view (task C1B): the component table of the selected group
+ * (spec section 8 F-TABLES), with the honest fallbacks — the outline still reading, or the
+ * document not having the group the hash names (a stale URL after a document switch).
+ */
+
+import { GroupTableView } from '../components/GroupTableView';
+import styles from './views.module.css';
+import { useWorkbench } from '../state/store';
+import type { HashRoute } from '../lib/hashRoute';
+
+export function GroupView({ route }: { route: HashRoute }) {
+  const outline = useWorkbench((state) => state.outline);
+  if (route.view !== 'group') {
+    return null;
+  }
+  if (outline === null) {
+    return (
+      <div className={styles.views} data-testid="group-view-loading">
+        <p>Reading the document structure…</p>
+      </div>
+    );
+  }
+  const group = outline.groups.find((candidate) => candidate.js === route.js);
+  if (group === undefined) {
+    return (
+      <div className={styles.views} data-testid="group-view-missing">
+        <p>
+          This document has no component group named <span className={styles.mono}>{route.js}</span>
+          . Choose a group in the navigator.
+        </p>
+      </div>
+    );
+  }
+  return (
+    <div className={styles.views}>
+      <GroupTableView group={group} />
+    </div>
+  );
+}

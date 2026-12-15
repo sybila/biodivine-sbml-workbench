@@ -97,7 +97,7 @@ export function parseManifest(raw: unknown[]): ManifestClass[] {
  *  every class that declares the name is what drives the form and the column picker. */
 export type ClassIndex = Map<string, ManifestClass[]>;
 
-export function buildClassIndex(classes: ManifestClass[]): ClassIndex {
+export function buildClassIndex(classes: readonly ManifestClass[]): ClassIndex {
   const index: ClassIndex = new Map();
   for (const clazz of classes) {
     const names = new Set<string>([clazz.element.name, ...(clazz.element.names ?? [])]);
@@ -142,7 +142,7 @@ export interface UnifiedAttribute {
 
 /** The attributes of the given classes, deduplicated by XML name, core first then the rest in
  *  class order. */
-export function unifiedAttributes(classes: ManifestClass[]): UnifiedAttribute[] {
+export function unifiedAttributes(classes: readonly ManifestClass[]): UnifiedAttribute[] {
   const byName = new Map<string, UnifiedAttribute>();
   for (const clazz of classes) {
     for (const attribute of clazz.attributes) {

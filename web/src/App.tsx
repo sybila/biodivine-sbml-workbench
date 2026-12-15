@@ -14,6 +14,7 @@ import { ErrorDialog } from './components/ErrorDialog';
 import { ShortcutsDialog } from './components/ShortcutsDialog';
 import { Navigator } from './components/Navigator';
 import { OverviewView } from './views/OverviewView';
+import { GroupView } from './views/GroupView';
 import { WelcomeView } from './views/WelcomeView';
 import { InspectorPane } from './views/InspectorPane';
 import { supervisor, useWorkbench } from './state/store';
@@ -224,6 +225,10 @@ export function App() {
         <main className={`${styles.pane} ${styles.paneMain} pane-main`} id="main">
           {openDoc === null || effectiveRoute.view === 'welcome' ? (
             <WelcomeView onOpenExamples={() => setGalleryOpen(true)} />
+          ) : effectiveRoute.view === 'group' ? (
+            // The group route renders the component table (task C1B, F-TABLES); the overview
+            // keeps the count cells that navigate here.
+            <GroupView route={effectiveRoute} />
           ) : (
             <OverviewView route={effectiveRoute} />
           )}

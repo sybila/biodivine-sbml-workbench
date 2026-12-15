@@ -1,0 +1,646 @@
+/**
+ * The component table (workbench spec, section 8 F-TABLES; task C1B): one virtualised table per
+ * component group, its columns generated from the section 5.5 manifest with a per-class default
+ * set plus a column picker, sorting and free-text filtering that run WORKER-SIDE through
+ * `read.list` (the UI never pulls a whole list into memory — spec section 4.4), and one worker
+ * request per page, equation data and rate-law MathML included.
+ *
+ * The column and row models are TanStack Table's; the virtualiser is TanStack Virtual (decision
+ * D13). The grid uses ARIA grid semantics (the D12 lesson: roles must be the ones ARIA actually
+ * allows — `aria-sort` on the headers, a non-colour carrier of the malformed state: an icon plus
+ * the raw text plus the parse error in the accessible name).
+ *
+ * Row selection navigates through the store's hash route (decision D8): `#/object/<kind>/<id>`,
+ * or the `@path` form for the objects that carry no `id` — the rules (API-FINDINGS C1-4).
+ */
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useReactTable, getCoreRowModel, type ColumnDef } from '@tanstack/react-table';
+import { useVirtualizer } from '@tanstack/react-virtual';
+import styles from './components.module.css';
+import { useWorkbench } from '../state/store';
+import { buildClassIndex, classesForElement, type ClassIndex } from '../lib/manifest';
+import {
+  availableColumns,
+  defaultVisibleColumns,
+  EQUATION_COLUMN,
+  MATH_XML_COLUMN,
+  RATE_LAW_COLUMN,
+  type TableColumn,
+} from '../lib/tableColumns';
+import { formatReactionEquation } from '../lib/reactionEquation';
+import type { AttributeValueRead, ListRow, OutlineGroup } from '../protocol/messages';
+
+/** The page size of one `read.list` request: big enough that scrolling a 5 000-row model needs a
+ *  handful of requests, small enough that one page arrives fast (the e2e pins the count). */
+const PAGE_SIZE = 200;
+
+/** The visible column sets, kept per item kind for the life of the page (picking columns for
+ *  species once should survive revisiting the group). */
+const visibleByKind = new Map<string, string[]>();
+
+/** The issues per element path (spec section 8 F-VALIDATE's badges; the full issue panel is
+ *  task C2 — this is the wiring the C2 AC builds on). */
+function useIssueCounts(): Map<string, number> {
+  const issues = useWorkbench((state) => state.issues);
+  return useMemo(() => {
+    const counts = new Map<string, number>();
+    if (issues !== null) {
+      for (const issue of issues) {
+        counts.set(issue.element.path, (counts.get(issue.element.path) ?? 0) + 1);
+      }
+    }
+    return counts;
+  }, [issues]);
+}
+
+function truncate(text: string, max: number): string {
+  return text.length <= max ? text : `${text.slice(0, max)}…`;
+}
+
+function formatTypedValue(value: string | number | boolean | null): string {
+  if (value === null) {
+    return '—';
+  }
+  if (typeof value === 'boolean') {
+    return value ? 'true' : 'false';
+  }
+  return String(value);
+}
+
+const IDENTITY_KEYS = new Set(['id', 'name', 'metaid']);
+const UNSORTABLE_KEYS = new Set([EQUATION_COLUMN, RATE_LAW_COLUMN, MATH_XML_COLUMN, 'issues']);
+
+/** One cell's content. A malformed value is shown raw with a red marker AND the parse error
+ *  (title + accessible name): colour is never the only carrier (spec section 10.3), and one
+ *  broken value breaks only this cell. */
+function CellContent({
+  row,
+  column,
+  issueCounts,
+}: {
+  row: ListRow;
+  column: TableColumn;
+  issueCounts: Map<string, number>;
+}): React.ReactElement {
+  if (column.key === 'issues') {
+    const count = issueCounts.get(row.path) ?? 0;
+    if (count === 0) {
+      return (
+        <span className={styles.emDash} aria-label="no issues on this row">
+          —
+        </span>
+      );
+    }
+    return (
+      <span
+        className={styles.issueBadge}
+        title={`${count} issue${count === 1 ? '' : 's'} on this element (the issue panel lands with task C2)`}
+      >
+        ⚠ {count}
+      </span>
+    );
+  }
+  if (column.key === 'id' || column.key === 'name' || column.key === 'metaid') {
+    const value = row[column.key];
+    if (value === null) {
+      return <span className={styles.emDash}>—</span>;
+    }
+    return <span className={styles.mono}>{value}</span>;
+  }
+  if (column.key === EQUATION_COLUMN) {
+    if (row.equation === undefined) {
+      return <span className={styles.emDash}>—</span>;
+    }
+    return <code className={styles.equation}>{formatReactionEquation(row.equation)}</code>;
+  }
+  if (column.key === RATE_LAW_COLUMN) {
+    const xml = row.rateLawXml;
+    if (xml === null || xml === undefined) {
+      return (
+        <span className={styles.emDash} title="no kinetic law">
+          —
+        </span>
+      );
+    }
+    return (
+      <code className={styles.codeCell} title={xml}>
+        {truncate(xml.replace(/\s+/g, ' '), 64)}
+      </code>
+    );
+  }
+  const read: AttributeValueRead | undefined = row.values?.[column.key];
+  if (read === undefined) {
+    return <span className={styles.emDash}>—</span>;
+  }
+  switch (read.state) {
+    case 'ok':
+      return <span className={styles.mono}>{formatTypedValue(read.value)}</span>;
+    case 'malformed':
+      return (
+        <span
+          className={styles.malformedCell}
+          title={read.error}
+          aria-label={`malformed value: ${read.error}`}
+        >
+          <span aria-hidden="true">⛔ </span>
+          <code className={styles.mono}>{read.raw ?? '?'}</code>
+        </span>
+      );
+    case 'untyped':
+      return read.raw === null ? (
+        <span className={styles.emDash}>—</span>
+      ) : (
+        <span className={styles.mono}>{read.raw}</span>
+      );
+    case 'absent':
+      return <span className={styles.emDash}>—</span>;
+  }
+}
+
+/** The grid template: identity and special columns get the room they need; the rest share. */
+function gridTemplate(columns: readonly TableColumn[]): string {
+  return columns
+    .map((column) => {
+      switch (column.key) {
+        case 'id':
+          return 'minmax(130px, 1.1fr)';
+        case 'name':
+          return 'minmax(150px, 1.6fr)';
+        case EQUATION_COLUMN:
+          return 'minmax(200px, 2fr)';
+        case RATE_LAW_COLUMN:
+        case MATH_XML_COLUMN:
+          return 'minmax(150px, 1.6fr)';
+        case 'issues':
+          return '84px';
+        default:
+          return 'minmax(100px, 1fr)';
+      }
+    })
+    .join(' ');
+}
+
+export function GroupTableView({ group }: { group: OutlineGroup }) {
+  const manifest = useWorkbench((state) => state.manifest);
+  const manifestError = useWorkbench((state) => state.manifestError);
+  const outline = useWorkbench((state) => state.outline);
+  const route = useWorkbench((state) => state.route);
+  const revision = useWorkbench((state) => state.document?.revision ?? -1);
+  const fetchList = useWorkbench((state) => state.fetchList);
+  const navigate = useWorkbench((state) => state.navigate);
+
+  const [filterInput, setFilterInput] = useState('');
+  const [debouncedFilter, setDebouncedFilter] = useState('');
+  const [sort, setSort] = useState<{ by: string; direction: 'asc' | 'desc' }>({
+    by: 'index',
+    direction: 'asc',
+  });
+  const [rows, setRows] = useState<ListRow[]>([]);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [visible, setVisible] = useState<Set<string>>(() => new Set());
+  /** The item kind the visible set belongs to: switching groups re-picks the defaults (the
+   *  per-kind memory lives in `visibleByKind`), and until the first pick lands, the table does
+   *  not fetch — one page request per view, not one per state change. */
+  const [visibleKind, setVisibleKind] = useState<string | null>(null);
+
+  // The free-text filter is typed, not applied per keystroke: the worker is asked once, 250 ms
+  // after the typing stops (one bounded request per filter change; the e2e pins it).
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedFilter(filterInput.trim()), 250);
+    return () => clearTimeout(timer);
+  }, [filterInput]);
+
+  /** The declared packages: the outline's namespace-declaration scan classified against the
+   *  manifest (API-FINDINGS C1-2 — `packages()` is not the declaration source). */
+  const declaredPackages = useMemo(() => {
+    const declared = new Set<string>();
+    for (const decl of outline?.declarations ?? []) {
+      if (decl.classification.kind === 'typed' && decl.classification.packageName !== null) {
+        declared.add(decl.classification.packageName);
+      }
+    }
+    return declared;
+  }, [outline]);
+
+  const classIndex: ClassIndex | null = useMemo(
+    () => (manifest === null ? null : buildClassIndex(manifest)),
+    [manifest],
+  );
+  const columns = useMemo<TableColumn[]>(() => {
+    if (classIndex === null) {
+      return [];
+    }
+    const base = availableColumns(group.itemKind, classesForElement(classIndex, group.itemKind));
+    return [...base, { key: 'issues', label: 'issues', origin: 'special', typed: false }];
+  }, [classIndex, group.itemKind]);
+
+  // The visible set: on the first render for a group, the per-kind memory or the hand-picked
+  // default set of `lib/tableColumns.ts`; switching groups re-picks it.
+  useEffect(() => {
+    if (columns.length === 0 || visibleKind === group.itemKind) {
+      return;
+    }
+    const stored = visibleByKind.get(group.itemKind);
+    const defaults = stored ?? defaultVisibleColumns(group.itemKind, columns);
+    setVisible(new Set(defaults.filter((key) => columns.some((column) => column.key === key))));
+    setVisibleKind(group.itemKind);
+  }, [columns, group.itemKind, visibleKind]);
+
+  const visibleColumns = useMemo(
+    () => columns.filter((column) => visible.has(column.key)),
+    [columns, visible],
+  );
+
+  /** The columns whose values the worker must read typed for this page: the attribute columns
+   *  plus `mathXml` (identity and equation/rate-law ride on the row itself). */
+  const valueColumns = useMemo(
+    () =>
+      visibleColumns
+        .map((column) => column.key)
+        .filter(
+          (key) =>
+            !IDENTITY_KEYS.has(key) &&
+            key !== EQUATION_COLUMN &&
+            key !== RATE_LAW_COLUMN &&
+            key !== 'issues',
+        ),
+    [visibleColumns],
+  );
+  const columnsSignature = valueColumns.join(',');
+
+  /** The page fetch: ONE `read.list` request answers the page — rows, typed values, equation
+   *  data and rate-law MathML included (spec section 4.4; the one-request-per-page invariant). */
+  const fetchPage = useCallback(
+    async (offset: number, append: boolean): Promise<void> => {
+      if (append) {
+        setLoadingMore(true);
+      } else {
+        setLoading(true);
+        setError(null);
+      }
+      try {
+        const result = await fetchList(group.listName, {
+          offset,
+          limit: PAGE_SIZE,
+          sort,
+          filter: debouncedFilter === '' ? undefined : debouncedFilter,
+          columns: columnsSignature === '' ? undefined : columnsSignature.split(','),
+        });
+        if (!result.ok) {
+          setError(result.error.message);
+          if (!append) {
+            setRows([]);
+            setTotal(0);
+          }
+          return;
+        }
+        // Stale-result discipline: a document that moved on wins over this page.
+        if ((useWorkbench.getState().document?.revision ?? -1) !== revision) {
+          return;
+        }
+        if (append) {
+          setRows((previous) => [...previous, ...result.result.items]);
+        } else {
+          setRows(result.result.items);
+        }
+        setTotal(result.result.total);
+      } catch {
+        // A crash or timeout: the supervisor recorded the incident; the table shows its error.
+        setError('the request failed (worker incident)');
+      } finally {
+        setLoading(false);
+        setLoadingMore(false);
+      }
+    },
+    [fetchList, group.listName, sort, debouncedFilter, columnsSignature, revision],
+  );
+
+  useEffect(() => {
+    if (manifest === null && manifestError === null) {
+      return; // the manifest is still loading; the effect re-runs when it lands
+    }
+    if (visibleKind !== group.itemKind) {
+      return; // the columns are not picked yet; picking them re-runs this effect — one fetch
+    }
+    void fetchPage(0, false);
+  }, [fetchPage, manifest, manifestError, visibleKind, group.itemKind]);
+
+  const issueCounts = useIssueCounts();
+
+  /** The selection: the hash route of decision D8; the rules carry no `id` (API-FINDINGS C1-4),
+   *  so they are addressed by their structural path. */
+  const selectRow = useCallback(
+    (row: ListRow): void => {
+      if (row.id === null) {
+        navigate({ view: 'objectByPath', kind: row.kind, path: row.path });
+      } else {
+        navigate({ view: 'object', kind: row.kind, id: row.id });
+      }
+    },
+    [navigate],
+  );
+
+  const isSelected = useCallback(
+    (row: ListRow): boolean => {
+      if (route.view === 'object') {
+        return route.kind === row.kind && route.id === row.id;
+      }
+      if (route.view === 'objectByPath') {
+        return route.kind === row.kind && route.path === row.path;
+      }
+      return false;
+    },
+    [route],
+  );
+
+  const toggleSort = useCallback((key: string): void => {
+    setSort((previous) =>
+      previous.by === key
+        ? { by: key, direction: previous.direction === 'asc' ? 'desc' : 'asc' }
+        : { by: key, direction: 'asc' },
+    );
+  }, []);
+
+  const toggleColumn = useCallback(
+    (key: string): void => {
+      setVisible((previous) => {
+        const next = new Set(previous);
+        if (next.has(key)) {
+          next.delete(key);
+        } else {
+          next.add(key);
+        }
+        visibleByKind.set(group.itemKind, [...next]);
+        return next;
+      });
+    },
+    [group.itemKind],
+  );
+
+  // The TanStack Table models (decision D13): the column model drives the header and the
+  // visibility state; the row model feeds the virtualiser. Sorting and pagination are manual —
+  // both run worker-side through `read.list`.
+  const tanstackColumns = useMemo<ColumnDef<ListRow>[]>(
+    () =>
+      columns.map((column) => ({
+        id: column.key,
+        header: column.label,
+        columns: [],
+        cell: ({ row }) => (
+          <CellContent row={row.original} column={column} issueCounts={issueCounts} />
+        ),
+      })),
+    [columns, issueCounts],
+  );
+  const table = useReactTable({
+    data: rows,
+    columns: tanstackColumns,
+    getRowId: (row) => row.path,
+    manualSorting: true,
+    manualPagination: true,
+    state: {
+      columnVisibility: Object.fromEntries(columns.map((c) => [c.key, visible.has(c.key)])),
+    },
+    getCoreRowModel: getCoreRowModel(),
+  });
+  const rowModel = table.getRowModel().rows;
+
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const virtualizer = useVirtualizer({
+    count: rowModel.length,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => 34,
+    overscan: 12,
+    getItemKey: (index) => rowModel[index]?.original.path ?? index,
+  });
+
+  const onScroll = useCallback(() => {
+    const virtualItems = virtualizer.getVirtualItems();
+    const last = virtualItems[virtualItems.length - 1];
+    if (
+      last !== undefined &&
+      last.index >= rowModel.length - 40 &&
+      rowModel.length < total &&
+      !loading &&
+      !loadingMore
+    ) {
+      void fetchPage(rowModel.length, true);
+    }
+  }, [virtualizer, rowModel.length, total, loading, loadingMore, fetchPage]);
+
+  if (manifestError !== null) {
+    return (
+      <div className={styles.tableCard} data-testid="group-table-error">
+        <p>The manifest could not be read ({manifestError}). The tables are generated from it.</p>
+      </div>
+    );
+  }
+  if (manifest === null || classIndex === null) {
+    return (
+      <div className={styles.tableCard} data-testid="group-table-loading">
+        <p>Reading the manifest…</p>
+      </div>
+    );
+  }
+
+  const template = gridTemplate(visibleColumns);
+  const virtualRows = virtualizer.getVirtualItems();
+
+  return (
+    <div className={styles.tableCard} aria-label={`${group.itemKind} table`}>
+      <div className={styles.tableToolbar}>
+        <h2 className={styles.tableTitle}>
+          {group.itemKind}
+          <span className={styles.tableCount}>
+            {' '}
+            — {total} row{total === 1 ? '' : 's'}
+          </span>
+        </h2>
+        <div className={styles.tableControls}>
+          <label className={styles.filterLabel}>
+            Filter (id, name)
+            <input
+              type="search"
+              className={styles.filterInput}
+              value={filterInput}
+              data-testid="table-filter"
+              placeholder="e.g. s0012"
+              onChange={(event) => setFilterInput(event.target.value)}
+            />
+          </label>
+          <button
+            type="button"
+            className={styles.pickerButton}
+            aria-expanded={pickerOpen}
+            data-testid="column-picker-button"
+            onClick={() => setPickerOpen((open) => !open)}
+          >
+            Columns
+          </button>
+        </div>
+      </div>
+      {pickerOpen ? (
+        <div
+          className={styles.pickerPanel}
+          role="group"
+          aria-label="Table columns"
+          data-testid="column-picker"
+        >
+          {columns.map((column) => {
+            const gated =
+              column.origin === 'attribute' &&
+              column.packageName !== undefined &&
+              column.packageName !== 'core' &&
+              !declaredPackages.has(column.packageName);
+            return (
+              <label key={column.key} className={styles.pickerItem}>
+                <input
+                  type="checkbox"
+                  checked={column.key === 'issues' ? true : visible.has(column.key)}
+                  disabled={column.key === 'issues'}
+                  data-testid={`column-toggle-${column.key}`}
+                  onChange={() => toggleColumn(column.key)}
+                />
+                <span className={styles.mono}>{column.key}</span>
+                {column.origin === 'attribute' ? (
+                  <span className={styles.pickerPackage}>
+                    {column.packageName}
+                    {gated ? ' — not declared in this document' : ''}
+                  </span>
+                ) : null}
+              </label>
+            );
+          })}
+        </div>
+      ) : null}
+      <p className={styles.tableNote}>
+        Filtering and sorting run in the worker; each page arrives in one request (spec section
+        4.4). Showing {rowModel.length} of {total} row{total === 1 ? '' : 's'}.
+      </p>
+      {error !== null ? (
+        <p className={styles.tableError} role="alert" data-testid="table-error">
+          {error}
+        </p>
+      ) : null}
+      <div
+        className={styles.tableScroll}
+        ref={scrollRef}
+        onScroll={onScroll}
+        role="grid"
+        aria-label={`${group.itemKind} table`}
+        aria-rowcount={total}
+        aria-colcount={visibleColumns.length}
+        data-testid="group-table"
+      >
+        <div
+          className={`${styles.tableRow} ${styles.tableHeaderRow}`}
+          role="row"
+          style={{ gridTemplateColumns: template } as React.CSSProperties}
+        >
+          {visibleColumns.map((column) => {
+            const sortable = !UNSORTABLE_KEYS.has(column.key);
+            const ariaSort =
+              sort.by === column.key
+                ? sort.direction === 'asc'
+                  ? ('ascending' as const)
+                  : ('descending' as const)
+                : sortable
+                  ? ('none' as const)
+                  : undefined;
+            return (
+              <div
+                key={column.key}
+                className={styles.tableHeaderCell}
+                role="columnheader"
+                aria-sort={ariaSort}
+                data-testid={`header-${column.key}`}
+              >
+                {sortable ? (
+                  <button
+                    type="button"
+                    className={styles.sortButton}
+                    onClick={() => toggleSort(column.key)}
+                    title={
+                      sort.by === column.key
+                        ? `sorted ${sort.direction === 'asc' ? 'ascending' : 'descending'} — click to reverse`
+                        : `sort by ${column.key}`
+                    }
+                  >
+                    {column.label}
+                    {sort.by === column.key ? (sort.direction === 'asc' ? ' ▲' : ' ▼') : ''}
+                  </button>
+                ) : (
+                  column.label
+                )}
+              </div>
+            );
+          })}
+        </div>
+        <div
+          className={styles.tableBodySizer}
+          style={{ height: virtualizer.getTotalSize() } as React.CSSProperties}
+        >
+          {virtualRows.map((virtualRow) => {
+            const modelRow = rowModel[virtualRow.index];
+            if (modelRow === undefined) {
+              return null;
+            }
+            const row = modelRow.original;
+            const selected = isSelected(row);
+            return (
+              <div
+                key={virtualRow.key}
+                className={`${styles.tableRow} ${styles.tableBodyRow} ${selected ? styles.tableRowSelected : ''}`}
+                role="row"
+                aria-rowindex={virtualRow.index + 2}
+                aria-selected={selected}
+                tabIndex={0}
+                data-testid="table-row"
+                data-row-path={row.path}
+                style={
+                  {
+                    transform: `translateY(${virtualRow.start}px)`,
+                    gridTemplateColumns: template,
+                  } as React.CSSProperties
+                }
+                onClick={() => selectRow(row)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    selectRow(row);
+                  }
+                }}
+              >
+                {visibleColumns.map((column) => (
+                  <div key={column.key} className={styles.tableCell} role="gridcell">
+                    <CellContent row={row} column={column} issueCounts={issueCounts} />
+                  </div>
+                ))}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+      {loading ? (
+        <p className={styles.tableNote} role="status" data-testid="table-loading">
+          Reading a page from the worker…
+        </p>
+      ) : null}
+      {loadingMore ? (
+        <p className={styles.tableNote} role="status" data-testid="table-loading-more">
+          Reading the next page…
+        </p>
+      ) : null}
+      {!loading && rowModel.length === 0 && error === null ? (
+        <p className={styles.tableNote} data-testid="table-empty">
+          {total === 0 ? 'The document has no rows in this group.' : 'No rows match the filter.'}
+        </p>
+      ) : null}
+    </div>
+  );
+}
