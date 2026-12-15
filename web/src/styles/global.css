@@ -1,0 +1,122 @@
+:root {
+  /* One accent colour and the three severity colours (spec section 7.2), in light and dark. */
+  --accent: #2563eb;
+  --accent-soft: #dbeafe;
+  --bg: #ffffff;
+  --bg-raised: #f8fafc;
+  --bg-sunken: #f1f5f9;
+  --text: #0f172a;
+  --text-muted: #475569;
+  --border: #e2e8f0;
+  --error: #b91c1c;
+  --error-soft: #fee2e2;
+  --warning: #b45309;
+  --warning-soft: #fef3c7;
+  --info: #1d4ed8;
+  --info-soft: #dbeafe;
+  --ok: #15803d;
+  --ok-soft: #dcfce7;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --accent: #60a5fa;
+    --accent-soft: #1e3a5f;
+    --bg: #0b1220;
+    --bg-raised: #111a2c;
+    --bg-sunken: #0e1626;
+    --text: #e2e8f0;
+    --text-muted: #94a3b8;
+    --border: #243044;
+    --error: #f87171;
+    --error-soft: #451a1a;
+    --warning: #fbbf24;
+    --warning-soft: #452f04;
+    --info: #93c5fd;
+    --info-soft: #1e3a5f;
+    --ok: #4ade80;
+    --ok-soft: #14351f;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+code,
+kbd,
+pre {
+  font-family: var(--mono);
+  font-size: 0.9em;
+}
+
+a {
+  color: var(--accent);
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.35rem 0.8rem;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+button:focus-visible,
+a:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Severity carries an icon and a label, never colour alone (spec section 10.3). */
+.severity {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  border-radius: 999px;
+  padding: 0 0.55rem;
+  font-size: 0.8em;
+  font-weight: 600;
+}
+
+.severity-error {
+  background: var(--error-soft);
+  color: var(--error);
+}
+
+.severity-warning {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.severity-info {
+  background: var(--info-soft);
+  color: var(--info);
+}

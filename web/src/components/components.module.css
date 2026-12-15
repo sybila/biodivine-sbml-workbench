@@ -1,0 +1,118 @@
+.topBar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-raised);
+  padding: 0.6rem 1.5rem;
+}
+
+.title {
+  font-size: 1.05rem;
+  font-weight: 700;
+  margin-right: 0.5rem;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.gallery {
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-sunken);
+  padding: 1rem 1.5rem;
+}
+
+.galleryList {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 0.75rem;
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+}
+
+.exampleCard {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.75rem 0.9rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.exampleTitle {
+  font-weight: 600;
+}
+
+.exampleDescription {
+  color: var(--text-muted);
+  font-size: 0.9em;
+  flex: 1;
+}
+
+.banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  margin: 0.75rem 1.5rem 0;
+  border: 1px solid var(--error);
+  background: var(--error-soft);
+  border-radius: 8px;
+  padding: 0.7rem 0.9rem;
+}
+
+.bannerBody {
+  flex: 1;
+}
+
+.bannerTitle {
+  font-weight: 700;
+  color: var(--error);
+}
+
+.bannerDetail {
+  margin-top: 0.4rem;
+}
+
+.bannerDetail pre {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow-x: auto;
+  padding: 0.5rem;
+  max-height: 16rem;
+}
+
+.statusChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0.15rem 0.7rem;
+  font-size: 0.85em;
+  color: var(--text-muted);
+}
+
+.statusDot {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+
+.statusDotReady {
+  background: var(--ok);
+}
+
+.statusDotStarting,
+.statusDotRestarting {
+  background: var(--warning);
+}
+
+.statusDotFailed {
+  background: var(--error);
+}

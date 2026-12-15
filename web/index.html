@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!--
+      The strict Content Security Policy of the workbench spec, section 10.3:
+        * `script-src 'self' 'wasm-unsafe-eval'` — the app's own scripts and the wasm module, no
+          inline script and no `eval` (the bindings cannot construct a custom error subclass
+          without it, which is why they throw marked `Error` instances instead);
+        * nothing is loaded from third-party CDNs; everything is bundled (section 10.3);
+        * `connect-src 'self'` — the only fetches are the app's own static assets (the example
+          gallery); the "Open URL" and "Open from BioModels" actions of F-OPEN will need this
+          widened deliberately, in their own change sets, when they land (C1).
+      Note: in `vite dev` the HMR websocket needs `connect-src` to allow it; the policy above is
+      the production one, and the gates run against `vite preview` (section 11.2).
+    -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'self'; form-action 'none'; object-src 'none'"
+    />
+    <title>SBML Workbench</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

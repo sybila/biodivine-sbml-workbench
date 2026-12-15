@@ -1,0 +1,126 @@
+/**
+ * The Web Worker entry point (workbench spec, sections 4.1 and 4.3).
+ *
+ * This is the only code that runs inside the worker: it owns the {@link DocumentSession} (and
+ * with it the only live wasm document), validates every incoming message with the protocol's zod
+ * schemas, dispatches it, and answers with the typed response envelope. The UI thread never
+ * loads the wasm module; this file is the only importer of `../wasm-pkg` in the app.
+ *
+ * Messages whose implementing task has not landed yet (the edit and history families, and the
+ * `read.list`/`read.object`/`read.children`/`read.rawXml`/`read.math`/`read.references` reads)
+ * are answered with a typed `notImplemented` error, so the protocol surface is complete from
+ * task C0 on (spec section 4.3).
+ */
+
+import {
+  workerRequestSchema,
+  workerNotificationSchema,
+  type WorkerRequest,
+  type WorkerError,
+} from '../protocol/messages';
+import { DocumentSession } from './document';
+import { NotImplemented, toWorkerError } from './errors';
+
+const session = new DocumentSession();
+
+/** Posts a successful response envelope. */
+function respondOk(requestId: string, result: unknown): void {
+  self.postMessage({ requestId, ok: true, result });
+}
+
+/** Posts a failed response envelope. */
+function respondError(requestId: string, error: WorkerError): void {
+  self.postMessage({ requestId, ok: false, error });
+}
+
+self.onmessage = (event: MessageEvent) => {
+  void onMessage(event.data);
+};
+
+async function onMessage(data: unknown): Promise<void> {
+  const parsed = workerRequestSchema.safeParse(data);
+  if (!parsed.success) {
+    const raw = (data ?? {}) as { requestId?: unknown };
+    const requestId = typeof raw.requestId === 'string' ? raw.requestId : '';
+    respondError(requestId, {
+      kind: 'invalidRequest',
+      message: 'the worker received a message that does not match the protocol',
+      detail: parsed.error.issues,
+    });
+    return;
+  }
+  const request = parsed.data;
+  try {
+    const result = await dispatch(request);
+    respondOk(request.requestId, result);
+  } catch (error) {
+    respondError(request.requestId, toWorkerError(error, request.type));
+  }
+}
+
+/** Dispatches one validated request. Every branch is explicit: an unlisted message is a protocol
+ *  bug, and the `default` branch refuses it rather than guessing. */
+async function dispatch(request: WorkerRequest): Promise<unknown> {
+  switch (request.type) {
+    case 'session.open':
+      await session.open(request.text);
+      return {
+        revision: session.currentRevision,
+        fileName: request.fileName,
+        summary: session.summary(),
+      };
+    case 'session.newDocument':
+      await session.newDocument();
+      return {
+        revision: session.currentRevision,
+        fileName: null,
+        summary: session.summary(),
+      };
+    case 'session.serialize':
+      return { revision: session.currentRevision, xml: session.serialize() };
+    case 'session.close':
+      session.close();
+      return {};
+    case 'read.summary':
+      return { revision: session.currentRevision, summary: session.summary() };
+    case 'read.manifest':
+      return { manifest: await session.manifest() };
+    case 'read.rules':
+      return { rules: await session.rules() };
+    case 'validate':
+      return { revision: session.currentRevision, issues: session.validate() };
+
+    // --- The families whose implementing task has not landed (spec section 9.1) ---------------
+    case 'read.list': // C1 (component tables)
+    case 'read.object': // C1 (inspector)
+    case 'read.children': // C1
+    case 'read.rawXml': // C1
+    case 'read.math': // C3 (formula display)
+    case 'read.references': // C6 (needs B2/A4)
+    case 'edit.setAttribute': // C4
+    case 'edit.clearAttribute': // C4
+    case 'edit.create': // C4
+    case 'edit.remove': // C4
+    case 'edit.duplicate': // C4
+    case 'edit.move': // C4 (P2 reorder)
+    case 'edit.setMath': // C5 (needs B1/A3)
+    case 'edit.setNotes': // C4 (P1)
+    case 'edit.renameSid': // C6 (needs B2)
+    case 'edit.enablePackage': // C8 (needs B3)
+    case 'history.undo': // C4 (spec section 4.6)
+    case 'history.redo': // C4
+      throw new NotImplemented(request.type);
+    case 'history.state':
+      // Snapshot-based history (spec section 4.6) lands with C4; until then the state is honest:
+      // nothing to undo, nothing to redo, an empty window.
+      return { canUndo: false, canRedo: false, depth: 0 };
+    default: {
+      const exhaustive: never = request;
+      throw new Error(`unhandled request ${JSON.stringify(exhaustive)}`);
+    }
+  }
+}
+
+// The worker announces itself once, so the supervisor can flip its status to `ready` without
+// sending a probe request. The notification is not a response (it carries no `requestId`).
+self.postMessage(workerNotificationSchema.parse({ notify: 'ready' }));
