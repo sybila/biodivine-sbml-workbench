@@ -54,6 +54,8 @@ test('opens the cholesterol example through the worker and keeps wasm off the ma
   await expect(page.getByTestId('worker-status')).toContainText('worker ready');
 
   // Open the bundled example through the gallery (the file-open hook of spec section 8 F-OPEN).
+  // At C1 the gallery lives behind the File menu (spec section 7.1's file menu).
+  await page.getByTestId('file-menu').click();
   await page.getByTestId('examples-toggle').click();
   await page.getByTestId('example-cholesterol_metabolism_and_atherosclerosis').click();
 
@@ -80,6 +82,7 @@ test('opens the cholesterol example through the worker and keeps wasm off the ma
 test('creates the blank Level 3 Version 2 document with no issues', async ({ page }) => {
   await page.addInitScript(WASM_MAIN_THREAD_GUARD);
   await page.goto('/');
+  await page.getByTestId('file-menu').click();
   await page.getByTestId('new-document').click();
 
   await expect(page.getByTestId('summary-level')).toHaveText('Level 3 version 2');
@@ -105,10 +108,15 @@ test('a malformed document shows the parser error instead of crashing', async ({
     }),
   );
   await page.goto('/');
+  await page.getByTestId('file-menu').click();
   await page.getByTestId('examples-toggle').click();
   await page.getByTestId('example-cholesterol_metabolism_and_atherosclerosis').click();
 
+  // The C1 parser-error dialog (spec section 8 F-OPEN): the typed kind, and the parser's own
+  // message verbatim.
+  await expect(page.getByTestId('error-dialog')).toBeVisible();
   await expect(page.getByTestId('action-error')).toContainText('parseError');
+  await expect(page.getByTestId('action-error-message')).toContainText('never closed');
   // The worker survived a broken document: it is still ready for the next request.
   await expect(page.getByTestId('worker-status')).toContainText('worker ready');
   // And no document state was invented.

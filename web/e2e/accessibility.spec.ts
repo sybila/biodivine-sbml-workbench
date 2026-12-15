@@ -12,6 +12,7 @@ test('no serious or critical axe violations in the welcome and overview states',
   page,
 }) => {
   await page.goto('/');
+  await page.getByTestId('file-menu').click();
   await page.getByTestId('examples-toggle').click();
 
   const welcome = await new AxeBuilder({ page }).analyze();
