@@ -8,10 +8,23 @@ The state of the build as of task C1 (GC1A). Updated by every task that moves th
 ```text
 biodivine-sbml-workbench/
 ├── wasm/                          the app's cdylib (SPEC §3.2)
-│   ├── Cargo.toml                 crate-type = cdylib; path dep on ../../biodivine-lib-sbml/
-│   │                              biodivine-lib-sbml-wasm-sys with the panic-hook feature
-│   └── src/lib.rs                 star re-export of the sys layer + the wasm_bindgen `init()`
-│                                   (installs console_error_panic_hook; SPEC §4.5)
+│   ├── Cargo.toml                 crate-type = cdylib; path deps on ../../biodivine-lib-sbml/
+│   │                              (biodivine-lib-sbml-wasm-sys with the panic-hook feature, AND
+│   │                              biodivine-lib-sbml itself + biodivine-lib-xml-dom 0.2.0 +
+│   │                              serde_json for the C4 edit helpers — decision D22)
+│   ├── src/lib.rs                 star re-export of the sys layer + the wasm_bindgen `init()`
+│   │                              (installs console_error_panic_hook; SPEC §4.5) + `mod edit`
+│   └── src/edit.rs                *** the app-specific edit helpers (C4 part 1, D22) ***
+│                                  `editApply(text, requestJson)` — the ONE transaction boundary:
+│                                  setAttribute (with the SId/metaid/sboTerm syntax gate),
+│                                  clearAttribute, create (recursive listOf*/child trees,
+│                                  namespace resolution + ensure_namespace for a fresh MathML
+│                                  subtree), remove, duplicate (deep clone, fresh _copy ids),
+│                                  move — text→text on the typed library API + xml-dom; plus
+│                                  `createBlankModelXml()` (the F-EDIT "new model": L3V2 with a
+│                                  model and a compartment, validates cleanly). Listed here as
+│                                  SPEC §4.4 requires ("add bulk helpers ... and list them in
+│                                  docs/ARCHITECTURE.md").
 ├── scripts/
 │   ├── build-wasm.sh              wasm-pack build --target web --release → web/src/wasm-pkg
 │   ├── check-budgets.mjs          the bundle-size budget gate (SPEC §10.3; JS < 400 KB gz,
@@ -27,12 +40,22 @@ biodivine-sbml-workbench/
 │   │   ├── protocol/messages.ts   THE worker protocol: zod schemas + types for every SPEC §4.3
 │   │   │                          message, response parsing (`parseWorkerResponse`)
 │   │   ├── worker/                *** runs inside the Web Worker ***
-│   │   │   ├── sbmlWorker.ts      worker entry: validates, dispatches, answers (SPEC §4.3)
+│   │   │   ├── sbmlWorker.ts      worker entry: validates, dispatches, answers (SPEC §4.3);
+│   │   │   │                      after every edit transaction it announces the new snapshot
+│   │   │   │                      (`notify: 'snapshot'`) so the supervisor's last good state
+│   │   │   │                      includes the edits (SPEC §4.5)
 │   │   │   ├── document.ts        DocumentSession: the only live wasm document, revisions,
-│   │   │   │                      handle registry + resolution (SPEC §4.4)
-│   │   │   └── errors.ts          thrown value → typed WorkerError (SPEC §5.1 rule 3)
+│   │   │   │                      handle registry + resolution (SPEC §4.4), the edit
+│   │   │   │                      transactions and the history integration (C4 part 1, §4d)
+│   │   │   ├── history.ts         SnapshotHistory: the bounded snapshot stack (100 entries /
+│   │   │   │                      64 MB, whichever comes first — D24, SPEC §4.6)
+│   │   │   └── errors.ts          thrown value → typed WorkerError (SPEC §5.1 rule 3), incl.
+│   │   │                          `rethrowEditError` (the edit helper's thrown object → the
+│   │   │                          protocol's error classes)
 │   │   ├── state/store.ts         Zustand store: status, incidents, document, issues, busy,
-│   │   │                          the issues-panel state (C2)
+│   │   │                          the issues-panel state (C2), the edit actions + dirty flag +
+│   │   │                          history state (C4 part 1, §4d) + the read-only
+│   │   │                          `window.sbmlWorkbench` console handle (F-SHOWCASE subset)
 │   │   ├── lib/                   *** runs on the main thread ***
 │   │   │   ├── supervisor.ts      WorkerSupervisor: lifecycle, timeouts, restart from the last
 │   │   │   │                      good snapshot, incident records (SPEC §4.5) — UI side (D6)
@@ -44,9 +67,14 @@ biodivine-sbml-workbench/
 │   │   │   │                      the element routing of an issue, CSV/JSON export (F-VALIDATE)
 │   │   │   ├── issueLines.ts      the raw-XML gutter markers: issue elements → lines of the
 │   │   │   │                      library's re-serialisation (F-VALIDATE; §6.4 limitation)
+│   │   │   ├── identifiers.ts     the SId/metaid/sboTerm/number syntax checks of the editing UI
+│   │   │   │                      (the same patterns the library's validation and the edit
+│   │   │   │                      helpers enforce) + the unique-id suggestions (C4 part 1)
 │   │   │   └── download.ts        Blob + anchor downloads (the issue exports; no network)
 │   │   ├── components/            TopBar, WorkerStatusChip, ExamplesGallery, ErrorBanner,
-│   │   │                          GroupTableView, Navigator, StatusBar + IssuesPanel (C2)
+│   │   │                          GroupTableView, Navigator, StatusBar + IssuesPanel (C2),
+│   │   │                          EditableAttribute (the inspector's editable form field,
+│   │   │                          C4 part 1), CreateObjectDialog + ConfirmDialog (C4 part 1)
 │   │   ├── views/                 WelcomeView, OverviewView, GroupView, InspectorPane
 │   │   ├── math/                  the F-MATH display layer (task C3): renderMath.ts (MathNode
 │   │   │                          JSON → presentation MathML, DOM-built — injection-free),
@@ -63,10 +91,14 @@ biodivine-sbml-workbench/
 │   ├── tests/                     Vitest: protocol schemas, structural paths, the C2 helpers
 │   │                              (issues, issueLines, storeValidation, issueCountParity +
 │   │                              recordedIssueCounts.ts — the recorded counts and provenance),
-│   │                              the C3 suite (mathRender, operatorCoverage, readMath)
+│   │                              the C3 suite (mathRender, operatorCoverage, readMath),
+│   │                              workerEdits.test.ts (the C4 part 1 edit/history suite: the AC
+│   │                              cycles, the bounded history, the handle path fallback)
 │   └── e2e/                       Playwright: smoke (open via worker, no main-thread wasm),
 │                                   accessibility (axe-core), the C2 issues panel suite, the C3
-│                                   formula suite (math.spec.ts)
+│                                   formula suite (math.spec.ts), editing.spec.ts (the C4 part 1
+│                                   AC cycle, the stale-selection guard, the 20517 repair, the
+│                                   dirty marker + beforeunload, the inline SId refusal)
 └── docs/                          SPEC.md, ARCHITECTURE.md (this file), DECISIONS.md,
                                    API-FINDINGS.md, PROGRESS.md
 ```
@@ -345,6 +377,76 @@ maths section carries the toggle; both modes are pinned by unit test and e2e.
 yet). The tables' rate-law/`mathXml` columns stay the stored source text: typeset rendering lives
 in the inspector, and a table page must not fetch one formula tree per row (an infix/rate-law
 column is C5's).
+
+## 4d. The editing transactions and the snapshot history (SPEC §4.6 / §8 F-EDIT — as built at C4 part 1)
+
+**The transport (decision D22).** Every edit crosses the wasm boundary as TEXT: the worker calls
+`editApply(currentSnapshot, requestJson)` — one helper in `wasm/src/edit.rs`, written in Rust on
+the typed library API and the xml-dom layer it re-exports (the workbench's `wasm/` crate carries
+direct path dependencies on `biodivine-lib-sbml` and `biodivine-lib-xml-dom` 0.2.0, the same
+release the library uses; the crates.io resolution is G0's precedent) — and answers
+`{"xml": <new document text>, "result": ...}`. The worker parses the answer BEFORE anything
+changes (a failure leaves the session untouched), then adopts the new text: re-parse, revision
+bump, cache and registry clear, history push. One request is ONE transaction; a `create` that
+carries a reaction with its reactants (`items`, recursive, depth-capped at 8) is one history
+entry. The thin bindings stay the read showcase; the helpers exist because the binding layer
+defers every constructor and the object-graph mutations (API-FINDINGS C4-1).
+
+Why text and not live-document operations: the sys crate's `SbmlDocument` keeps its `Sbml`
+private with no cross-crate handle (plumbing one is exactly the "document-handle plumbing" A1
+deferred), and the snapshot history re-parses on every undo anyway — so a uniform text boundary
+costs one parse per edit (measured: 32 ms on the 320 KB cholesterol example, issue count
+unchanged) and keeps the helper crate decoupled from the binding crate's internals.
+
+**The history (decision D24).** `worker/history.ts::SnapshotHistory` is a single stack of
+serialised states with a cursor; `stack[cursor]` is the live document's serialisation. An edit
+pushes the new state and drops any redo tail; undo/redo move the cursor and re-parse. The bounds
+— 100 entries or 64 MB, whichever comes first — live in `HISTORY_DEFAULTS` (one place) and are
+constructor-configurable; sizes count UTF-8 bytes; eviction drops the oldest entries and never
+evicts the current state; undo past the oldest kept entry is a clean no-op (`canUndo` false).
+`tests/workerEdits.test.ts` exercises the entry cap over 121 transactions and the size cap with
+a lowered byte cap ("whichever comes first").
+
+**Handles across a re-parse (SPEC §4.4).** Undo/redo re-parse, so node ids change; handles made
+before the move resolve through their structural `path` (the fallback the unit test pins with a
+deliberately stale `nodeId`). Edit requests are addressed by handle OR path; the worker resolves
+a handle to the element's path and the helpers resolve paths themselves (`tag_name[index]`
+segments, every non-root segment indexed — the C0-1 shape).
+
+**The store side.** `applyEditResult` is the single funnel every transaction answer passes
+through: revision bump, dirty flag (only when the revision actually moved — a no-op undo changes
+nothing), history state, `refreshDocumentFacts` (the navigator counts and the summary belong to
+the pre-edit revision), the marked `afterEditTransaction()` hook (F-VALIDATE's debounced
+re-validation), and `ensureSelectionStillResolves` — a selection that names a deleted or renamed
+object lands on the overview instead of stranding the UI (the advisor's stale-handle condition).
+
+**The UI.** `EditableAttribute` renders one manifest-typed field (checkbox / number accepting
+scientific notation / enum dropdown / text with SId-metaid-sboTerm feedback on input; decision
+D23: commit on blur/Enter/toggle, never per keystroke) with the malformed-repair path (raw text +
+the parse error; a corrected commit clears it) and the set/clear controls. An unmodelled level
+(`summary.hasModel === false`) renders the whole form READ-ONLY and hides the create/delete/
+duplicate controls — the F-OPEN promise ("read-only generic views") the new edit surface would
+otherwise break (decision D25). `CreateObjectDialog` is manifest-driven (required attributes with
+defaults — `reversible` true, the L3V2 flags false; the unique-id suggestion `s1`, `s2`, … over
+the group's existing ids; the optional-attributes disclosure; the reaction's reference rows in
+the one create request). Its entry points are the group tables' "+ Add" button AND the overview's
+"Create an object" section — a blank document has no `listOfSpecies` yet, so the group-only
+entry point could not reach it. `ConfirmDialog` carries the honest note that the
+dangling-reference listing needs B2/C6.
+
+**The console handle (F-SHOWCASE subset, decision D26).** `window.sbmlWorkbench` exposes a
+documented READ-ONLY async proxy — `serialize()` and `historyState()` — installed by the store
+module. It is the serialisation oracle the editing e2e's AC needs ("the serialisation matches at
+each step") and the beginning of spec section 8 F-SHOWCASE's developer handle; the rest (the
+experimenting surface) joins C9/C10.
+
+**Known limitations (recorded, not hidden).** Editing an object's `id` drops the selection (the
+route names the old id; the guard lands on the overview — the rename refactoring with preview is
+C6's). Duplicate does NOT rewire the references inside the clone (they still point at the
+originals until C6's `rename_sid`). Namespaced attributes (`qual:id`, …) are read-only in the
+form until C8. Reordering (`edit.move`) is implemented, tested at the worker level, and has no
+UI yet (P2, C10). Package-object creation refuses with an honest "enable the package first (task
+C8)" error — the namespace machinery exists, the B3 helper does not.
 
 ## 5. Build and gates
 

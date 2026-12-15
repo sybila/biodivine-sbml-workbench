@@ -9,13 +9,15 @@
  *
  * Both sides validate at the boundary with these zod schemas (spec section 10.3: no unchecked
  * casts of worker responses). The full message set of spec section 4.3 is defined here; the
- * messages whose implementing task has not landed yet (the edit and history families, and the
- * `read.math`/`read.references` reads) are accepted by the schema and answered by the worker with
- * a typed `notImplemented` error, so the protocol surface is complete from C0 on.
+ * messages whose implementing task has not landed yet (the formula/notes/rename/package edits of
+ * C5–C8 and the `read.references` read) are accepted by the schema and answered by the worker
+ * with a typed `notImplemented` error, so the protocol surface is complete from C0 on.
  * `read.summary`/`read.manifest`/`read.rules` landed at C0, `read.list`/`read.outline`/
  * `read.search` at C1 (task GC1A), `read.object`/`read.children`/`read.rawXml` — plus the
- * `read.list` filter/sort/columns options and the typed row values — at C1 (task GC1B), and
- * `read.math` at C3 (task GC3: the formula tree as JSON, rendered by `web/src/math/`).
+ * `read.list` filter/sort/columns options and the typed row values — at C1 (task GC1B),
+ * `read.math` at C3 (task GC3: the formula tree as JSON, rendered by `web/src/math/`), and the
+ * attribute-edit family (`edit.setAttribute`/`clearAttribute`/`create`/`remove`/`duplicate`/
+ * `move`) plus the snapshot history (`history.undo`/`redo`/`state`) at C4 part 1 (task GC4A).
  */
 
 import { z } from 'zod';
@@ -459,8 +461,10 @@ export const rawXmlResultSchema = z.object({
 });
 export type RawXmlResult = z.infer<typeof rawXmlResultSchema>;
 
-/** The result of `history.state`. */
+/** The result of `history.state`: the history's state plus the revision it belongs to (task C4
+ *  part 1; the C0 stub carried no revision). */
 export const historyStateResultSchema = z.object({
+  revision: z.number().int().nonnegative(),
   canUndo: z.boolean(),
   canRedo: z.boolean(),
   depth: z.number().int().nonnegative(),
@@ -584,42 +588,93 @@ export const readSearchSchema = z.object({
 /** Validate family. */
 export const validateSchema = z.object({ requestId, type: z.literal('validate') });
 
-/** Edit family (task C4 implements these; C0 answers `notImplemented`). */
+/** Edit family (task C4 part 1 implements these; C0 answered `notImplemented`).
+ *
+ *  The address of an edit target is a handle OR a structural path (the inspector holds the
+ *  object's `path` from `read.object`; the tables hold handles). The worker requires at least one
+ *  (the dispatch checks it, like `read.object` — the schema stays a plain object so the
+ *  discriminated union keeps working).
+ *
+ *  **One request is one transaction** (spec section 4.6): the worker applies it to the document
+ *  through a single `editApply` call, pushes the new serialisation onto the snapshot history and
+ *  answers with the new revision plus the history state. A `create` that carries a reaction with
+ *  its reactants (`items`) is ONE transaction and ONE history entry. */
+export const editCreateItemSchema: z.ZodType<EditCreateItem> = z.lazy(() =>
+  z.object({
+    /** The `listOf*` container under the context element the item goes into, created when the
+     *  parent does not have it yet; absent = a direct child of the context element. */
+    listName: z.string().min(1).nullable().optional(),
+    /** The element's name, optionally prefixed (`qual:transition`). */
+    kind: z.string().min(1),
+    /** The namespace URI of the element; the worker resolves it against the document's scope
+     *  (absent = unqualified, inheriting the default namespace — the core elements). */
+    namespaceUri: z.string().nullable().optional(),
+    /** The initial attributes, as document text (every value is a string). */
+    initial: z.record(z.string(), z.string()).optional(),
+    /** The element's text content (a `<ci>1</ci>`, say). */
+    text: z.string().optional(),
+    /** The item's own children, in document order. */
+    items: z.array(editCreateItemSchema).optional(),
+  }),
+);
+export interface EditCreateItem {
+  listName?: string | null;
+  kind: string;
+  namespaceUri?: string | null;
+  initial?: Record<string, string>;
+  text?: string;
+  items?: EditCreateItem[];
+}
+
 export const editSetAttributeSchema = z.object({
   requestId,
   type: z.literal('edit.setAttribute'),
-  handle: handleSchema,
+  handle: handleSchema.optional(),
+  path: z.string().optional(),
   name: z.string(),
   value: z.string(),
 });
 export const editClearAttributeSchema = z.object({
   requestId,
   type: z.literal('edit.clearAttribute'),
-  handle: handleSchema,
+  handle: handleSchema.optional(),
+  path: z.string().optional(),
   name: z.string(),
 });
 export const editCreateSchema = z.object({
   requestId,
   type: z.literal('edit.create'),
-  parentHandle: handleSchema,
-  listName: z.string(),
+  handle: handleSchema.optional(),
+  path: z.string().optional(),
+  parentHandle: handleSchema.optional(),
+  parentPath: z.string().optional(),
+  /** The `listOf*` container the new element goes into; absent = a direct child of the parent
+   *  (the default parent of an unaddressed create is the `<model>`). */
+  listName: z.string().nullable().optional(),
   kind: z.string(),
-  initial: z.record(z.string(), z.unknown()).optional(),
+  namespaceUri: z.string().nullable().optional(),
+  initial: z.record(z.string(), z.string()).optional(),
+  /** The structured children of the new element (a reaction's reactants, its kinetic law): they
+   *  are created in the SAME transaction (spec section 4.6: one history entry). */
+  items: z.array(editCreateItemSchema).optional(),
 });
 export const editRemoveSchema = z.object({
   requestId,
   type: z.literal('edit.remove'),
-  handle: handleSchema,
+  handle: handleSchema.optional(),
+  path: z.string().optional(),
 });
 export const editDuplicateSchema = z.object({
   requestId,
   type: z.literal('edit.duplicate'),
-  handle: handleSchema,
+  handle: handleSchema.optional(),
+  path: z.string().optional(),
 });
 export const editMoveSchema = z.object({
   requestId,
   type: z.literal('edit.move'),
-  handle: handleSchema,
+  handle: handleSchema.optional(),
+  path: z.string().optional(),
   newIndex: z.number().int().nonnegative(),
 });
 export const editSetMathSchema = z.object({
@@ -646,6 +701,22 @@ export const editEnablePackageSchema = z.object({
   type: z.literal('edit.enablePackage'),
   pkg: z.string(),
 });
+
+/** The result of every implemented edit request and of undo/redo (spec section 4.6): the new
+ *  revision, the history state after the transaction, and — for `create`/`duplicate` — the
+ *  structural path of the new element plus the identifiers `duplicate` freshly assigned. */
+export const editResultSchema = z.object({
+  revision: z.number().int().nonnegative(),
+  canUndo: z.boolean(),
+  canRedo: z.boolean(),
+  /** The number of snapshots the bounded history keeps, the current state included. */
+  historyDepth: z.number().int().nonnegative(),
+  /** The structural path of the created/duplicated element; `null` for the other operations. */
+  path: z.string().nullable(),
+  /** The identifier sites `duplicate` renamed (`{old, new}`), when the operation was one. */
+  renamed: z.array(z.object({ old: z.string(), new: z.string() })).optional(),
+});
+export type EditResult = z.infer<typeof editResultSchema>;
 
 /** History family (spec section 4.6; task C4 implements these). */
 export const historyUndoSchema = z.object({ requestId, type: z.literal('history.undo') });
@@ -719,8 +790,18 @@ export const workerResponseSchema = z.union([
   z.object({ requestId: z.string(), ok: z.literal(false), error: workerErrorSchema }),
 ]);
 
-/** The worker's lifecycle notification (not a response; it carries no `requestId`). */
-export const workerNotificationSchema = z.object({ notify: z.literal('ready') });
+/** The worker's lifecycle notifications (not responses; they carry no `requestId`).
+ *  `ready` announces the worker; `snapshot` carries the new serialisation after every successful
+ *  edit transaction, so the supervisor's last good state includes the edits (spec section 4.5:
+ *  "restarts the worker and reloads the last good snapshot"; task C4 part 1). */
+export const workerNotificationSchema = z.discriminatedUnion('notify', [
+  z.object({ notify: z.literal('ready') }),
+  z.object({
+    notify: z.literal('snapshot'),
+    revision: z.number().int().nonnegative(),
+    xml: z.string(),
+  }),
+]);
 export type WorkerNotification = z.infer<typeof workerNotificationSchema>;
 
 /** The result schema of every request type that has an implemented result payload. Request types
@@ -742,6 +823,14 @@ export const resultSchemaByType: Partial<Record<WorkerRequest['type'], z.ZodType
   'read.math': mathResultSchema,
   validate: validateResultSchema,
   'history.state': historyStateResultSchema,
+  'edit.setAttribute': editResultSchema,
+  'edit.clearAttribute': editResultSchema,
+  'edit.create': editResultSchema,
+  'edit.remove': editResultSchema,
+  'edit.duplicate': editResultSchema,
+  'edit.move': editResultSchema,
+  'history.undo': editResultSchema,
+  'history.redo': editResultSchema,
 };
 
 /** The result type of every implemented request type. */
@@ -762,6 +851,14 @@ export interface ResultTypeMap {
   'read.math': MathResult;
   validate: z.infer<typeof validateResultSchema>;
   'history.state': z.infer<typeof historyStateResultSchema>;
+  'edit.setAttribute': EditResult;
+  'edit.clearAttribute': EditResult;
+  'edit.create': EditResult;
+  'edit.remove': EditResult;
+  'edit.duplicate': EditResult;
+  'edit.move': EditResult;
+  'history.undo': EditResult;
+  'history.redo': EditResult;
 }
 
 /** What {@link parseWorkerResponse} answers: for an implemented request type, the validated

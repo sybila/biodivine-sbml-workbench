@@ -6,13 +6,14 @@
  * schemas, dispatches it, and answers with the typed response envelope. The UI thread never
  * loads the wasm module; this file is the only importer of `../wasm-pkg` in the app.
  *
- * Messages whose implementing task has not landed yet (the edit and history families, and the
- * `read.references` read) are answered with a typed `notImplemented` error, so the
+ * Messages whose implementing task has not landed yet (the formula, notes, rename and package
+ * edits, and the `read.references` read) are answered with a typed `notImplemented` error, so the
  * protocol surface is complete from task C0 on (spec section 4.3). The navigator reads
  * (`read.list`, `read.outline`, `read.search`) landed with task C1 (GC1A); the inspector reads
  * (`read.object`, `read.children`, `read.rawXml`) and the `read.list` filter/sort/columns
  * options landed with task C1 (GC1B); `read.math` — the formula tree behind F-MATH — landed with
- * task C3 (GC3).
+ * task C3 (GC3); the attribute-edit family and the snapshot history (`history.undo`/`redo`/
+ * `state`) landed with task C4 part 1 (GC4A, spec sections 4.6 and 8 F-EDIT).
  */
 
 import {
@@ -56,10 +57,35 @@ async function onMessage(data: unknown): Promise<void> {
   try {
     const result = await dispatch(request);
     respondOk(request.requestId, result);
+    // After every successful edit transaction, announce the new serialisation so the supervisor's
+    // last good state includes the edits (spec section 4.5; task C4 part 1).
+    if (TRANSACTIONAL_EDITS.has(request.type)) {
+      const xml = session.currentSnapshot;
+      if (xml !== null) {
+        self.postMessage({
+          notify: 'snapshot',
+          revision: session.currentRevision,
+          xml,
+        });
+      }
+    }
   } catch (error) {
     respondError(request.requestId, toWorkerError(error, request.type));
   }
 }
+
+/** The request types that are one edit transaction each (spec section 4.6): their success moves
+ *  the document, so the supervisor must hear about the new snapshot. */
+const TRANSACTIONAL_EDITS = new Set<WorkerRequest['type']>([
+  'edit.setAttribute',
+  'edit.clearAttribute',
+  'edit.create',
+  'edit.remove',
+  'edit.duplicate',
+  'edit.move',
+  'history.undo',
+  'history.redo',
+]);
 
 /** Dispatches one validated request. Every branch is explicit: an unlisted message is a protocol
  *  bug, and the `default` branch refuses it rather than guessing. */
@@ -127,25 +153,74 @@ async function dispatch(request: WorkerRequest): Promise<unknown> {
     case 'validate':
       return { revision: session.currentRevision, issues: session.validate() };
 
+    // --- The edit family (task C4 part 1; spec sections 4.3, 4.6, 8 F-EDIT) ---------------------
+    // Every branch is ONE transaction: the session applies it through a single `editApply` call,
+    // pushes the new serialisation onto the bounded snapshot history and answers the new revision
+    // plus the history state. The `afterEditTransaction` hook (spec section 8 F-VALIDATE) is the
+    // store's job, driven by these answers.
+    case 'edit.setAttribute': {
+      if (request.handle === undefined && request.path === undefined) {
+        throw new InvalidRequest('edit.setAttribute needs at least one of handle or path');
+      }
+      return await session.setAttribute(
+        { handle: request.handle, path: request.path },
+        request.name,
+        request.value,
+      );
+    }
+    case 'edit.clearAttribute': {
+      if (request.handle === undefined && request.path === undefined) {
+        throw new InvalidRequest('edit.clearAttribute needs at least one of handle or path');
+      }
+      return await session.clearAttribute(
+        { handle: request.handle, path: request.path },
+        request.name,
+      );
+    }
+    case 'edit.create':
+      return await session.create({
+        parentHandle: request.parentHandle,
+        parentPath: request.parentPath,
+        listName: request.listName,
+        kind: request.kind,
+        namespaceUri: request.namespaceUri,
+        initial: request.initial,
+        items: request.items,
+      });
+    case 'edit.remove': {
+      if (request.handle === undefined && request.path === undefined) {
+        throw new InvalidRequest('edit.remove needs at least one of handle or path');
+      }
+      return await session.remove({ handle: request.handle, path: request.path });
+    }
+    case 'edit.duplicate': {
+      if (request.handle === undefined && request.path === undefined) {
+        throw new InvalidRequest('edit.duplicate needs at least one of handle or path');
+      }
+      return await session.duplicate({ handle: request.handle, path: request.path });
+    }
+    case 'edit.move': {
+      if (request.handle === undefined && request.path === undefined) {
+        throw new InvalidRequest('edit.move needs at least one of handle or path');
+      }
+      return await session.move({ handle: request.handle, path: request.path }, request.newIndex);
+    }
+
+    // --- The snapshot history (task C4 part 1; spec section 4.6) --------------------------------
+    case 'history.undo':
+      return await session.undo();
+    case 'history.redo':
+      return await session.redo();
+    case 'history.state':
+      return session.historyState();
+
     // --- The families whose implementing task has not landed (spec section 9.1) ---------------
     case 'read.references': // C6 (needs B2/A4)
-    case 'edit.setAttribute': // C4
-    case 'edit.clearAttribute': // C4
-    case 'edit.create': // C4
-    case 'edit.remove': // C4
-    case 'edit.duplicate': // C4
-    case 'edit.move': // C4 (P2 reorder)
-    case 'edit.setMath': // C5 (needs B1/A3)
-    case 'edit.setNotes': // C4 (P1)
+    case 'edit.setMath': // C5 (formula editing; needs B1/A3)
+    case 'edit.setNotes': // C4 part 2 (P1)
     case 'edit.renameSid': // C6 (needs B2)
     case 'edit.enablePackage': // C8 (needs B3)
-    case 'history.undo': // C4 (spec section 4.6)
-    case 'history.redo': // C4
       throw new NotImplemented(request.type);
-    case 'history.state':
-      // Snapshot-based history (spec section 4.6) lands with C4; until then the state is honest:
-      // nothing to undo, nothing to redo, an empty window.
-      return { canUndo: false, canRedo: false, depth: 0 };
     default: {
       const exhaustive: never = request;
       throw new Error(`unhandled request ${JSON.stringify(exhaustive)}`);

@@ -1,0 +1,954 @@
+//! The app-specific edit helpers of the workbench (workbench spec, sections 4.3, 4.4 and 8
+//! F-EDIT; decision D22 in `docs/DECISIONS.md`).
+//!
+//! The thin binding layer deliberately defers every typed constructor and the object-graph
+//! mutations (create, remove, duplicate, move) to the editing work; this crate brings its own
+//! Rust, written on the typed library API and the XML DOM it is built on, exactly as spec section
+//! 4.4 allows ("add bulk helpers to `wasm/src/lib.rs` in the workbench ... and list them in
+//! `docs/ARCHITECTURE.md`").
+//!
+//! **The transport is text.** Every helper takes the document's XML text plus one edit request
+//! and answers the new XML text; the worker re-parses the answer and pushes it onto the snapshot
+//! history (spec section 4.6), which re-parses on every undo anyway. One request is one
+//! transaction: a `create` that carries a reaction with two reactants applies the whole subtree
+//! in a single call, so the multi-step edit is one history entry.
+//!
+//! The helpers never panic: every failure is an `EditError` with a kind the worker maps onto the
+//! protocol's error kinds (`notFound`, `valueError`, `invalidRequest`, `internal`).
+
+use std::collections::HashSet;
+
+use biodivine_lib_sbml::xml::{XmlElement, XmlWrapper};
+use biodivine_lib_sbml::Sbml;
+use biodivine_lib_xml_dom::{Namespace, QualifiedName};
+use serde_json::{json, Value};
+use wasm_bindgen::prelude::*;
+
+/* -------------------------------------------------------------------------------------------- */
+/* Errors                                                                                         */
+/* -------------------------------------------------------------------------------------------- */
+
+/** The failure kinds of an edit, spelled as the protocol's worker-error kinds (the worker maps
+ *  them in `rethrowEditError`). */
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EditErrorKind {
+    NotFound,
+    InvalidRequest,
+    ValueError,
+    Internal,
+}
+
+impl EditErrorKind {
+    fn as_str(self) -> &'static str {
+        match self {
+            EditErrorKind::NotFound => "notFound",
+            EditErrorKind::InvalidRequest => "invalidRequest",
+            EditErrorKind::ValueError => "valueError",
+            EditErrorKind::Internal => "internal",
+        }
+    }
+}
+
+/** One edit failure: a kind plus the message the UI shows. */
+#[derive(Debug)]
+pub struct EditError {
+    pub kind: EditErrorKind,
+    pub message: String,
+}
+
+impl EditError {
+    fn new(kind: EditErrorKind, message: impl Into<String>) -> Self {
+        EditError {
+            kind,
+            message: message.into(),
+        }
+    }
+
+    fn not_found(message: impl Into<String>) -> Self {
+        Self::new(EditErrorKind::NotFound, message)
+    }
+
+    fn invalid(message: impl Into<String>) -> Self {
+        Self::new(EditErrorKind::InvalidRequest, message)
+    }
+
+    fn value(message: impl Into<String>) -> Self {
+        Self::new(EditErrorKind::ValueError, message)
+    }
+
+    fn internal(message: impl Into<String>) -> Self {
+        Self::new(EditErrorKind::Internal, message)
+    }
+}
+
+impl From<biodivine_lib_xml_dom::XmlError> for EditError {
+    fn from(error: biodivine_lib_xml_dom::XmlError) -> Self {
+        EditError::internal(format!("the XML DOM refused the operation: {error}"))
+    }
+}
+
+impl From<EditError> for JsValue {
+    fn from(error: EditError) -> Self {
+        edit_error_js(&error)
+    }
+}
+
+/* -------------------------------------------------------------------------------------------- */
+/* Value syntax (the same patterns the library's validation layer checks)                         */
+/* -------------------------------------------------------------------------------------------- */
+
+/** The SId pattern of the library's validation layer (`src/core/validation`: SId = a letter or
+ *  `_`, then letters, digits and `_`). An SId-typed value that does not match is refused here, so
+ *  a malformed identifier never enters the document through an edit. */
+fn is_sid(value: &str) -> bool {
+    let mut chars = value.chars();
+    let Some(first) = chars.next() else {
+        return false;
+    };
+    if !first.is_ascii_alphabetic() && first != '_' {
+        return false;
+    }
+    chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/** The `metaid` pattern: an XML ID, whose character rule is the NCName rule — the same shape as
+ *  an SId for the workbench's purposes (the library's `matches_xml_id_pattern` validates the XML
+ *  NCName rule, which is this one). */
+fn is_xml_id(value: &str) -> bool {
+    is_sid(value)
+}
+
+/** The `sboTerm` pattern of the library's validation layer: `SBO:` plus exactly seven digits. */
+fn is_sbo_term(value: &str) -> bool {
+    let Some(rest) = value.strip_prefix("SBO:") else {
+        return false;
+    };
+    rest.len() == 7 && rest.bytes().all(|b| b.is_ascii_digit())
+}
+
+/** Validates one value against the syntax the manifest's type names. `None` (the worker did not
+ *  recognise the type, or the attribute is a plain string) accepts anything: the repair path has
+ *  to be able to write a raw string back. */
+fn validate_value(value_type: Option<&str>, value: &str) -> Result<(), EditError> {
+    match value_type {
+        Some("sid") | Some("SIdRef") | Some("SId") => {
+            if is_sid(value) {
+                Ok(())
+            } else {
+                Err(EditError::value(format!(
+                    "'{value}' is not a valid SId: an SId starts with a letter or '_' and \
+                     continues with letters, digits or '_' (no dots, dashes or colons)."
+                )))
+            }
+        }
+        Some("metaid") | Some("MetaId") => {
+            if is_xml_id(value) {
+                Ok(())
+            } else {
+                Err(EditError::value(format!(
+                    "'{value}' is not a valid metaid: it must be a valid XML name (NCName)."
+                )))
+            }
+        }
+        Some("sboterm") | Some("SboTerm") => {
+            if is_sbo_term(value) {
+                Ok(())
+            } else {
+                Err(EditError::value(format!(
+                    "'{value}' is not a valid SBO term: the form is 'SBO:' plus seven digits."
+                )))
+            }
+        }
+        _ => Ok(()),
+    }
+}
+
+/* -------------------------------------------------------------------------------------------- */
+/* Structural paths (the section 4.4 addresses; the same shape the binding layer's `path()`      */
+/* writes — every non-root segment is `tagName[index]`, the index among ALL element siblings)    */
+/* -------------------------------------------------------------------------------------------- */
+
+/** One parsed path segment: a tag name and, when the segment carries one, the sibling index. */
+struct PathSegment {
+    name: String,
+    index: Option<usize>,
+}
+
+fn parse_segment(segment: &str) -> Result<PathSegment, EditError> {
+    if let Some(open) = segment.find('[') {
+        if !segment.ends_with(']') {
+            return Err(EditError::invalid(format!(
+                "malformed structural path segment \"{segment}\""
+            )));
+        }
+        let name = &segment[..open];
+        let digits = &segment[open + 1..segment.len() - 1];
+        let Ok(index) = digits.parse::<usize>() else {
+            return Err(EditError::invalid(format!(
+                "malformed structural path segment \"{segment}\""
+            )));
+        };
+        if name.is_empty() {
+            return Err(EditError::invalid(format!(
+                "malformed structural path segment \"{segment}\""
+            )));
+        }
+        Ok(PathSegment {
+            name: name.to_string(),
+            index: Some(index),
+        })
+    } else {
+        Ok(PathSegment {
+            name: segment.to_string(),
+            index: None,
+        })
+    }
+}
+
+/** Resolves a structural path from the document root, mirroring the binding layer's `path()`:
+ *  the root segment carries no index and must match the root's tag name; every later segment is
+ *  `tagName[index]`, the index among the parent's element children. `None` at any step (or a
+ *  name mismatch) is a `notFound`. */
+fn resolve_path(root: &XmlElement, path: &str) -> Result<XmlElement, EditError> {
+    if path.is_empty() {
+        return Err(EditError::invalid("a structural path must not be empty"));
+    }
+    let segments: Vec<PathSegment> = path
+        .split('/')
+        .map(parse_segment)
+        .collect::<Result<Vec<_>, _>>()?;
+    let head = &segments[0];
+    if head.index.is_some() {
+        return Err(EditError::invalid(format!(
+            "the root segment of a structural path must not carry an index (\"{}\")",
+            head.name
+        )));
+    }
+    if root.tag_name() != head.name {
+        return Err(EditError::not_found(format!(
+            "the path's root segment \"{}\" does not match the document root \"{}\"",
+            head.name,
+            root.tag_name()
+        )));
+    }
+    let mut current = root.clone();
+    for segment in &segments[1..] {
+        let Some(index) = segment.index else {
+            return Err(EditError::not_found(format!(
+                "the path does not resolve: \"{}\" has no index on segment \"{}\"",
+                path, segment.name
+            )));
+        };
+        let child = current
+            .child_elements()
+            .into_iter()
+            .nth(index)
+            .ok_or_else(|| {
+                EditError::not_found(format!(
+                    "the path does not resolve: segment \"{}\" is past the end of its parent's \
+                     children",
+                    segment.name
+                ))
+            })?;
+        if child.tag_name() != segment.name {
+            return Err(EditError::not_found(format!(
+                "the path does not resolve: segment \"{}\" names a different element than its \
+                 position holds",
+                path
+            )));
+        }
+        current = child;
+    }
+    Ok(current)
+}
+
+/** The structural path of one element, in the binding layer's `path()` spelling (the same walk:
+ *  up through the parents, `tagName[index]` on every non-root segment). */
+fn structural_path(element: &XmlElement) -> String {
+    let mut segments: Vec<String> = Vec::new();
+    let mut current = Some(element.clone());
+    while let Some(element) = current {
+        let parent = element.parent();
+        match &parent {
+            Some(parent) => {
+                let index = parent
+                    .child_elements()
+                    .iter()
+                    .position(|sibling| sibling == &element)
+                    .unwrap_or(0);
+                segments.push(format!("{}[{index}]", element.tag_name()));
+            }
+            None => segments.push(element.tag_name()),
+        }
+        current = parent;
+    }
+    segments.reverse();
+    segments.join("/")
+}
+
+/* -------------------------------------------------------------------------------------------- */
+/* The edit request                                                                              */
+/* -------------------------------------------------------------------------------------------- */
+
+/** One `create` tree node: the element to create, optionally inside a named `listOf*` container
+ *  under the context element, with its attributes, its text content (a `<ci>1</ci>`, say) and its
+ *  own children. */
+struct CreateItem {
+    list_name: Option<String>,
+    kind: String,
+    namespace_uri: Option<String>,
+    initial: Vec<(String, String)>,
+    text: Option<String>,
+    items: Vec<CreateItem>,
+}
+
+fn string_field(value: &Value, field: &str) -> Result<String, EditError> {
+    match value.get(field) {
+        Some(Value::String(text)) => Ok(text.clone()),
+        Some(Value::Null) | None => Ok(String::new()),
+        Some(other) => Err(EditError::invalid(format!(
+            "the edit request's \"{field}\" must be a string, not {}",
+            value_kind(other)
+        ))),
+    }
+}
+
+fn optional_string(value: &Value, field: &str) -> Result<Option<String>, EditError> {
+    match value.get(field) {
+        Some(Value::String(text)) if !text.is_empty() => Ok(Some(text.clone())),
+        Some(Value::Null) | None => Ok(None),
+        Some(other) => Err(EditError::invalid(format!(
+            "the edit request's \"{field}\" must be a string or null, not {}",
+            value_kind(other)
+        ))),
+    }
+}
+
+fn value_kind(value: &Value) -> &'static str {
+    match value {
+        Value::Null => "null",
+        Value::Bool(_) => "a boolean",
+        Value::Number(_) => "a number",
+        Value::String(_) => "a string",
+        Value::Array(_) => "an array",
+        Value::Object(_) => "an object",
+    }
+}
+
+fn parse_attributes(value: Option<&Value>) -> Result<Vec<(String, String)>, EditError> {
+    let Some(Value::Object(map)) = value else {
+        return Ok(Vec::new());
+    };
+    let mut out = Vec::with_capacity(map.len());
+    for (name, raw) in map {
+        let Value::String(text) = raw else {
+            return Err(EditError::invalid(format!(
+                "the initial attribute \"{name}\" must be a string (the worker serialises every \
+                 value to its document text), not {}",
+                value_kind(raw)
+            )));
+        };
+        out.push((name.clone(), text.clone()));
+    }
+    Ok(out)
+}
+
+fn parse_create_item(value: &Value, depth: usize) -> Result<CreateItem, EditError> {
+    if depth > 8 {
+        return Err(EditError::invalid(
+            "the create request nests deeper than 8 levels",
+        ));
+    }
+    let kind = string_field(value, "kind")?;
+    if kind.is_empty() {
+        return Err(EditError::invalid(
+            "the create request's item has no \"kind\"",
+        ));
+    }
+    let items = match value.get("items") {
+        Some(Value::Array(array)) => array
+            .iter()
+            .map(|item| parse_create_item(item, depth + 1))
+            .collect::<Result<Vec<_>, _>>()?,
+        Some(Value::Null) | None => Vec::new(),
+        Some(other) => {
+            return Err(EditError::invalid(format!(
+                "the create request's \"items\" must be an array, not {}",
+                value_kind(other)
+            )))
+        }
+    };
+    Ok(CreateItem {
+        list_name: optional_string(value, "listName")?,
+        kind,
+        namespace_uri: optional_string(value, "namespaceUri")?,
+        initial: parse_attributes(value.get("initial"))?,
+        text: optional_string(value, "text")?,
+        items,
+    })
+}
+
+/** The parsed edit request: one operation, the unit of one transaction (one history entry). */
+enum EditRequest {
+    SetAttribute {
+        path: String,
+        name: String,
+        value: String,
+        value_type: Option<String>,
+    },
+    ClearAttribute {
+        path: String,
+        name: String,
+    },
+    Create {
+        parent_path: Option<String>,
+        item: CreateItem,
+    },
+    Remove {
+        path: String,
+    },
+    Duplicate {
+        path: String,
+    },
+    Move {
+        path: String,
+        new_index: usize,
+    },
+}
+
+fn parse_request(value: &Value) -> Result<EditRequest, EditError> {
+    let op = string_field(value, "op")?;
+    match op.as_str() {
+        "setAttribute" => Ok(EditRequest::SetAttribute {
+            path: string_field(value, "path")?,
+            name: string_field(value, "name")?,
+            value: string_field(value, "value")?,
+            value_type: optional_string(value, "valueType")?,
+        }),
+        "clearAttribute" => Ok(EditRequest::ClearAttribute {
+            path: string_field(value, "path")?,
+            name: string_field(value, "name")?,
+        }),
+        "create" => {
+            // The item may be nested under "item" or carried flat in the request (the worker's
+            // protocol message is flat: parentPath, listName, kind, namespaceUri, initial, items).
+            let item = match value.get("item") {
+                Some(item) => item,
+                None => value,
+            };
+            Ok(EditRequest::Create {
+                parent_path: optional_string(value, "parentPath")?,
+                item: parse_create_item(item, 0)?,
+            })
+        }
+        "remove" => Ok(EditRequest::Remove {
+            path: string_field(value, "path")?,
+        }),
+        "duplicate" => Ok(EditRequest::Duplicate {
+            path: string_field(value, "path")?,
+        }),
+        "move" => {
+            let new_index = match value.get("newIndex") {
+                Some(Value::Number(number)) => number
+                    .as_u64()
+                    .ok_or_else(|| EditError::invalid("\"newIndex\" must not be negative"))?
+                    as usize,
+                _ => {
+                    return Err(EditError::invalid(
+                        "the move request's \"newIndex\" must be a number",
+                    ))
+                }
+            };
+            Ok(EditRequest::Move {
+                path: string_field(value, "path")?,
+                new_index,
+            })
+        }
+        other => Err(EditError::invalid(format!(
+            "unknown edit operation \"{other}\" (the operations are setAttribute, \
+             clearAttribute, create, remove, duplicate and move)"
+        ))),
+    }
+}
+
+/* -------------------------------------------------------------------------------------------- */
+/* Element creation and namespace resolution                                                     */
+/* -------------------------------------------------------------------------------------------- */
+
+/** Splits a `kind` into its optional prefix and its local name. A `kind` without a prefix keeps
+ *  its whole name as the local name. */
+fn split_kind(kind: &str) -> (Option<&str>, &str) {
+    match kind.find(':') {
+        Some(position) => (Some(&kind[..position]), &kind[position + 1..]),
+        None => (None, kind),
+    }
+}
+
+/** Finds the in-scope binding of `uri` under `scope`: the namespace as it is bound there (with
+ *  its prefix when the document binds it under one). */
+fn namespace_binding_in_scope(
+    scope: &biodivine_lib_xml_dom::Element,
+    uri: &str,
+) -> Option<Namespace> {
+    for (_prefix, binding) in scope.namespaces_in_scope() {
+        if let Some(binding) = binding {
+            if binding.uri() == uri {
+                return Some(binding);
+            }
+        }
+    }
+    None
+}
+
+/** Creates one element with the local name `local` in the namespace `namespace_uri` (when given),
+ *  resolving the namespace against the scope of `scope`:
+ *
+ *  - no URI: an unqualified name, which inherits the default namespace of where it is attached
+ *    (the core elements of an SBML document);
+ *  - a URI bound in scope under a **prefix**: the name carries that prefix;
+ *  - a URI bound in scope as the **default**: the unqualified name inherits it;
+ *  - a URI **not** in scope: the element is created unqualified and the URI is declared as its
+ *    default namespace on the element itself — the spelling SBML documents use for a fresh
+ *    `<math xmlns="http://www.w3.org/1998/Math/MathML">`, and what lets the element's children
+ *    (a `<ci>`, say) resolve the same URI without a prefix.
+ */
+fn create_element(
+    scope: &biodivine_lib_xml_dom::Element,
+    local: &str,
+    namespace_uri: Option<&str>,
+) -> Result<biodivine_lib_xml_dom::Element, EditError> {
+    let name = QualifiedName::without_namespace(local).map_err(|error| {
+        EditError::value(format!("\"{local}\" is not a valid element name: {error}"))
+    })?;
+    let Some(uri) = namespace_uri else {
+        return Ok(scope.document().create_element(name));
+    };
+    if let Some(binding) = namespace_binding_in_scope(scope, uri) {
+        if binding.prefix().is_some() {
+            let qualified = QualifiedName::with_namespace(local, &binding).map_err(|error| {
+                EditError::value(format!("\"{local}\" is not a valid element name: {error}"))
+            })?;
+            return Ok(scope.document().create_element(qualified));
+        }
+        // Bound as the default namespace: the unqualified name inherits it where it is attached.
+        return Ok(scope.document().create_element(name));
+    }
+    let element = scope.document().create_element(name);
+    let declared = Namespace::without_prefix(uri).map_err(|error| {
+        EditError::internal(format!("the namespace URI is not usable: {error}"))
+    })?;
+    XmlElement::new(element.clone()).ensure_namespace(&declared);
+    Ok(element)
+}
+
+/** The `listOf*` container of `list_name` under `parent`, created (with its namespace resolved
+ *  like any element's) when the parent does not have it yet. */
+fn ensure_list_container(
+    parent: &XmlElement,
+    list_name: &str,
+    namespace_uri: Option<&str>,
+) -> Result<XmlElement, EditError> {
+    if let Some(existing) = parent
+        .child_elements()
+        .into_iter()
+        .find(|child| child.tag_name() == list_name)
+    {
+        return Ok(existing);
+    }
+    let element = create_element(parent.element(), list_name, namespace_uri)?;
+    parent.element().node().append_child(element.node());
+    Ok(XmlElement::new(element))
+}
+
+/** Creates one `create` tree node under `context`: the `listOf*` container when the item names
+ *  one, the element itself with its attributes, then its own items, and finally attaches the
+ *  element (its children came along inside it). Answers the created element. */
+fn create_subtree(context: &XmlElement, item: &CreateItem) -> Result<XmlElement, EditError> {
+    let target = match &item.list_name {
+        Some(list_name) => {
+            ensure_list_container(context, list_name, item.namespace_uri.as_deref())?
+        }
+        None => context.clone(),
+    };
+    let (prefix, _) = split_kind(&item.kind);
+    // A prefixed kind with no explicit URI: try the prefix's in-scope binding. (The explicit URI
+    // wins when both are given; the common path below resolves it like any namespace.)
+    if let (Some(prefix_name), None) = (prefix, item.namespace_uri.as_deref()) {
+        let bound = target
+            .element()
+            .namespaces_in_scope()
+            .into_iter()
+            .find(|(binding_prefix, _)| {
+                binding_prefix
+                    .as_ref()
+                    .is_some_and(|name| name.as_str() == prefix_name)
+            })
+            .and_then(|(_, binding)| binding);
+        match bound {
+            Some(binding) => {
+                return create_subtree_with(item, &target, Some(binding.uri().to_string()));
+            }
+            None => {
+                return Err(EditError::value(format!(
+                    "the namespace of \"{}\" is not declared in this document; enable the \
+                     package first (that control lands with task C8)",
+                    item.kind
+                )));
+            }
+        }
+    }
+    create_subtree_with(item, &target, item.namespace_uri.clone())
+}
+
+fn create_subtree_with(
+    item: &CreateItem,
+    target: &XmlElement,
+    namespace_uri: Option<String>,
+) -> Result<XmlElement, EditError> {
+    let (_, local) = split_kind(&item.kind);
+    let element = create_element(target.element(), local, namespace_uri.as_deref())?;
+    let element = XmlElement::new(element);
+    for (name, value) in &item.initial {
+        set_attribute_raw(&element, name, value)?;
+    }
+    if let Some(text) = &item.text {
+        element.element().set_text_content(text)?;
+    }
+    for child in &item.items {
+        create_subtree(&element, child)?;
+    }
+    target
+        .element()
+        .node()
+        .append_child(element.element().node());
+    Ok(element)
+}
+
+/** Sets one unqualified attribute, validating the name. (Namespaced attribute editing — a
+ *  `qual:id`, say — is out of this task's scope and answered with an honest refusal; the form
+ *  shows those attributes read-only until it lands.) */
+fn set_attribute_raw(element: &XmlElement, name: &str, value: &str) -> Result<(), EditError> {
+    if name.contains(':') {
+        return Err(EditError::value(format!(
+            "editing the namespaced attribute \"{name}\" is not supported yet (it arrives with \
+             task C8); the attribute is shown read-only until then"
+        )));
+    }
+    let qualified = QualifiedName::without_namespace(name).map_err(|error| {
+        EditError::value(format!("\"{name}\" is not a valid attribute name: {error}"))
+    })?;
+    element
+        .element()
+        .set_attribute_checked(qualified, value)
+        .map_err(|error| {
+            EditError::value(format!("the attribute \"{name}\" was refused: {error}"))
+        })?;
+    Ok(())
+}
+
+/* -------------------------------------------------------------------------------------------- */
+/* The operations                                                                                */
+/* -------------------------------------------------------------------------------------------- */
+
+fn op_set_attribute(
+    root: &XmlElement,
+    path: &str,
+    name: &str,
+    value: &str,
+    value_type: Option<&str>,
+) -> Result<(), EditError> {
+    let element = resolve_path(root, path)?;
+    validate_value(value_type, value)?;
+    set_attribute_raw(&element, name, value)
+}
+
+fn op_clear_attribute(root: &XmlElement, path: &str, name: &str) -> Result<(), EditError> {
+    let element = resolve_path(root, path)?;
+    if name.contains(':') {
+        return Err(EditError::value(format!(
+            "clearing the namespaced attribute \"{name}\" is not supported yet (it arrives with \
+             task C8)"
+        )));
+    }
+    let qualified = QualifiedName::without_namespace(name).map_err(|error| {
+        EditError::value(format!("\"{name}\" is not a valid attribute name: {error}"))
+    })?;
+    element.element().remove_attribute(&qualified);
+    Ok(())
+}
+
+fn op_create(
+    root: &XmlElement,
+    parent_path: Option<&str>,
+    item: &CreateItem,
+) -> Result<Value, EditError> {
+    let parent = match parent_path {
+        Some(path) => resolve_path(root, path)?,
+        None => {
+            // The default parent of an unaddressed `create`: the root for a `<model>` (a document
+            // has at most one, and the blank document does not have it yet), the `<model>` for
+            // everything else.
+            if split_kind(&item.kind).1 == "model" {
+                root.clone()
+            } else {
+                root.child_elements()
+                    .into_iter()
+                    .find(|child| child.tag_name() == "model")
+                    .ok_or_else(|| {
+                        EditError::not_found(
+                            "the document has no <model> element to create the object in; \
+                             address the parent explicitly",
+                        )
+                    })?
+            }
+        }
+    };
+    let created = create_subtree(&parent, item)?;
+    Ok(json!({ "kind": "created", "path": structural_path(&created) }))
+}
+
+fn op_remove(root: &XmlElement, path: &str) -> Result<(), EditError> {
+    let element = resolve_path(root, path)?;
+    if element.parent().is_none() {
+        return Err(EditError::invalid(
+            "the document root cannot be removed; close the document instead",
+        ));
+    }
+    element.element().node().detach();
+    Ok(())
+}
+
+/** Every `id`/`metaid` value of the document (the uniqueness pool the duplicate renaming avoids
+ *  colliding with: SIds are unique inside a model and metaids across the document, so the pool
+ *  is deliberately the larger of the two). */
+fn taken_identifiers(root: &XmlElement) -> HashSet<String> {
+    let mut taken = HashSet::new();
+    let mut stack = vec![root.clone()];
+    while let Some(element) = stack.pop() {
+        for (name, value) in element.element().attributes() {
+            let local = name.local_name_str();
+            if local == "id" || local == "metaid" {
+                taken.insert(value.as_str().to_string());
+            }
+        }
+        stack.extend(element.child_elements());
+    }
+    taken
+}
+
+fn op_duplicate(root: &XmlElement, path: &str) -> Result<Value, EditError> {
+    let element = resolve_path(root, path)?;
+    let parent = element.parent().ok_or_else(|| {
+        EditError::invalid("the document root cannot be duplicated; open a new document instead")
+    })?;
+    let clone = element.element().deep_clone()?;
+
+    // Fresh identifiers: every `id`/`metaid` in the clone gets `<old>_copy` (then `_copy2`,
+    // `_copy3`, ... until it is free). The references INSIDE the clone still point at the
+    // original objects — rewiring them is the rename refactoring of task C6 (needs B2); the UI
+    // says so next to the Duplicate button.
+    let mut taken = taken_identifiers(root);
+    let mut renamed: Vec<Value> = Vec::new();
+    // The walk starts at the clone itself (Element is a cheap handle to the arena node, so the
+    // clone and everything reached through it are the node that will be inserted).
+    let mut walk = vec![clone.clone()];
+    while let Some(element) = walk.pop() {
+        walk.extend(element.child_elements());
+        for (name, value) in element.attributes() {
+            let local = name.local_name_str();
+            if local != "id" && local != "metaid" {
+                continue;
+            }
+            let old = value.as_str().to_string();
+            let mut candidate = format!("{old}_copy");
+            let mut counter = 2;
+            while taken.contains(&candidate) {
+                candidate = format!("{old}_copy{counter}");
+                counter += 1;
+            }
+            taken.insert(candidate.clone());
+            element.remove_attribute(&name);
+            element
+                .set_attribute_checked(name.clone(), &candidate)
+                .map_err(|error| {
+                    EditError::internal(format!("the duplicated identifier was refused: {error}"))
+                })?;
+            renamed.push(json!({ "old": old, "new": candidate }));
+        }
+    }
+
+    // The clone lands directly after the original in the same list (or at the end of the parent
+    // when the original was the last child).
+    let siblings = parent.element().node().child_elements();
+    let position = siblings
+        .iter()
+        .position(|sibling| sibling.node().ptr_eq(&element.element().node()));
+    match position {
+        Some(position) if position + 1 < siblings.len() => {
+            parent
+                .element()
+                .node()
+                .insert_before(siblings[position + 1].node(), clone.node());
+        }
+        _ => parent.element().node().append_child(clone.node()),
+    }
+    Ok(json!({
+        "kind": "duplicated",
+        "path": structural_path(&XmlElement::new(clone)),
+        "renamed": renamed,
+    }))
+}
+
+fn op_move(root: &XmlElement, path: &str, new_index: usize) -> Result<(), EditError> {
+    let element = resolve_path(root, path)?;
+    let parent = element.parent().ok_or_else(|| {
+        EditError::invalid("the document root cannot be moved; it has no siblings")
+    })?;
+    element.element().node().detach();
+    // `new_index` is the position among the parent's element children AFTER the move (the list
+    // without the element itself); past the end means "append".
+    let children = parent.element().node().child_elements();
+    let index = new_index.min(children.len());
+    if index >= children.len() {
+        parent
+            .element()
+            .node()
+            .append_child(element.element().node());
+    } else {
+        parent
+            .element()
+            .node()
+            .insert_before(children[index].node(), element.element().node());
+    }
+    Ok(())
+}
+
+/* -------------------------------------------------------------------------------------------- */
+/* The entry points                                                                              */
+/* -------------------------------------------------------------------------------------------- */
+
+/** The core of `editApply`, without any wasm type in its signature (so the worker's Node tests
+ *  and any future host-side use share one code path). Applies ONE operation to the document text
+ *  and answers a JSON envelope: `{"xml": <the new document text>, "result": <the operation's
+ *  result: kind/path/renamed>}`. */
+pub fn apply_edit(text: &str, request_json: &str) -> Result<String, EditError> {
+    let request: Value = serde_json::from_str(request_json).map_err(|error| {
+        EditError::invalid(format!("the edit request is not valid JSON: {error}"))
+    })?;
+    let request = parse_request(&request)?;
+    let document = Sbml::read_str(text)
+        .map_err(|error| EditError::internal(format!("the document could not be read: {error}")))?;
+    let root: XmlElement = document.xml_element().clone();
+    let result = match request {
+        EditRequest::SetAttribute {
+            path,
+            name,
+            value,
+            value_type,
+        } => {
+            op_set_attribute(&root, &path, &name, &value, value_type.as_deref())?;
+            json!({ "kind": "done" })
+        }
+        EditRequest::ClearAttribute { path, name } => {
+            op_clear_attribute(&root, &path, &name)?;
+            json!({ "kind": "done" })
+        }
+        EditRequest::Create { parent_path, item } => {
+            op_create(&root, parent_path.as_deref(), &item)?
+        }
+        EditRequest::Remove { path } => {
+            op_remove(&root, &path)?;
+            json!({ "kind": "done" })
+        }
+        EditRequest::Duplicate { path } => op_duplicate(&root, &path)?,
+        EditRequest::Move { path, new_index } => {
+            op_move(&root, &path, new_index)?;
+            json!({ "kind": "done" })
+        }
+    };
+    let xml = document.to_xml_string().map_err(|error| {
+        EditError::internal(format!("the document could not be written: {error}"))
+    })?;
+    Ok(json!({ "xml": xml, "result": result }).to_string())
+}
+
+/** The blank Level 3 Version 2 document of spec section 8 F-EDIT "New model": a blank L3V2
+ *  document WITH a model and one compartment (the binding layer's `createBlank` yields the empty
+ *  root; this is the document the app's New menu item opens). It validates cleanly — the unit
+ *  test `tests/workerEdits.test.ts` pins that. */
+#[wasm_bindgen(js_name = createBlankModelXml)]
+pub fn create_blank_model_xml() -> Result<String, JsValue> {
+    let document = Sbml::default();
+    let text = document
+        .to_xml_string()
+        .map_err(|error| edit_error_js(&EditError::internal(error.to_string())))?;
+    let with_model = unwrap_edit_xml(apply_edit(
+        &text,
+        &json!({
+            "op": "create",
+            "kind": "model",
+            "initial": { "id": "model_1" },
+        })
+        .to_string(),
+    )?)?;
+    let root: XmlElement = Sbml::read_str(&with_model)
+        .map_err(|error| EditError::internal(error.to_string()))?
+        .into();
+    let model = root
+        .child_elements()
+        .into_iter()
+        .find(|child| child.tag_name() == "model")
+        .ok_or_else(|| EditError::internal("the created document has no <model>"))?;
+    let with_compartment = unwrap_edit_xml(apply_edit(
+        &with_model,
+        &json!({
+            "op": "create",
+            "parentPath": structural_path(&model),
+            "item": {
+                "listName": "listOfCompartments",
+                "kind": "compartment",
+                "initial": { "id": "compartment_1", "constant": "true" },
+            },
+        })
+        .to_string(),
+    )?)?;
+    Ok(with_compartment)
+}
+
+/** Pulls the new document text out of the `apply_edit` envelope. */
+fn unwrap_edit_xml(envelope: String) -> Result<String, EditError> {
+    let parsed: Value = serde_json::from_str(&envelope)
+        .map_err(|error| EditError::internal(format!("the edit envelope is broken: {error}")))?;
+    parsed
+        .get("xml")
+        .and_then(Value::as_str)
+        .map(str::to_string)
+        .ok_or_else(|| EditError::internal("the edit envelope carries no \"xml\""))
+}
+
+/** Applies one edit request to the document text and answers the JSON envelope
+ *  `{"xml": <new document text>, "result": ...}` (see {@link apply_edit}).
+ *
+ *  The failure is thrown as a plain object `{ name: "SbmlEditError", kind, message }`; the
+ *  worker's `rethrowEditError` maps the kind onto the protocol's error classes. */
+#[wasm_bindgen(js_name = editApply)]
+pub fn edit_apply(text: &str, request_json: &str) -> Result<String, JsValue> {
+    Ok(apply_edit(text, request_json)?)
+}
+
+/** Builds the thrown error object: `{ name: "SbmlEditError", kind, message }`. */
+fn edit_error_js(error: &EditError) -> JsValue {
+    let object = js_sys::Object::new();
+    let _ = js_sys::Reflect::set(&object, &"name".into(), &JsValue::from_str("SbmlEditError"));
+    let _ = js_sys::Reflect::set(
+        &object,
+        &"kind".into(),
+        &JsValue::from_str(error.kind.as_str()),
+    );
+    let _ = js_sys::Reflect::set(
+        &object,
+        &"message".into(),
+        &JsValue::from_str(&error.message),
+    );
+    object.into()
+}

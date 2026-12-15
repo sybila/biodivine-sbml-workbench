@@ -33,3 +33,9 @@ another source, so no third-party licence chain applies:
   the qual `transition` of `apoptosis_stable.sbml`, has no recorded redistribution chain —
   decision D4 — so it is not used for committed screenshots). Validated: 0 issues, stable round
   trip. Opened by `scripts/take-screenshots.mjs` through the file picker.
+- `readme_compartment_selfauthored.xml` (task C4 part 1) — the library README's own repair
+  example ("Validate and repair a model" in `biodivine-lib-sbml/README.md`), reproduced verbatim:
+  a model whose one compartment omits the required `constant` attribute, so validation reports
+  rule 20517 (plus its not-validated note). The document is self-authored by the library (no
+  third-party source, no licence chain). It drives the F-EDIT acceptance criterion "repairing
+  the README example (missing `constant` on a compartment) through the form clears rule 20517".

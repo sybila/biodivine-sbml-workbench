@@ -44,6 +44,33 @@ export class HandleNotFound extends Error {
   }
 }
 
+/** Maps a thrown edit-helper failure (the wasm edit helpers throw a plain object
+ *  `{ name: "SbmlEditError", kind, message }` — decision D22) onto the protocol's error classes,
+ *  so `toWorkerError` answers the right kind: `notFound`, `invalidRequest` or `valueError`. Any
+ *  other thrown value passes through untouched. */
+export function rethrowEditError(error: unknown): never {
+  if (typeof error === 'object' && error !== null && 'name' in error) {
+    const record = error as { name?: unknown; kind?: unknown; message?: unknown };
+    if (record.name === 'SbmlEditError') {
+      const message = typeof record.message === 'string' ? record.message : 'the edit failed';
+      switch (record.kind) {
+        case 'notFound':
+          throw new HandleNotFound(message);
+        case 'invalidRequest':
+          throw new InvalidRequest(message);
+        case 'valueError': {
+          const valueError = new Error(message);
+          valueError.name = 'SbmlValueError';
+          throw valueError;
+        }
+        default:
+          break;
+      }
+    }
+  }
+  throw error;
+}
+
 /** Maps a thrown value to the protocol's error shape. `requestType` selects the parse-vs-value
  *  distinction for a `session.open` failure (a document that is not well-formed XML is a parse
  *  error; a broken value elsewhere is a value error). */

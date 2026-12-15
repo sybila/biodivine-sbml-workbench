@@ -892,3 +892,155 @@
 .issueRowActive .issueElementLink {
   color: var(--info);
 }
+
+/* ── Editable attribute fields (task C4 part 1, spec section 8 F-EDIT) ─────────────────────── */
+
+.fieldWrapper {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  align-items: flex-start;
+  max-width: 100%;
+}
+
+.fieldEditor {
+  display: inline-flex;
+  gap: 0.25rem;
+  align-items: center;
+}
+
+.fieldInput {
+  font-family: var(--mono);
+  font-size: 0.85rem;
+  padding: 0.15rem 0.35rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--text);
+  min-width: 8rem;
+  max-width: 100%;
+}
+
+.fieldInput:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.fieldInputMalformed {
+  border-color: var(--error);
+  background: var(--error-soft);
+}
+
+.fieldInput:disabled,
+.fieldCheck input:disabled {
+  opacity: 0.6;
+}
+
+.fieldCheck input {
+  width: 1rem;
+  height: 1rem;
+  accent-color: var(--accent);
+}
+
+.fieldAbsent {
+  display: inline-flex;
+  gap: 0.4rem;
+  align-items: center;
+}
+
+.fieldSet,
+.fieldClear {
+  font-size: 0.72rem;
+  padding: 0.05rem 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-raised);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.fieldSet:hover,
+.fieldClear:hover {
+  color: var(--text);
+  border-color: var(--accent);
+}
+
+.fieldError {
+  color: var(--error);
+  font-size: 0.78rem;
+}
+
+.malformedValue {
+  color: var(--error);
+  font-size: 0.78rem;
+}
+
+.packageTag {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  padding: 0 0.3rem;
+  margin-left: 0.35rem;
+}
+
+.dangerButton {
+  background: var(--error);
+  color: #ffffff;
+  border: 1px solid var(--error);
+  border-radius: 4px;
+  padding: 0.25rem 0.75rem;
+  cursor: pointer;
+}
+
+.dangerButton:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+[data-theme='dark'] .dangerButton {
+  color: #1a0505;
+}
+
+.confirmActions {
+  display: flex;
+  gap: 0.5rem;
+  justify-content: flex-end;
+  margin-top: 0.75rem;
+}
+
+.createDialog {
+  max-width: 34rem;
+  max-height: 80vh;
+  overflow-y: auto;
+}
+
+.createField {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  margin-top: 0.5rem;
+}
+
+.referenceFieldset {
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  margin-top: 0.6rem;
+  padding: 0.4rem 0.6rem;
+}
+
+.referenceRow {
+  display: flex;
+  gap: 0.35rem;
+  align-items: center;
+  margin: 0.25rem 0;
+}
+
+.stoichInput {
+  min-width: 6rem;
+  max-width: 8rem;
+}
+
+.createOptional {
+  margin-top: 0.6rem;
+}

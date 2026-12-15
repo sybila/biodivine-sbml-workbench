@@ -38,6 +38,10 @@ export function App() {
   const issuesPanelOpen = useWorkbench((state) => state.issuesPanelOpen);
   const toggleIssuesPanel = useWorkbench((state) => state.toggleIssuesPanel);
   const nextIssue = useWorkbench((state) => state.nextIssue);
+  const dirty = useWorkbench((state) => state.dirty);
+  const fileName = useWorkbench((state) => state.document?.fileName ?? null);
+  const undo = useWorkbench((state) => state.undo);
+  const redo = useWorkbench((state) => state.redo);
 
   const [galleryOpen, setGalleryOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -65,6 +69,39 @@ export function App() {
       root.setAttribute('data-theme', theme);
     }
   }, [theme]);
+
+  // The dirty marker and the close guard (task C4 part 1, spec section 8 F-EDIT: "The window
+  // title and tab show a dirty marker, and closing with unsaved changes asks for confirmation").
+  // The handler is ASSIGNED to `window.onbeforeunload` (not added as a listener), so the e2e can
+  // verify its registration and exercise it — the method is recorded in the TASK-LOG block.
+  useEffect(() => {
+    const base = 'SBML Workbench';
+    window.document.title = fileName === null ? base : `${fileName} — ${base}`;
+    if (dirty) {
+      window.document.title = `● ${window.document.title}`;
+    }
+  }, [dirty, fileName]);
+
+  useEffect(() => {
+    if (!dirty) {
+      window.onbeforeunload = null;
+      return;
+    }
+    const handler = (event: BeforeUnloadEvent): string => {
+      // The legacy returnValue signal is what Chromium and Firefox still honour for the native
+      // confirmation; `preventDefault` and the returned string are the modern spellings of the
+      // same intent. (The handler must return the MESSAGE, not `event.returnValue`: reading the
+      // property back answers `!defaultPrevented`, a boolean, not the string.)
+      event.preventDefault();
+      const message = 'The document has edits that were not saved.';
+      event.returnValue = message;
+      return message;
+    };
+    window.onbeforeunload = handler;
+    return () => {
+      window.onbeforeunload = null;
+    };
+  }, [dirty]);
 
   // The hidden file input of the "Open…" menu item and the Ctrl/Cmd+O shortcut.
   const pickFile = useCallback(() => {
@@ -149,6 +186,29 @@ export function App() {
         pickFile();
         return;
       }
+      // Undo / redo (spec section 7.2; the snapshot history of section 4.6). Inside a field the
+      // browser's own undo owns Ctrl/Cmd+Z — the document undo is for the panes (decision D23's
+      // counterpart: the field keeps its draft, the document keeps its history).
+      if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 'z') {
+        if (inField) {
+          return;
+        }
+        event.preventDefault();
+        if (event.shiftKey) {
+          void redo();
+        } else {
+          void undo();
+        }
+        return;
+      }
+      if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 'y') {
+        if (inField) {
+          return;
+        }
+        event.preventDefault();
+        void redo();
+        return;
+      }
       if (event.key === 'F8') {
         // Next issue: works even from a field (a function key never collides with typing).
         event.preventDefault();
@@ -180,7 +240,16 @@ export function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [pickFile, shortcutsOpen, galleryOpen, issuesPanelOpen, toggleIssuesPanel, nextIssue]);
+  }, [
+    pickFile,
+    shortcutsOpen,
+    galleryOpen,
+    issuesPanelOpen,
+    toggleIssuesPanel,
+    nextIssue,
+    undo,
+    redo,
+  ]);
 
   // A route that names a group or an object only makes sense with a document open; with none,
   // the welcome view shows (and the store's route stays as the URL says, so a reload after the

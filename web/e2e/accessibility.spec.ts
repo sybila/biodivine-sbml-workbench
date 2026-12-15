@@ -119,3 +119,60 @@ test('no serious or critical axe violations with the issues drawer open (task C2
     JSON.stringify(gutterSerious),
   ).toEqual([]);
 });
+
+test('no serious or critical axe violations in the editing states (task C4 part 1)', async ({
+  page,
+}) => {
+  // The blank model document: the overview with its "Create an object" section.
+  await page.goto('/');
+  await page.getByTestId('file-menu').click();
+  await page.getByTestId('new-document').click();
+  await expect(page.getByTestId('summary-model-id')).toHaveText('model_1', { timeout: 20_000 });
+
+  const overviewState = await new AxeBuilder({ page }).analyze();
+  const overviewSerious = overviewState.violations.filter(
+    (violation) => violation.impact === 'serious' || violation.impact === 'critical',
+  );
+  expect(overviewSerious.map((violation) => violation.id)).toEqual([]);
+
+  // The create dialog open (the reaction flavour: the reference fieldsets add the most markup).
+  await page.getByTestId('create-from-overview-reaction').click();
+  await expect(page.getByTestId('create-dialog')).toBeVisible();
+  await page.getByTestId('create-add-reactants').click();
+  const createDialogState = await new AxeBuilder({ page }).analyze();
+  const createSerious = createDialogState.violations.filter(
+    (violation) => violation.impact === 'serious' || violation.impact === 'critical',
+  );
+  expect(
+    createSerious.map((violation) => violation.id),
+    JSON.stringify(createSerious),
+  ).toEqual([]);
+  await page.getByTestId('create-cancel').click();
+
+  // The inspector with the editable form and the delete confirmation dialog.
+  await page.evaluate(() => {
+    window.location.hash = '#/group/compartments';
+  });
+  await expect(page.getByTestId('table-row').first()).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId('table-row').first().click();
+  await expect(page.getByTestId('inspector-form')).toBeVisible({ timeout: 10_000 });
+  const formState = await new AxeBuilder({ page }).analyze();
+  const formSerious = formState.violations.filter(
+    (violation) => violation.impact === 'serious' || violation.impact === 'critical',
+  );
+  expect(
+    formSerious.map((violation) => violation.id),
+    JSON.stringify(formSerious),
+  ).toEqual([]);
+
+  await page.getByTestId('delete-object').click();
+  await expect(page.getByTestId('confirm-dialog')).toBeVisible();
+  const confirmState = await new AxeBuilder({ page }).analyze();
+  const confirmSerious = confirmState.violations.filter(
+    (violation) => violation.impact === 'serious' || violation.impact === 'critical',
+  );
+  expect(
+    confirmSerious.map((violation) => violation.id),
+    JSON.stringify(confirmSerious),
+  ).toEqual([]);
+});

@@ -30,6 +30,7 @@ import {
 } from '../lib/tableColumns';
 import { rowPathOfPath } from '../lib/issues';
 import { formatReactionEquation } from '../lib/reactionEquation';
+import { CreateObjectDialog } from './CreateObjectDialog';
 import type { AttributeValueRead, ListRow, OutlineGroup } from '../protocol/messages';
 
 /** The page size of one `read.list` request: big enough that scrolling a 5 000-row model needs a
@@ -204,9 +205,13 @@ export function GroupTableView({
   const revision = useWorkbench((state) => state.document?.revision ?? -1);
   const fetchList = useWorkbench((state) => state.fetchList);
   const navigate = useWorkbench((state) => state.navigate);
+  /** The unmodelled-level gate (spec section 8 F-OPEN): no resolved model → read-only. */
+  const readOnlyLevel = useWorkbench((state) => state.document?.summary.hasModel === false);
 
   const [filterInput, setFilterInput] = useState('');
   const [debouncedFilter, setDebouncedFilter] = useState('');
+  /** The "Add …" dialog is open (task C4 part 1, spec section 8 F-EDIT). */
+  const [createOpen, setCreateOpen] = useState(false);
   const [sort, setSort] = useState<{ by: string; direction: 'asc' | 'desc' }>({
     by: 'index',
     direction: 'asc',
@@ -528,6 +533,37 @@ export function GroupTableView({
           </span>
         </h2>
         <div className={styles.tableControls}>
+          {/* The Add control lands with task C4 part 1 (spec section 8 F-EDIT); an unmodelled
+              level (no resolved model) stays read-only (spec section 8 F-OPEN). */}
+          {group.packageName === 'core' && !readOnlyLevel ? (
+            <button
+              type="button"
+              className={styles.pickerButton}
+              data-testid="add-object-button"
+              title={`Create a new ${group.itemKind} (one transaction; undo removes it in one step)`}
+              onClick={() => setCreateOpen(true)}
+            >
+              + Add {group.itemKind}
+            </button>
+          ) : readOnlyLevel ? (
+            <button
+              type="button"
+              className={styles.pickerButton}
+              disabled
+              title="This document's level is not modelled by the library, so it opens read-only (spec section 8 F-OPEN)"
+            >
+              + Add {group.itemKind}
+            </button>
+          ) : (
+            <button
+              type="button"
+              className={styles.pickerButton}
+              disabled
+              title="Creating objects of a package arrives with task C8 (enable package)"
+            >
+              + Add {group.itemKind}
+            </button>
+          )}
           <label className={styles.filterLabel}>
             Filter (id, name)
             <input
@@ -708,6 +744,9 @@ export function GroupTableView({
         <p className={styles.tableNote} data-testid="table-empty">
           {total === 0 ? 'The document has no rows in this group.' : 'No rows match the filter.'}
         </p>
+      ) : null}
+      {createOpen && group.packageName === 'core' ? (
+        <CreateObjectDialog group={group} onClose={() => setCreateOpen(false)} />
       ) : null}
     </div>
   );

@@ -167,6 +167,16 @@ export class WorkerSupervisor {
 
     const notification = workerNotificationSchema.safeParse(data);
     if (notification.success) {
+      if (notification.data.notify === 'snapshot') {
+        // The new serialisation after a successful edit transaction becomes the last good state,
+        // so a worker restart restores the EDITS, not just the last open (spec section 4.5).
+        this.lastGood = {
+          blank: false,
+          text: notification.data.xml,
+          fileName: this.lastGood?.fileName ?? null,
+        };
+        return;
+      }
       if (this.currentStatus !== 'failed') {
         this.setStatus('ready');
       }

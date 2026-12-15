@@ -29,6 +29,8 @@ import { renderStatement } from '../lib/annotations';
 import { markIssueLines, type IssueLineMark } from '../lib/issueLines';
 import { severityIcon } from '../lib/issues';
 import { MathFieldView } from '../math/MathFieldView';
+import { EditableAttribute } from '../components/EditableAttribute';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import type { HashRoute } from '../lib/hashRoute';
 import type { ManifestClass } from '../lib/manifest';
 import type { Issue, ObjectAttribute, ObjectResult, OutlineResult } from '../protocol/messages';
@@ -215,6 +217,16 @@ function ObjectDetails({
 }) {
   const issues = useWorkbench((state) => state.issues);
   const issuesRevision = useWorkbench((state) => state.issuesRevision);
+  // The unmodelled-level gate (spec section 8 F-OPEN): a Level 1/2 document resolves no model,
+  // so the workbench shows it with the library's notice and READ-ONLY generic views — the edit
+  // controls stay hidden (the library's object model describes Level 3).
+  const readOnly = useWorkbench((state) => state.document?.summary.hasModel === false);
+  const removeObject = useWorkbench((state) => state.removeObject);
+  const duplicateObject = useWorkbench((state) => state.duplicateObject);
+  const navigate = useWorkbench((state) => state.navigate);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [duplicatedNote, setDuplicatedNote] = useState<string | null>(null);
 
   /** The declared packages (the outline's declaration scan — API-FINDINGS C1-2). */
   const declaredPackages = useMemo(() => {
@@ -270,6 +282,63 @@ function ObjectDetails({
       <h2 className={styles.inspectorTitle}>
         <span className={styles.mono}>{data.id ?? data.path}</span>
       </h2>
+      {/* The object actions (task C4 part 1, spec section 8 F-EDIT: delete with a confirmation,
+          duplicate as a deep clone with fresh ids). Hidden for an unmodelled level (F-OPEN:
+          read-only generic views). */}
+      <div className={styles.objectActions} data-testid="object-actions" hidden={readOnly}>
+        <button
+          type="button"
+          data-testid="duplicate-object"
+          title="Deep clone with fresh ids, right after the original. The references inside the clone still point at the ORIGINAL objects — rewiring them is the rename refactoring of task C6 (needs the library's reference module, B2)."
+          onClick={() => {
+            setActionError(null);
+            setDuplicatedNote(null);
+            void (async () => {
+              const outcome = await duplicateObject({ path: data.path });
+              if (outcome === null) {
+                setActionError('the request failed (a worker incident was recorded).');
+                return;
+              }
+              if (!outcome.ok) {
+                setActionError(outcome.message);
+                return;
+              }
+              const renamed = outcome.result.renamed ?? [];
+              setDuplicatedNote(
+                renamed.length > 0
+                  ? `Duplicated with fresh ids: ${renamed.map((entry) => `${entry.old} → ${entry.new}`).join(', ')}. The references inside the clone still point at the original objects (the rename refactoring is task C6).`
+                  : 'Duplicated. The references inside the clone still point at the original objects (the rename refactoring is task C6).',
+              );
+              if (outcome.result.path !== null) {
+                navigate({ view: 'objectByPath', kind: data.kind, path: outcome.result.path });
+              }
+            })();
+          }}
+        >
+          Duplicate
+        </button>
+        <button
+          type="button"
+          data-testid="delete-object"
+          title="Delete this object (with a confirmation)"
+          onClick={() => {
+            setActionError(null);
+            setConfirmDelete(true);
+          }}
+        >
+          Delete…
+        </button>
+      </div>
+      {actionError !== null ? (
+        <p className={styles.objectActionError} role="alert" data-testid="object-action-error">
+          {actionError}
+        </p>
+      ) : null}
+      {duplicatedNote !== null ? (
+        <p className={styles.objectActionNote} data-testid="object-action-note">
+          {duplicatedNote}
+        </p>
+      ) : null}
       <dl className={styles.identityList}>
         <dt>kind</dt>
         <dd className={styles.mono} data-testid="inspector-kind">
@@ -343,7 +412,17 @@ function ObjectDetails({
                     ) : null}
                   </dt>
                   <dd className={styles.formValue} data-testid={`inspector-field-${field.name}`}>
-                    <TypedValue read={read} raw={raw?.value ?? null} />
+                    {/* Task C4 part 1 (spec section 8 F-EDIT): the manifest-driven form is
+                        EDITABLE — the widget follows the manifest type, the commit policy is
+                        blur/Enter/toggle (decision D23), and the malformed-value repair path is
+                        here too. The reference picker for SIdRef attributes is task C6's. */}
+                    <EditableAttribute
+                      path={data.path}
+                      field={field}
+                      read={read}
+                      rawValue={raw?.value ?? null}
+                      readOnly={readOnly}
+                    />
                   </dd>
                 </div>
               );
@@ -535,6 +614,41 @@ function ObjectDetails({
           <RawXmlWithGutter xml={rawXml} rootPath={data.path} issues={issues ?? []} />
         ) : null}
       </details>
+
+      {confirmDelete ? (
+        <ConfirmDialog
+          title={`Delete ${data.kind}${data.id !== null ? ` "${data.id}"` : ''}?`}
+          confirmLabel="Delete"
+          confirmTestId="confirm-delete"
+          onCancel={() => setConfirmDelete(false)}
+          onConfirm={() => {
+            void (async () => {
+              const outcome = await removeObject({ path: data.path });
+              setConfirmDelete(false);
+              if (outcome === null) {
+                setActionError('the request failed (a worker incident was recorded).');
+                return;
+              }
+              if (!outcome.ok) {
+                setActionError(outcome.message);
+                return;
+              }
+              // The route names the deleted object; the store's stale-selection guard lands the
+              // UI on the overview (spec section 4.4: the selection re-resolves or clears).
+            })();
+          }}
+        >
+          <p>
+            The object <span className={styles.mono}>{data.id ?? data.path}</span> and its whole
+            subtree leave the document. Undo (Ctrl/Cmd+Z) brings it back — one history entry.
+          </p>
+          <p className={styles.inspectorHint} data-testid="delete-dangling-note">
+            References TO this object are not listed yet: the dangling-reference check needs the
+            library&apos;s reference module (task B2, surfaced by task C6). Anything that refers to
+            it by identifier will be left dangling.
+          </p>
+        </ConfirmDialog>
+      ) : null}
     </div>
   );
 }
@@ -622,51 +736,6 @@ function RawXmlWithGutter({
       </p>
     </div>
   );
-}
-
-/** One form field's value: the typed read's state, rendered. A malformed value shows the raw
- *  text with a red marker and the parse error (title + accessible name): colour is never the
- *  only carrier (spec section 10.3). */
-function TypedValue({
-  read,
-  raw,
-}: {
-  read: ObjectAttribute['typed'];
-  raw: string | null;
-}): React.ReactElement {
-  switch (read.state) {
-    case 'ok': {
-      const value = read.value;
-      if (value === null) {
-        return <span className={styles.emDash}>—</span>;
-      }
-      return (
-        <span className={styles.mono}>
-          {typeof value === 'boolean' ? String(value) : String(value)}
-        </span>
-      );
-    }
-    case 'malformed':
-      return (
-        <span
-          className={styles.malformedValue}
-          title={read.error}
-          aria-label={`malformed value: ${read.error}`}
-        >
-          <span aria-hidden="true">⛔ </span>
-          <code className={styles.mono}>{read.raw ?? raw ?? '?'}</code>
-          <span className={styles.malformedError}> — {read.error}</span>
-        </span>
-      );
-    case 'untyped':
-      return read.raw === null && raw === null ? (
-        <span className={styles.emDash}>—</span>
-      ) : (
-        <span className={styles.mono}>{read.raw ?? raw}</span>
-      );
-    case 'absent':
-      return <span className={styles.emDash}>—</span>;
-  }
 }
 
 /** The identifier label-mode toggle of the maths section (spec section 7.2: "Names are preferred

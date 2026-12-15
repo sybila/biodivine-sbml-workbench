@@ -23,12 +23,15 @@ const SHORTCUTS: Array<{ keys: string; action: string; state: 'wired' | 'later';
       state: 'wired',
     },
     { keys: 'Ctrl/Cmd+S', action: 'Save / download', state: 'later', later: 'task C4 (F-SAVE)' },
-    { keys: 'Ctrl/Cmd+Z', action: 'Undo', state: 'later', later: 'task C4 (snapshot history)' },
+    {
+      keys: 'Ctrl/Cmd+Z',
+      action: 'Undo (the snapshot history re-parses the previous state)',
+      state: 'wired',
+    },
     {
       keys: 'Ctrl/Cmd+Shift+Z',
       action: 'Redo',
-      state: 'later',
-      later: 'task C4 (snapshot history)',
+      state: 'wired',
     },
   ];
 
