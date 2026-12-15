@@ -1399,3 +1399,89 @@ across lists or between a model and a model definition):
    reaction's sides, notes) are not diffed: the F-DIFF table is "attribute-level differences"
    per the spec's wording, and a formula diff would be a formula-language feature, not a
    comparison one. The facts row states the level/version/model-id differences as facts.
+
+## D58 — F-SHARE: the browser's own CompressionStream, and the threshold measures the GZIP artifact (task C10.1.2)
+
+**Date:** 2026-12-15 (task C10.1.2, GC10). **Status:** taken.
+
+Spec section 8 F-SHARE: "documents under 200 KB compressed". Two choices had to be made.
+
+1. **Compression: `CompressionStream('gzip')` / `DecompressionStream('gzip')`, no bundled
+   library.** The pinned Chromium (Playwright 1.66.0, chromium-1259) implements both; so does
+   Firefox and Safari (the spec's stated targets), and Node ≥ 18 (the unit tests use the real
+   streams — no polyfill, no mock). No dependency is added, so nothing enters the bundle beyond
+   the small pure `lib/shareLink.ts` and no CDN question arises. Measured during calibration:
+   Chromium's gzip output is BYTE-FOR-BYTE identical to Node's `zlib.gzipSync` on the test
+   inputs (a useful cross-check the e2e relies on: the test measures with `zlib`, the app
+   compresses with `CompressionStream`, and the sizes must agree). The fallback (a small bundled
+   gzip library, project-local only) stays available as a documented option but is NOT taken:
+   the native path is exercised by the e2e, which is the stronger guarantee. Note for test
+   environments without the streams (an old jsdom): polyfill from `node:stream/web` or skip —
+   the repo's Vitest runs in plain Node, where both globals exist.
+2. **The threshold is the GZIP BYTE COUNT of the document's serialisation, strictly under
+   `SHARE_LIMIT_BYTES` = 200 × 1024 = 204 800 bytes.** "200 KB compressed" measures the
+   COMPRESSED ARTIFACT — the gzip stream — not the base64url fragment, which is ~4/3 larger
+   (the two numbers differ; conflating them would refuse links the spec allows). The serialisation
+   is the library writer's output (the same artifact the snapshot history and the save path
+   store), so the round trip is byte-exact by construction. Both sides of the threshold are
+   unit-tested (`tests/shareLink.test.ts`): 204 799 accepted, 204 800 (the limit itself — "under"
+   excludes it) and 204 801 refused; the oversized refusal shows the compressed size (the spec's
+   requirement) in bytes and KB.
+
+## D59 — F-SHARE: the `#share-` fragment, the initial-load bootstrap, and the payload never lingers (task C10.1.2)
+
+**Date:** 2026-12-15 (task C10.1.2, GC10). **Status:** taken.
+
+1. **The fragment scheme: `#share-<base64url(gzip(serialisation))>`** — unpadded RFC 4648 §5
+   (the alphabet is URL fragment-safe; no padding, the decoder infers the length and REFUSES a
+   non-zero leftover tail rather than guessing). It cannot collide with the `#/...` route family:
+   `lib/hashRoute.ts` never parses it as a route (an unrecognised hash is the welcome route), and
+   the store's `navigate()` — the only writer of the hash — never writes it. The payload crosses
+   no server: a fragment is stripped from the request line (spec section 10.3; the privacy e2e
+   records the share-open page making no cross-origin request).
+2. **Opening a share link is an INITIAL-LOAD bootstrap, not a navigation** (the GM2
+   reopen-race lesson, binding): on mount the app checks `location.hash` once
+   (`isShareFragment`), and when it carries a payload the store's `bootstrapShareLink()` decodes
+   it and opens the reconstructed document through the ORDINARY open path (validation, outline,
+   recent-files record all come with it). The router is never involved: no `navigate()`, no
+   `hashchange`-driven route, no bounce.
+3. **The payload is cleared after the bootstrap — on success AND on failure.** Success: the open
+   path already REPLACES the fragment with `#/overview` via `history.replaceState` (the open
+   path's own rule — no history entry, so "back" does not walk into the payload). Failure (bad
+   base64url, non-gzip stream, or a payload that decodes but is not well-formed SBML — the open
+   path's parse error reports that with the parser's wording): the fragment is cleared too and an
+   honest error dialog shows; the app stays on the welcome screen, fully usable. Decision rule:
+   **a failed bootstrap never leaves the payload in the URL** (a refresh shows the welcome screen,
+   not a re-offered broken link); a successful one leaves `#/overview` (the shared document is
+   open, and the URL says where the user is).
+4. **Refresh consistency (the advisor's condition):** after a share-link open, a refresh shows
+   the welcome screen — the payload was cleared, and an UNEDITED document has no autosave record
+   (autosave fires on edit transactions only), exactly like opening any file without editing it.
+   The e2e pins this. The share open also replaces the RESTORE OFFER for that start (the prompt
+   must not cover the shared document); the autosave record itself is untouched.
+5. **The share-link open records `shared-model.xml`** in the recent-files list and the title bar;
+   the save-back target stays unset, so a save suggests `model.xml` (decision D27's rule).
+
+## D60 — F-SHARE: the clipboard is a convenience over a always-visible link, and the e2e grants the real permission (task C10.1.2)
+
+**Date:** 2026-12-15 (task C10.1.2, GC10). **Status:** taken.
+
+- **The dialog always shows the link** in a selectable, read-only field (auto-selected on focus);
+  the "Copy link" button writes it through `navigator.clipboard.writeText` and falls back to
+  selecting the field with an honest note when the browser refuses (no permission, no focus).
+  The link is never hidden behind the clipboard API.
+- **The e2e grants the real clipboard permissions** (`context.grantPermissions(['clipboard-read',
+  'clipboard-write'])` — the method recorded in the TASK-LOG GC10.1.2 block; no stub), so the
+  round-trip test exercises the REAL copy path and reads the clipboard back. Observed behaviour
+  of the pinned Chromium 1.66.0: the permission grant works headless, `writeText`/`readText`
+  succeed without a visible prompt, and a ~272 KB fragment (the near-threshold payload) sits in
+  `location.hash` and the clipboard without truncation.
+- **The near-threshold e2e documents are generated in-process**, not committed: the deterministic
+  generator `web/scripts/generate-share-model.mjs` (a seeded mulberry32 PRNG filling species names
+  from the 62-character alphanumeric alphabet — high-entropy content that compresses to ~0.8
+  bytes/character, so a ~450 KB document reaches the 204 800-byte band while staying parseable in
+  well under the spec's timeouts). Parameters calibrated against the BUILT app (1410 species →
+  203 858 gzip bytes, 99.5% of the limit; 1420 → 205 298, just over — the generator's header
+  records the table). Nothing is downloaded at test time; the documents ride the file input as
+  buffers, so no fixture file is committed and `web/test-results/` (gitignored) stays the only
+  place a generated document can land.

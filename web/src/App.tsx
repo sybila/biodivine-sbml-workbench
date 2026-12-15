@@ -28,6 +28,7 @@ import { GroupView } from './views/GroupView';
 import { WelcomeView } from './views/WelcomeView';
 import { InspectorPane } from './views/InspectorPane';
 import { componentGroupForRoute } from './lib/issues';
+import { isShareFragment } from './lib/shareLink';
 import { supervisor, useWorkbench } from './state/store';
 import type { HashRoute } from './lib/hashRoute';
 
@@ -68,11 +69,23 @@ const AboutView = lazy(() =>
 const DiffView = lazy(() =>
   import('./views/DiffView').then((module) => ({ default: module.DiffView })),
 );
+// The share-link dialog (task C10.1.2, spec section 8 F-SHARE, P2) is a lazy boundary too: one
+// File-menu entry from the top bar, and the dialog (with its clipboard and size copy) stays out
+// of the initial bundle (the D30/D34 accounting). The share LOGIC lives in the small pure
+// `lib/shareLink.ts` (the entry chunk needs it for the initial-load bootstrap anyway).
+const ShareLinkDialog = lazy(() =>
+  import('./components/ShareLinkDialog').then((module) => ({ default: module.ShareLinkDialog })),
+);
 
 /** The panes of the desktop layout; below 900 px the user picks one at a time (tab bar). The
  *  walkthrough pane (task C9 part 2, spec section 8 F-SHOWCASE) joins while the "Fix a broken
  *  model" example is open — a fourth column on desktop, a fourth tab on narrow screens. */
 type PaneTab = 'navigator' | 'main' | 'inspector' | 'walkthrough';
+
+/** The share-link bootstrap runs at most once per page load (the GM2 reopen-race lesson: the
+ *  fragment is consumed by the FIRST bootstrap; a StrictMode double effect must not re-open the
+ *  document). Module state, not component state: it outlives the double mount. */
+let shareBootstrapStarted = false;
 
 export function App() {
   const openDoc = useWorkbench((state) => state.document);
@@ -109,6 +122,9 @@ export function App() {
 
   const [galleryOpen, setGalleryOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  // The share-link dialog (task C10.1.2, spec section 8 F-SHARE): opened from the File menu's
+  // "Copy share link…" entry; its component is a lazy boundary (the D34 accounting).
+  const [shareDialogOpen, setShareDialogOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [tab, setTab] = useState<PaneTab>('main');
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -118,13 +134,27 @@ export function App() {
   // inspector generate their columns and forms from (task C1B; it is static for the worker's
   // lifetime, so it loads once).
   const loadManifest = useWorkbench((state) => state.loadManifest);
+  // The share-link bootstrap (task C10.1.2, decision D59 — the GM2 reopen-race lesson): a
+  // `#share-` fragment is an INITIAL-LOAD path, not a navigation — the router never parses it
+  // and `navigate()` never writes it. The module-level guard makes the bootstrap run once even
+  // where effects double-run (React StrictMode in development).
+  const bootstrapShareLink = useWorkbench((state) => state.bootstrapShareLink);
   useEffect(() => {
     supervisor.warmUp();
     void loadManifest();
-    // The restore offer (spec section 4.6: "On start the app offers to restore unsaved work",
-    // task C9): read the autosave record from IndexedDB; the prompt renders when one exists.
-    void checkForRestore();
-  }, [loadManifest, checkForRestore]);
+    if (isShareFragment(window.location.hash)) {
+      // A share link replaces the restore offer for this start: the shared document IS the work
+      // this session opens with (the autosave record itself is untouched — decision D59).
+      if (!shareBootstrapStarted) {
+        shareBootstrapStarted = true;
+        void bootstrapShareLink();
+      }
+    } else {
+      // The restore offer (spec section 4.6: "On start the app offers to restore unsaved work",
+      // task C9): read the autosave record from IndexedDB; the prompt renders when one exists.
+      void checkForRestore();
+    }
+  }, [loadManifest, checkForRestore, bootstrapShareLink]);
 
   // The theme (spec section 7.2: dark mode required). `system` defers to the OS preference via
   // the CSS media query; the other two pin the document element.
@@ -373,6 +403,7 @@ export function App() {
         onToggleExamples={() => setGalleryOpen((open) => !open)}
         onOpenFileClick={pickFile}
         onOpenShortcuts={() => setShortcutsOpen(true)}
+        onShareLink={() => setShareDialogOpen(true)}
       />
       <nav className={styles.tabBar} aria-label="Panes (narrow window)">
         {(
@@ -510,6 +541,11 @@ export function App() {
         />
       ) : null}
       {settingsOpen ? <SettingsDialog onClose={() => setSettingsOpen(false)} /> : null}
+      {shareDialogOpen ? (
+        <Suspense fallback={null}>
+          <ShareLinkDialog onClose={() => setShareDialogOpen(false)} />
+        </Suspense>
+      ) : null}
       <ProgressOverlay busy={busy} />
     </div>
   );

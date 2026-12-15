@@ -33,6 +33,8 @@ interface TopBarProps {
   onToggleExamples: () => void;
   onOpenFileClick: () => void;
   onOpenShortcuts: () => void;
+  /** Opens the share-link dialog (task C10.1.2, spec section 8 F-SHARE, P2). */
+  onShareLink: () => void;
 }
 
 const THEME_ORDER: Theme[] = ['system', 'light', 'dark'];
@@ -42,6 +44,7 @@ export function TopBar({
   onToggleExamples,
   onOpenFileClick,
   onOpenShortcuts,
+  onShareLink,
 }: TopBarProps) {
   const busy = useWorkbench((state) => state.busy);
   const newDocument = useWorkbench((state) => state.newDocument);
@@ -216,6 +219,24 @@ export function TopBar({
               }}
             >
               Compare with… <span className={styles.menuHint}>a second document, side by side</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              disabled={!hasDocument}
+              data-testid="share-link-item"
+              title={
+                hasDocument
+                  ? 'Copy a link that carries this document in the URL fragment (spec section 8, F-SHARE) — the document must compress under 200 KB; the link is never sent to a server, but anyone with it can read the model'
+                  : 'Open a document to share it by link'
+              }
+              onClick={() => {
+                setMenuOpen(false);
+                onShareLink();
+              }}
+            >
+              Copy share link…{' '}
+              <span className={styles.menuHint}>the document rides in the URL fragment</span>
             </button>
             <hr className={styles.menuSeparator} />
             {/* The recent-files list (task C9, F-PERSIST: up to 10 entries — name, size, date,
