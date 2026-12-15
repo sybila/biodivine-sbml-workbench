@@ -584,3 +584,27 @@ test('no serious or critical axe violations with the API peek open (task C9 part
     .map((violation) => violation.id);
   expect(serious).toEqual([]);
 });
+
+test('no serious or critical axe violations in the remote-open dialog (task C9 part 2)', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByTestId('file-menu').click();
+  await page.getByTestId('open-url-item').click();
+  await expect(page.getByTestId('remote-open-dialog')).toBeVisible({ timeout: 10_000 });
+  const urlState = await new AxeBuilder({ page }).analyze();
+  const urlSerious = urlState.violations
+    .filter((violation) => violation.impact === 'serious' || violation.impact === 'critical')
+    .map((violation) => violation.id);
+  expect(urlSerious).toEqual([]);
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('remote-open-dialog')).toHaveCount(0);
+  await page.getByTestId('file-menu').click();
+  await page.getByTestId('open-biomodels-item').click();
+  await expect(page.getByTestId('remote-open-dialog')).toBeVisible({ timeout: 10_000 });
+  const bioState = await new AxeBuilder({ page }).analyze();
+  const bioSerious = bioState.violations
+    .filter((violation) => violation.impact === 'serious' || violation.impact === 'critical')
+    .map((violation) => violation.id);
+  expect(bioSerious).toEqual([]);
+});

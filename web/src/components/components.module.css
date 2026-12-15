@@ -1319,3 +1319,41 @@
   font-size: 0.9em;
   overflow-wrap: anywhere;
 }
+
+/* --- The remote-open dialog (task C9 part 2, spec section 8 F-OPEN P1) ------------------------ */
+
+.remoteOpenDialog {
+  composes: dialog;
+  max-width: 560px;
+  text-align: left;
+}
+
+.remoteOpenInput {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  font-family: var(--mono);
+  font-size: 0.85rem;
+  padding: 0.35rem 0.5rem;
+  margin: 0.3rem 0 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.remoteOpenError {
+  margin: 0 0 0.6rem;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--error, #b91c1c);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.remoteOpenActions {
+  display: flex;
+  gap: 0.5rem;
+}

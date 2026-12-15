@@ -9,9 +9,14 @@
           inline script and no `eval` (the bindings cannot construct a custom error subclass
           without it, which is why they throw marked `Error` instances instead);
         * nothing is loaded from third-party CDNs; everything is bundled (section 10.3);
-        * `connect-src 'self'` — the only fetches are the app's own static assets (the example
-          gallery); the "Open URL" and "Open from BioModels" actions of F-OPEN will need this
-          widened deliberately, in their own change sets, when they land (C1);
+        * `connect-src 'self' http: https:` — widened DELIBERATELY for task C9 part 2
+          (decision D49): the "Open URL" and "Open from BioModels" actions of F-OPEN fetch a
+          user-named address, whose origin cannot be known in advance, so the scheme-level sources
+          http: and https: are the narrowest form the feature allows. Everything else about the
+          policy stays strict: `script-src 'self' 'wasm-unsafe-eval'` (no injected scripts from
+          any origin), `default-src 'self'`, and the app makes NO other network requests — the
+          privacy audit (`e2e/privacy.spec.ts`) proves a normal session touches same-origin only,
+          and these two explicit actions are the sanctioned exceptions (section 10.3);
         * `style-src 'self' 'unsafe-inline'` — widened deliberately for task C5 (decision D29):
           CodeMirror 6 mounts its theme through runtime-injected `<style>` elements, which
           `style-src 'self'` would block (the editor would render unstyled and the console would
@@ -22,7 +27,7 @@
     -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'self'; form-action 'none'; object-src 'none'"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' http: https:; manifest-src 'self'; base-uri 'self'; form-action 'none'; object-src 'none'"
     />
     <title>SBML Workbench</title>
   </head>

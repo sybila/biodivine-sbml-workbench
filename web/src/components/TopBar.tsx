@@ -23,6 +23,7 @@ import { useEffect, useRef, useState } from 'react';
 import styles from './components.module.css';
 import { WorkerStatusChip } from './WorkerStatusChip';
 import { ExportMenu } from './ExportMenu';
+import { RemoteOpenDialog, type RemoteOpenMode } from './RemoteOpenDialog';
 import { useWorkbench, type Theme } from '../state/store';
 
 interface TopBarProps {
@@ -61,6 +62,10 @@ export function TopBar({
   const setSettingsOpen = useWorkbench((state) => state.setSettingsOpen);
 
   const [menuOpen, setMenuOpen] = useState(false);
+  // The remote-open dialog (task C9 part 2, spec section 8 F-OPEN P1): "Open URL…" and "Open
+  // from BioModels…" — the app's two explicit network actions (section 10.3). The dialog state is
+  // local to the top bar: it owns the menu items that open it.
+  const [remoteMode, setRemoteMode] = useState<RemoteOpenMode | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
   // The file menu closes on Escape and on a click outside (ARIA menu practice); opening it
@@ -170,10 +175,28 @@ export function TopBar({
             <button
               type="button"
               role="menuitem"
-              disabled
-              title="Open from URL lands later in C1 (P1 feature)"
+              disabled={busy}
+              data-testid="open-url-item"
+              title="Fetch a document from an http/https URL (the browser's CORS rules apply — the app has no proxy)"
+              onClick={() => {
+                setMenuOpen(false);
+                setRemoteMode('url');
+              }}
             >
-              Open URL… <span className={styles.menuHint}>P1</span>
+              Open URL…
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              disabled={busy}
+              data-testid="open-biomodels-item"
+              title="Download a model from the BioModels REST API by identifier (CORS-verified, decision D50)"
+              onClick={() => {
+                setMenuOpen(false);
+                setRemoteMode('biomodels');
+              }}
+            >
+              Open from BioModels…
             </button>
             <hr className={styles.menuSeparator} />
             {/* The recent-files list (task C9, F-PERSIST: up to 10 entries — name, size, date,
@@ -301,6 +324,9 @@ export function TopBar({
         ?
       </button>
       <WorkerStatusChip />
+      {remoteMode !== null ? (
+        <RemoteOpenDialog mode={remoteMode} onClose={() => setRemoteMode(null)} />
+      ) : null}
     </header>
   );
 }
