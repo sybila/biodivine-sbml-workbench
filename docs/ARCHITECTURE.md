@@ -185,6 +185,8 @@ biodivine-sbml-workbench/
 │   │   │                          entries wired at C7, §4h),
 │   │   │                          EnablePackageDialog (the C8 part 2 package declaration, §4j),
 │   │   │                          SettingsDialog + RestorePromptDialog + NotesEditor (C9, §4k),
+│   │   │                          AnnotationSection (the C10.3.1 annotation editing — the
+│   │   │                          qualifier add/remove + the raw-XML swap, §4q, D65/D66),
 │   │   │                          ApiPeekPanel + RemoteOpenDialog + WalkthroughPanel (the C9
 │   │   │                          part 2 surfaces, §4l; the walkthrough's chip too),
 │   │   │                          ShareLinkDialog (the C10.1.2 F-SHARE dialog, §4o, D58–D60;
@@ -1343,6 +1345,69 @@ annotations), all as one structural walk (decisions D63/D64; the D39 discipline)
   identically — verified with cmp + SHA, no duplicate copy, D64); the honest absent state on the
   self-authored fixture; the visibility gate on cholesterol. Plus the axe state in
   `accessibility.spec.ts` (the populated view + the absent state).
+
+## 4q. The annotation editing and the list reordering (SPEC §8 F-EDIT P2 — as built at C10.3.1)
+
+The two P2 editing items the spec leaves to the end: "Edit annotations (P2): add or remove
+qualifier URIs; edit raw annotation XML as an advanced option" and "Reorder within a list (P2)".
+Decisions D65 (the scope of the reorderable lists; one op = one transaction) and D66 (the three
+fixes the task met) record the choices.
+
+- **The protocol: messages 42 and 43.** `edit.setAnnotation` (the raw swap — the source is the
+  FULL `<annotation>` element; an empty source removes it) and `edit.annotationQualifier`
+  (add/remove ONE `bqbiol:`/`bqmodel:` statement: `action`, `namespaceUri`, `qualifier`,
+  optional `resource`). Both answer `editResultSchema` and ride the full registration discipline
+  (union + `resultSchemaByType` + `ResultTypeMap` + the worker dispatch + the
+  `tests/protocol.test.ts` minimal-message map — the protocol is now 43 messages). `read.object`
+  gained two declared fields for the reordering controls — `indexInParent` and `siblingCount`
+  (the C6 lesson: zod strips unknown keys, so they are declared) — and `edit.move` now answers
+  the moved element's NEW structural path through the `path` field the create/duplicate results
+  already carried.
+- **The wasm ops** (`wasm/src/edit.rs`, the text→text `editApply` pattern): `setAnnotation`
+  parses the source BEFORE anything is touched (a malformed source is a clean `valueError` with
+  the parser's message — no history entry, no revision move, no half-applied swap; the
+  transaction's parse-first discipline makes this structural), clones it into the document at
+  the old element's position, and re-binds every namespace URI the subtree uses that is not in
+  scope (D66's `ensure_subtree_namespaces` — the C9 per-node-declarations lesson).
+  `annotationQualifier` writes/erases one statement in the RDF structure (creating
+  `rdf:RDF`/`rdf:Description`/the property/`rdf:Bag`/`rdf:li` as needed, reusing the document's
+  existing prefix bindings — the C8B lesson — and pruning the containers a removal emptied, but
+  never past content that still lives: a `Description` keeping its `dc:creator` stays). The
+  no-op cases (a duplicate add, a missing removal, an empty source on an annotation-less object)
+  change nothing → the worker's clean no-transaction. `op_move` gained the same no-op guard
+  (a move to the element's current position does not even churn the whitespace — D65).
+- **The UI.** The annotation section moved from `InspectorPane` into
+  `components/AnnotationSection.tsx` with its READ side unchanged (the C1B rendering: the
+  qualifier → URI list, the identifiers.org links with `rel="noopener noreferrer"`, the raw
+  `<details>` — regression-pinned by the C1B e2e and the task's own) and its EDIT side on top:
+  a Remove button per statement row, the "Add qualifier…" form (the two qualifier families —
+  the URI the document already spells when it has one, `observedQualifierUri`; a qualifier name
+  with suggestions, never a gate; the resource URI), and the advanced raw-XML editor (the
+  textarea holds the FULL `<annotation>` element; a malformed source is refused inline with the
+  parser's message and nothing moves). The reordering controls are the inspector's object-actions
+  up/down buttons (native buttons — keyboard reachable; the e2e drives one move by focus +
+  Enter): shown when `siblingCount > 1`, disabled at the list ends, one transaction per move,
+  and a successful move re-routes the selection to the NEW path (the hash follows; the issue
+  badges follow through the revalidation). The scope of the reorderable lists: EVERY
+  sibling-bearing list — D65's rationale (SBML assigns no semantics to sibling order in these
+  lists, so a move is presentation-level everywhere).
+- **The tests.** `tests/annotationEdits.test.ts` (15, real wasm through `DocumentSession`): the
+  add/remove cycles with byte-identical undo/redo, the structure creation, the C8B prefix reuse,
+  the cascade's content-stop, the idempotent no-add / missing-remove no-transactions, the raw
+  swap (position + declarations kept; the ADVISOR CONDITION proved for both halves — a malformed
+  source leaves the serialisation, the revision AND the history depth untouched; the
+  differently-prefixed swap keeps the document reading), the refusals.
+  `tests/listReorder.test.ts` (6): the move result's new path + the old path resolving to
+  whatever slid into the slot (the D15 index-sensitivity, pinned so nobody "fixes" it), the
+  no-op guard, the handle path-fallback mid-move and after the undo re-parse, the issue-badge
+  mapping (rule 20623's element path carries the NEW index; the badge does not stay behind on
+  the old slot), the C4 AC cycle. `e2e/annotationReorder.spec.ts` (3, strict
+  zero-console-error): the qualifier add/remove with the undo/redo walk + the identifiers.org
+  regression pin; the raw swap applying + the malformed refusal with nothing moved; the
+  move → undo → redo byte-identity through the `window.sbmlWorkbench` oracle with the selection
+  and the issue badge surviving. Fixture: `annotation_reorder_selfauthored.xml` (self-authored,
+  provenance in the fixtures README — `beta` deliberately omits `constant` so rule 20623 gives
+  the reorder tests a badge to watch).
 
 ## 5. Build and gates
 

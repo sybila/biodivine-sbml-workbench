@@ -1714,3 +1714,80 @@ Spec section 8 F-SHARE: "documents under 200 KB compressed". Two choices had to 
   (`ct`/`cct`) pin the unresolved-compartment marker at the data level). Neither is bundled as an
   e2e fixture: the bundled set stays what the advisor named, and the library checkout is present
   for every gate run (the packageViews.test.ts sweep precedent).
+
+## D65 — The reorderable lists are EVERY sibling-bearing list (no hand-picked subset), and an annotation edit is ONE op = ONE transaction (task C10.3.1)
+
+**Date:** 2026-12-15 (task C10.3.1, GC10.3.1). **Status:** taken.
+
+- **The scope of the reorderable lists (the advisor's condition).** The inspector's up/down
+  controls appear for ANY selected object whose parent has more than one element child
+  (`read.object`'s new `siblingCount`), whatever list it sits in: the component lists
+  (`listOfSpecies`, `listOfCompartments`, …), the reaction sides (`listOfReactants` and
+  friends), the package lists (qual transitions, layout glyphs, groups members) — and nothing
+  else (the document root and single-child parents get no controls). The rationale for NOT
+  hand-picking a subset: SBML assigns NO semantics to sibling order in any of these lists (the
+  specification does not define an evaluation order for rules, events, assignments or reaction
+  sides that a reorder could break; layout glyph order is presentational), so a move is a
+  presentation-level transaction everywhere — there is no principled line to draw, and a false
+  one (say, "rules are unsafe to reorder") would be a claim the specification does not make. The
+  op itself stays the generic DOM move (`edit.move`, C4); the UI surface is the INSPECTOR's
+  object-actions row (the task allowed inspector or table rows — the inspector was chosen: the
+  selection there already carries the object's path and the store re-routes it through the move
+  result's new path, which keeps the stale-selection story in one place; table-row controls
+  would duplicate the per-row handle plumbing for the same capability).
+- **The transaction granularity of the annotation edits (the advisor's condition).** ONE op =
+  ONE transaction = ONE history entry: a single qualifier add, a single qualifier remove, and
+  one raw-XML swap each commit on their own. This mirrors every other edit in the app (the
+  spec's "edits that belong together are one transaction" — a single statement add IS one
+  logical edit) and keeps undo's granularity equal to the user's mental model (one Ctrl/Cmd+Z
+  per visible change). The no-op cases (adding a statement that is already present, removing one
+  that is not there, an empty source on an object without an annotation) change nothing and make
+  NO history entry — the worker's clean no-transaction discipline.
+- **The move re-routes the selection through the result's NEW path.** A structural path carries
+  the list index, so a reorder invalidates the selection's path (the D15 machinery is
+  index-sensitive by design — pinned in `tests/listReorder.test.ts`: the old path resolves to
+  whatever slid into the slot, and a stale-revision handle falls back to the path it records).
+  `edit.move` now answers the moved element's NEW structural path (the `path` field the
+  create/duplicate results already carried), and the inspector navigates to it after a
+  successful move — the selection stays on the moved object, the issue badges follow it through
+  the revalidation. The store's `ensureSelectionStillResolves` remains the backstop for a route
+  that stops resolving outright.
+- **`op_move` gained a no-op guard.** A move that would leave the element at its current
+  position (including "append" when it is already last) now changes NOTHING — without the guard
+  the detach+re-insert churns the whitespace text nodes around the element and the serialisation
+  differs although the element order does not (the UI's up/down controls can never ask for it —
+  they move by ±1 from a valid index — but a direct protocol caller can, and a clean
+  no-transaction is the honest answer).
+
+## D66 — Three workbench fixes the task met on the way: `edit.setNotes` was missing from the snapshot-notification list, the annotation swap's namespace guarantee, and the qualifier label table's coverage (task C10.3.1)
+
+**Date:** 2026-12-15 (task C10.3.1, GC10.3.1). **Status:** taken.
+
+- **`edit.setNotes` was MISSING from `TRANSACTIONAL_EDITS`** (the list that makes the worker
+  announce the new serialisation to the supervisor after a transaction, so the supervisor's last
+  good snapshot includes the edit). It landed with C9 and the list was never extended: a notes
+  edit was never announced, so a worker restart (trap or timeout) after one would roll the notes
+  back to the last ANNOUNCED snapshot. Fixed by adding `edit.setNotes` (and the two new
+  annotation ops) to the set; the fix rides this task's commit with the reason in the code
+  comment. Not a library issue — a workbench protocol-plumbing gap.
+- **The annotation swap's namespace guarantee (`ensure_subtree_namespaces`).** The C9
+  `op_set_notes` lesson: the xml-dom writer stores and writes declarations PER NODE, so a
+  subtree moved into the document loses declarations that lived on a discarded node. The swap
+  clones the user's `<annotation>` element whole (its own declarations travel with the clone)
+  and then re-binds, on the clone, every URI the subtree USES that is not in scope at the
+  insertion point and not declared within it (the document's existing prefix when it has a
+  binding for the URI, the conventional `rdf`/`bqbiol`/`bqmodel`/… prefix otherwise, a generated
+  `ns<N>` last). A source fragment is well-formed XML on its own, so the parser already forces
+  its prefixes to be declared within it — the pass is the guarantee for everything else
+  (declarations on nodes the swap replaces, future parser leniency). Both halves are pinned in
+  `tests/annotationEdits.test.ts` (an undeclared prefix is a clean parse refusal with nothing
+  moved; a differently-prefixed swap keeps the document reading).
+- **The qualifier label table keys off `biology-terms`, and the task left it alone.**
+  `lib/annotations.ts`'s `namespaceLabel` renders `bqbiol` for URIs containing
+  `biology-terms` (the older BioModels qualifier spelling); documents that use the modern
+  `biology-qualifiers/` URI (the cholesterol example, this task's fixture) render the raw
+  segment instead — "(biology-qualifiers)" instead of "(bqbiol)". The task's mandate was to keep
+  the rendering rails UNCHANGED, so the table was NOT touched; the add-qualifier form targets
+  the variant the document already spells (`observedQualifierUri`), so a write never invents a
+  second namespace for the same family. Recorded here as a candidate follow-up (one line in the
+  label table), not a library finding.
