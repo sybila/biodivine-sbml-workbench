@@ -48,14 +48,25 @@ biodivine-sbml-workbench/
 │   │   ├── components/            TopBar, WorkerStatusChip, ExamplesGallery, ErrorBanner,
 │   │   │                          GroupTableView, Navigator, StatusBar + IssuesPanel (C2)
 │   │   ├── views/                 WelcomeView, OverviewView, GroupView, InspectorPane
-│   │   ├── math/                  placeholder (task C3)
+│   │   ├── math/                  the F-MATH display layer (task C3): renderMath.ts (MathNode
+│   │   │                          JSON → presentation MathML, DOM-built — injection-free),
+│   │   │                          operatorTable.ts (the closed operator/constant/csymbol sets
+│   │   │                          as checked-in data), MathFieldView.tsx (the inspector's
+│   │   │                          formula field: typeset / raw-XML views, the not-representable
+│   │   │                          fallback, the C5 infix placeholder)
+│   │   ├── scripts/               operatorSource.ts (the source-layer parse of the library's
+│   │   │                          MathOperator set for the exhaustiveness gate) +
+│   │   │                          demo-operator-exhaustiveness.mjs (the failure-mode
+│   │   │                          demonstration; run with `node`, see its header)
 │   │   └── wasm-pkg/              *** build artifact, gitignored; worker-only ***
 │   ├── public/examples/           bundled models + provenance README (decision D4)
 │   ├── tests/                     Vitest: protocol schemas, structural paths, the C2 helpers
 │   │                              (issues, issueLines, storeValidation, issueCountParity +
-│   │                              recordedIssueCounts.ts — the recorded counts and provenance)
+│   │                              recordedIssueCounts.ts — the recorded counts and provenance),
+│   │                              the C3 suite (mathRender, operatorCoverage, readMath)
 │   └── e2e/                       Playwright: smoke (open via worker, no main-thread wasm),
-│                                   accessibility (axe-core), the C2 issues panel suite
+│                                   accessibility (axe-core), the C2 issues panel suite, the C3
+│                                   formula suite (math.spec.ts)
 └── docs/                          SPEC.md, ARCHITECTURE.md (this file), DECISIONS.md,
                                    API-FINDINGS.md, PROGRESS.md
 ```
@@ -75,7 +86,7 @@ timeout | internal`. `timeout` is raised by the supervisor, never by the worker.
 | Read | `read.summary`, `read.manifest`, `read.rules` | **implemented** |
 | Read | `read.list`, `read.outline`†, `read.search`† | **implemented** (C1: navigator counts, group pages, identifier search) |
 | Read | `read.object`, `read.children`, `read.rawXml` | **implemented** (C1B: the inspector's single-request source; `read.rawXml` also takes a path) |
-| Read | `read.math`, `read.references` | typed `notImplemented` (C3/C6) |
+| Read | `read.math`, `read.references` | `read.math` **implemented** (C3: the formula tree as JSON); `read.references` typed `notImplemented` (C6) |
 | Validate | `validate` → `{ revision, issues: Issue[] }`, each issue with an element **handle** | **implemented** |
 | Edit | `edit.setAttribute`, `edit.clearAttribute`, `edit.create`, `edit.remove`, `edit.duplicate`, `edit.move`, `edit.setMath`, `edit.setNotes`, `edit.renameSid`, `edit.enablePackage` | typed `notImplemented` (C4/C5/C6/C8) |
 | History | `history.undo`, `history.redo` | typed `notImplemented` (C4) |
@@ -254,6 +265,86 @@ The store is the only consumer of the supervisor; components read the store and 
   from the serialised text; the inspector states the limitation next to the markers. Pinned
   against hand-written edge cases AND real serialisations of the fixtures by
   `tests/issueLines.test.ts`, and end-to-end by `e2e/issues.spec.ts`.
+
+## 4c. The formula display (SPEC §8 F-MATH, display half — as built at C3)
+
+The inspector's MathML fields (`read.object`'s `mathFields`: `math` of the rules/assignments/
+constraints, `kineticLaw.math` of reactions, `trigger.math` of events) render typeset from a
+formula tree the worker fetches with **`read.math`** — addressed by the OBJECT's handle or
+structural path plus the field name, which the worker walks down to the field's `<math>` element.
+The request answers a plain JSON tree (`mathResultSchema`): every node carries its `kind` (the
+element name; for an operator or constant node that IS the document-spelled operator/constant
+name), the leaf payload (`ci`, `cn`, `cnType`, `cnUnits`, `csymbol`, `csymbolUrl`), the workbench's
+own `label` (the `name` of the model object the `ci` denotes, from the per-revision object index —
+the renderer's "labels by name" mode), and `children`. Read-convert-drop: every wrapper the walk
+creates is freed before the answer leaves (`DocumentSession.math`).
+
+**Representability verdict.** The answer carries `representable`, `reason`, `xml` and `tree`. A
+formula is NOT representable — and the UI shows the stored XML with the explanation instead of
+rendering wrong math — when:
+
+- the `<math>` element is outside the library's MathML subset (`MathNode.fromElement` = null);
+- the subtree contains `semantics`, `annotation` or `annotation-xml` (no typeset form);
+- a child element is outside the subset (`MathNode::children` skips such children SILENTLY; the
+  walk checks the RAW children via `fromElement`, so nothing is dropped quietly);
+- a `cn` carries a `<sep/>` child: a `rational`/`e-notation` literal is two tokens around the
+  separator, and the tree API's `cnValue` concatenates them without the separator's position
+  (API-FINDINGS C3-2), so printing the payload would be wrong math.
+
+`xml` always rides along, so the fallback view needs no second request, and a `read.math` failure
+(typed error, worker incident) breaks ONLY that field: `MathFieldView` shows the failure plus the
+`read.object` XML it already has, and the rest of the object's form is untouched (pinned by
+`e2e/math.spec.ts` on the self-authored `math_fallbacks_selfauthored.xml` fixture).
+
+**The renderer** (`web/src/math/renderMath.ts`) builds presentation MathML exclusively with
+`createElementNS` + `textContent` — library-sourced strings never pass through `innerHTML` or any
+parsing surface, so a formula cannot inject markup (the strict CSP holds; the unit suite asserts
+it on hostile ci names, cn values, units and labels). Constructs per SPEC §8 F-MATH: fractions for
+`divide`/`quotient`, superscripts for `power`, `mroot`/`msqrt` for `root`, `piecewise` as a cases
+construct (brace + two-column `mtable`, the `otherwise` default as a condition-less row), function
+names upright, `ci` operators as model-defined-function calls, `csymbol` operators as symbol
+applications (`rateOf(x)`), the four SBML csymbols in their distinct forms (`t`, `N_A` as a
+subscript, upright `delay`/`rateOf`) tagged with the `sbml-csymbol` class for styling, `cn` with
+units in the L3 style (`3 mole`), and the six constants as upright named numbers (π, e, true,
+false, NaN, ∞). A presentation-only precedence ladder parenthesises operands whose binding is
+looser than the context (with the subtraction guard: `a − (b − c)` keeps its parentheses).
+
+**Exhaustiveness — the mechanism and its fragility.** The AC ("the TS operator table is exhaustive
+over the library's `MathOperator` variants in a way that fails when the set changes") is carried by
+THREE readings that `tests/operatorCoverage.test.ts` forces to agree:
+
+1. the **checked-in table** (`operatorTable.ts`): `OPERATOR_NAMES` (52) / `CONSTANT_NAMES` (6) /
+   `CSYMBOL_URLS` (4), with `OPERATOR_SPECS`/`CONSTANT_SPECS` typed `Record<Name, Spec>` — a
+   missing render entry does not typecheck (the compile-time half);
+2. the **runtime layer**: the built wasm module's `mathOperatorNames()`/`mathConstantNames()`
+   (the A1 wrapper's exports of `MathOperator::ALL`/`MathConstant::ALL`);
+3. the **source layer**: `scripts/operatorSource.ts`'s parse of the library's
+   `src/math/operator.rs` (the sibling checkout is a documented build dependency — the same tree
+   `wasm/Cargo.toml`'s path dependency builds against), so a library change fails the suite even
+   before a wasm rebuild.
+
+WHAT THE SOURCE PARSER PARSES, and how it could silently stop matching: it reads the
+`math_name_set!` macro's variant lines (`Variant => "element-name",`) inside the `MathOperator { ... }`
+/ `MathConstant { ... }` blocks, and `MathSymbol::definition_url`'s match arms. If the library
+reshapes the macro, the parser finds ZERO names and THROWS — it never answers an empty list that
+could compare "successfully". A rename that keeps the shape stays covered because the test compares
+the parsed names against the table AND against the wasm list: a silent drift fails at least one of
+the two. The failure mode itself is demonstrated against a SYNTHETIC copy of the library source
+with an invented variant (`Foo => "foo"`) by `scripts/demo-operator-exhaustiveness.mjs` (a temp
+file; the sibling checkout is never modified) — its output is recorded in the run-level TASK-LOG.
+The csymbol URLs have no wasm accessor; the source layer is their only runtime reading (and the
+table itself is compile-time-pinned).
+
+**Label modes.** The store carries `labelMode: 'name' | 'id'` (decision D19, persisted in
+localStorage): in `name` mode a `ci` shows the model object's `name` when the index resolves one
+(the worker's `label`), falling back to the `id`; in `id` mode always the `id`. The inspector's
+maths section carries the toggle; both modes are pinned by unit test and e2e.
+
+**Placeholders kept honest.** The infix control is a disabled button whose title states the reason
+(formula editing is task C5, over the A3 bridge the library's `math::infix` module does not have
+yet). The tables' rate-law/`mathXml` columns stay the stored source text: typeset rendering lives
+in the inspector, and a table page must not fetch one formula tree per row (an infix/rate-law
+column is C5's).
 
 ## 5. Build and gates
 
