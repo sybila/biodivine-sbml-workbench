@@ -1,0 +1,8 @@
+<sbml xmlns="http://www.sbml.org/sbml/level3/version2/core"
+                   level="3" version="2">
+  <model id="example">
+    <listOfCompartments>
+      <compartment id="cell" size="1"/>
+    </listOfCompartments>
+  </model>
+</sbml>

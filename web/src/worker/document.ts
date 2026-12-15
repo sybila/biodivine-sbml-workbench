@@ -932,7 +932,8 @@ export class DocumentSession {
   private async valueTypeFor(kind: string, name: string): Promise<string | null> {
     const { attributes } = await this.groupAttributes(kind);
     const attribute = attributes.find((candidate) => candidate.name === name);
-    const type = attribute !== undefined && typeof attribute.type === 'string' ? attribute.type : null;
+    const type =
+      attribute !== undefined && typeof attribute.type === 'string' ? attribute.type : null;
     switch (type) {
       case 'SId':
       case 'SIdRef':
@@ -949,7 +950,11 @@ export class DocumentSession {
   /** The parsed answer of one `editApply` call. The helper is ours (decision D22), but the
    *  boundary discipline of spec section 10.3 applies to it like anywhere else: the shape is
    *  checked here, not cast through. */
-  private parseEditEnvelope(raw: string): { xml: string; path: string | null; renamed?: { old: string; new: string }[] } {
+  private parseEditEnvelope(raw: string): {
+    xml: string;
+    path: string | null;
+    renamed?: { old: string; new: string }[];
+  } {
     let parsed: unknown;
     try {
       parsed = JSON.parse(raw);
@@ -990,9 +995,7 @@ export class DocumentSession {
    *  untouched), then the history takes the snapshot and the revision moves. Answers the protocol
    * 's edit result: the new revision, the history state, and the created element's path (and the
    *  renamed identifiers of a `duplicate`) when the operation produced them. */
-  private async applyEditTransaction(
-    request: Record<string, unknown>,
-  ): Promise<EditResult> {
+  private async applyEditTransaction(request: Record<string, unknown>): Promise<EditResult> {
     const wasm = await ensureWasm();
     const current = this.history.current;
     if (current === null) {

@@ -363,3 +363,38 @@
   border-color: var(--accent);
   background: var(--bg-sunken);
 }
+
+/* ── Object actions (task C4 part 1, spec section 8 F-EDIT: delete/duplicate) ──────────────── */
+
+.objectActions {
+  display: flex;
+  gap: 0.4rem;
+  margin: 0.25rem 0 0.5rem;
+}
+
+.objectActionError {
+  color: var(--error);
+  font-size: 0.85rem;
+}
+
+.objectActionNote {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  border-left: 3px solid var(--accent);
+  padding-left: 0.5rem;
+  margin: 0.35rem 0;
+}
+
+/* ── The overview's "Create an object" section (task C4 part 1, spec section 8 F-EDIT) ─────── */
+
+.createRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.cardHint {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  margin-top: 0.5rem;
+}

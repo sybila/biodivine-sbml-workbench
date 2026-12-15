@@ -16,8 +16,37 @@ import styles from './views.module.css';
 import { useWorkbench } from '../state/store';
 import { fetchRules, groupRulesByPackage } from '../lib/rules';
 import { sanitizeNotes } from '../lib/sanitize';
-import type { RuleInfo } from '../protocol/messages';
+import { CreateObjectDialog } from '../components/CreateObjectDialog';
+import type { OutlineGroup, RuleInfo } from '../protocol/messages';
 import type { HashRoute } from '../lib/hashRoute';
+
+/** The core component kinds the overview's "Create an object" section offers (task C4 part 1).
+ *  The group objects are synthetic: a blank document has no `listOfSpecies` yet, and the create
+ *  request is what brings the container into existence. Package kinds arrive with C8. */
+const CREATABLE_CORE_GROUPS: OutlineGroup[] = [
+  { listName: 'listOfSpecies', js: 'species', itemKind: 'species', packageName: 'core', count: 0 },
+  {
+    listName: 'listOfReactions',
+    js: 'reactions',
+    itemKind: 'reaction',
+    packageName: 'core',
+    count: 0,
+  },
+  {
+    listName: 'listOfCompartments',
+    js: 'compartments',
+    itemKind: 'compartment',
+    packageName: 'core',
+    count: 0,
+  },
+  {
+    listName: 'listOfParameters',
+    js: 'parameters',
+    itemKind: 'parameter',
+    packageName: 'core',
+    count: 0,
+  },
+];
 
 function severityIcon(severity: string): string {
   if (severity === 'error') return '⛔';
@@ -34,6 +63,8 @@ export function OverviewView({ route }: { route: HashRoute }) {
 
   const [rules, setRules] = useState<RuleInfo[] | null>(null);
   const [rulesError, setRulesError] = useState<string | null>(null);
+  /** The group of the open "Create an object" dialog (task C4 part 1). */
+  const [creating, setCreating] = useState<OutlineGroup | null>(null);
   useEffect(() => {
     let live = true;
     fetchRules()
@@ -177,6 +208,33 @@ export function OverviewView({ route }: { route: HashRoute }) {
         )}
       </section>
 
+      {/* The create entry points of task C4 part 1 (spec section 8 F-EDIT: "Add species/reaction/…").
+          The overview carries them because a BLANK document has no `listOfSpecies`/`listOfReactions`
+          group yet — the navigator and the tables only show the groups the document HAS, and the
+          create request is what brings the container into existence. An unmodelled level stays
+          read-only (spec section 8 F-OPEN), so the section hides there. */}
+      {summary.hasModel ? (
+        <section className={styles.card} aria-label="Create an object">
+          <h2 className={styles.cardTitle}>Create an object</h2>
+          <div className={styles.createRow} data-testid="create-row">
+            {CREATABLE_CORE_GROUPS.map((group) => (
+              <button
+                key={group.itemKind}
+                type="button"
+                data-testid={`create-from-overview-${group.itemKind}`}
+                onClick={() => setCreating(group)}
+              >
+                + {group.itemKind}
+              </button>
+            ))}
+          </div>
+          <p className={styles.cardHint}>
+            Each create is one transaction — undo (Ctrl/Cmd+Z) removes it in one step. Package
+            objects arrive with task C8 (enable package).
+          </p>
+        </section>
+      ) : null}
+
       <section className={styles.card} aria-label="Validation summary">
         <h2 className={styles.cardTitle}>Validation</h2>
         {issues === null ? (
@@ -256,6 +314,10 @@ export function OverviewView({ route }: { route: HashRoute }) {
             dangerouslySetInnerHTML={{ __html: sanitizeNotes(outline.notesXml) }}
           />
         </section>
+      ) : null}
+
+      {creating !== null ? (
+        <CreateObjectDialog group={creating} onClose={() => setCreating(null)} />
       ) : null}
     </div>
   );

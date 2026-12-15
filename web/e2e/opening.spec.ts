@@ -164,8 +164,10 @@ test.describe('F-OPEN: the open paths (spec section 8)', () => {
     // The library's own message, verbatim, names the level and the fact that nothing was checked.
     await expect(page.getByTestId('unmodelled-level-message')).toContainText('Level 1 Version 2');
     await expect(page.getByTestId('unmodelled-level-message')).toContainText('does not model');
-    // The read-only statement is part of the notice (spec section 8 F-OPEN; the edit gating
-    // itself lands with C4 — there is no edit UI yet, so "read-only" holds trivially today).
+    // The read-only statement is part of the notice (spec section 8 F-OPEN). Since task C4
+    // part 1 the inspector and the tables DO carry edit controls — for an unmodelled level they
+    // are gated off (the library's object model describes Level 3), so "read-only" holds by
+    // construction, not by absence.
     await expect(notice).toContainText('read-only');
     // The document still opens: level, version and the structural outline are there.
     await expect(page.getByTestId('summary-level')).toHaveText('Level 1 version 2');

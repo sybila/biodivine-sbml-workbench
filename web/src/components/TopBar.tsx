@@ -3,12 +3,14 @@
  * URL, Examples, Save/Download, Recent), Undo/Redo, Validate, the settings, and 'About this
  * library'").
  *
- * At C1 the wired items are New (the blank document), Open… (the file picker) and Examples; the
- * rest are present and honestly disabled with the task they land in (Open URL is F-OPEN's P1,
- * Save/Download is C4, Recent is C9). Undo/Redo wait for the snapshot history of C4 (spec section
- * 4.6). Validate (task C2, F-VALIDATE) re-runs the checks on demand; validation also runs
- * automatically after open and after each edit transaction, debounced by 400 ms. The theme toggle
- * and the shortcut sheet are here too (section 7.2).
+ * At C1 the wired items are New (the blank document — with a model and one compartment, and
+ * validating cleanly, since task C4 part 1), Open… (the file picker) and Examples; the rest are
+ * present and honestly disabled with the task they land in (Open URL is F-OPEN's P1, Save/Download
+ * is F-SAVE, Recent is C9). Undo/Redo are the snapshot history of spec section 4.6 (task C4 part
+ * 1): enabled while the history has the state to move to. Validate (task C2, F-VALIDATE) re-runs
+ * the checks on demand; validation also runs automatically after open and after each edit
+ * transaction, debounced by 400 ms. The theme toggle and the shortcut sheet are here too
+ * (section 7.2).
  */
 
 import { useEffect, useRef, useState } from 'react';
@@ -36,6 +38,10 @@ export function TopBar({
   const theme = useWorkbench((state) => state.theme);
   const setTheme = useWorkbench((state) => state.setTheme);
   const validateNow = useWorkbench((state) => state.validateNow);
+  const canUndo = useWorkbench((state) => state.canUndo);
+  const canRedo = useWorkbench((state) => state.canRedo);
+  const undo = useWorkbench((state) => state.undo);
+  const redo = useWorkbench((state) => state.redo);
 
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -96,7 +102,10 @@ export function TopBar({
                 void newDocument();
               }}
             >
-              New <span className={styles.menuHint}>blank Level 3 Version 2</span>
+              New{' '}
+              <span className={styles.menuHint}>
+                blank Level 3 Version 2, with model + compartment
+              </span>
             </button>
             <button
               type="button"
@@ -152,17 +161,23 @@ export function TopBar({
 
       <button
         type="button"
-        disabled
-        title="Undo lands with the snapshot history of task C4 (spec section 4.6)"
-        data-testid="undo-placeholder"
+        disabled={!canUndo}
+        title={
+          canUndo
+            ? 'Undo the last edit (Ctrl/Cmd+Z) — the snapshot history re-parses the previous state (spec section 4.6)'
+            : 'Nothing to undo'
+        }
+        data-testid="undo-button"
+        onClick={() => void undo()}
       >
         Undo
       </button>
       <button
         type="button"
-        disabled
-        title="Redo lands with the snapshot history of task C4 (spec section 4.6)"
-        data-testid="redo-placeholder"
+        disabled={!canRedo}
+        title={canRedo ? 'Redo the undone edit (Ctrl/Cmd+Shift+Z)' : 'Nothing to redo'}
+        data-testid="redo-button"
+        onClick={() => void redo()}
       >
         Redo
       </button>

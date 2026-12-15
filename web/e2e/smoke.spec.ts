@@ -86,9 +86,12 @@ test('creates the blank Level 3 Version 2 document with no issues', async ({ pag
   await page.getByTestId('new-document').click();
 
   await expect(page.getByTestId('summary-level')).toHaveText('Level 3 version 2');
-  // The blank document carries no <model> yet (the library's `createBlank`); the overview must
-  // say so with an em dash, not a crash.
-  await expect(page.getByTestId('summary-model-id')).toHaveText('—');
+  // Since task C4 part 1 (spec section 8 F-EDIT: "New model (P0): a blank L3V2 document with a
+  // model and a compartment"), New opens the document the app can actually work in: the model
+  // and one compartment are there, and the checks this library implements find no issues. (The
+  // binding layer's bare `createBlank` — the empty root — is still what the library exposes; the
+  // workbench's helper builds on it, decision D22.)
+  await expect(page.getByTestId('summary-model-id')).toHaveText('model_1');
   await expect(page.getByTestId('issue-count')).toContainText(
     'No issues found by the checks this library implements.',
   );

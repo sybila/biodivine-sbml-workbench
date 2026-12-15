@@ -321,3 +321,63 @@ Two display decisions for the edges F-MATH does not spell out:
    rendering of a formula lives in the inspector (one `read.math` per selected object); a table
    page must not fetch one formula tree per row, and an infix/rate-law COLUMN is task C5's
    (it needs the B1/A3 infix bridge).
+
+## D22 — the C4 edit helpers live in the workbench's `wasm/` crate as text→text functions (option b)
+
+**Date:** 2026-12-15 (task C4 part 1, GC4A). **Status:** taken.
+
+F-EDIT needs `create` (a new `<species>`/`<reaction>`/... element inside a `listOf*` container),
+`remove`, `duplicate` and `move` — object-graph mutations the thin bindings deliberately do not
+carry: the sys crate's generator defers every typed constructor (`Species::new(doc, &id,
+&compartment)`, the `XmlDefault` family, the lookups) to C4 (287 members), and the generic
+`XmlElement` wrapper has no child-creation or detach method. The options were (a) express the
+edits through what IS bound — impossible: nothing bound creates a fresh element; (b) add
+app-specific helpers to the workbench's `wasm/src/`, which SPEC §4.4 explicitly allows ("add bulk
+helpers to `wasm/src/lib.rs` in the workbench, written in Rust on the typed library API"), by
+giving the crate a direct path dependency on `biodivine-lib-sbml`; (c) a library branch binding
+the constructors — the full AGENTS.md cycle for what is app-shaped machinery (unique-id
+suggestions, deep-clone renaming), and the constructors would still not cover generic `kind`
+creation for package elements.
+
+Decision: **(b)**, with one twist — the helpers are **text→text**: each takes the document's XML
+text plus one edit request and answers the new XML text; the worker re-parses the answer. The
+reason for the text transport rather than live-document operations: the sys crate's `SbmlDocument`
+keeps its `Sbml` private and exposes no cross-crate handle (plumbing one is exactly the
+"document-handle plumbing" A1 deferred), and the snapshot history of §4.6 re-parses on every undo
+anyway — so a uniform text boundary costs one parse per edit (tens of milliseconds on the 320 KB
+example, far inside the 20 s request budget) and keeps the helper crate decoupled from the binding
+crate's internals. `biodivine-lib-xml-dom` is NOT a direct dependency: the helpers reach every
+node operation through the library's own re-exports (`Sbml`, `xml::XmlElement`, and the
+xml-dom types it re-exports), so the crates.io 0.2.0 resolution the workbench already relies on
+(G0's precedent) is untouched — verified by a clean `cargo build` after the change.
+
+The friction this records for the maintainer (API-FINDINGS C4-1): the binding layer's deferral of
+the constructors means any consumer that wants to *edit* must either bind them or bring its own
+Rust; the workbench chose the latter for now.
+
+## D23 — the edit-commit trigger policy: blur / Enter / toggle, never per keystroke
+
+**Date:** 2026-12-15 (task C4 part 1, GC4A). **Status:** taken.
+
+An attribute edit commits when the field loses focus, on Enter, or — for checkboxes, dropdowns and
+the boolean true/false picker — on the toggle itself. Never on each keystroke: the snapshot
+history (§4.6) would fill with intermediate states of one editing session, the 400 ms
+re-validation debounce would fire per keystroke, and the bounded-history test would measure the
+wrong thing. Syntax validation (SId pattern, number format) runs on input as *feedback* (inline,
+aria-describedby); an invalid value simply does not commit, and the field keeps its draft.
+
+## D24 — history accounting: one stack of serialisations, caps in one place, byte size in UTF-8 bytes
+
+**Date:** 2026-12-15 (task C4 part 1, GC4A). **Status:** taken.
+
+The §4.6 history is a single stack of serialised document states with a cursor: `stack[cursor]`
+is the live document's serialisation. An edit pushes the new state and drops any redo tail; undo
+moves the cursor back and re-parses; redo moves it forward. The bounds — **100 entries or 64 MB,
+whichever comes first** — live in one exported constant pair (`worker/history.ts`,
+`HISTORY_DEFAULTS`) and are constructor-configurable so the unit test can lower the byte cap and
+prove the "whichever comes first" eviction. Sizes are counted in **UTF-8 bytes** (TextEncoder),
+not UTF-16 code units, because "64 MB" is a byte statement. Eviction drops the OLDEST entries
+from the front; when the cursor reaches the front, `canUndo` goes false and undo is a clean
+no-op (the store disables the button; the worker answers `{revision, canUndo:false}` without
+re-parsing). The stack always keeps at least the current state even if it alone exceeds the byte
+cap — evicting the live document is not an option.

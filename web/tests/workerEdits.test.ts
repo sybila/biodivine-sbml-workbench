@@ -114,9 +114,9 @@ describe('the C4 edit transactions (task GC4A)', () => {
     expect(afterCreate).toContain('id="s1"');
     // The created species introduces no issue attributable to it (the AC's scoping: the fixture
     // itself carries only 20517 + the note, and the edit must not grow that).
-    const speciesIssues = session.validate().filter((issue) =>
-      issue.element.path.includes('species'),
-    );
+    const speciesIssues = session
+      .validate()
+      .filter((issue) => issue.element.path.includes('species'));
     expect(speciesIssues).toHaveLength(0);
 
     const undone = await session.undo();
@@ -244,11 +244,7 @@ describe('the bounded snapshot history (decision D24)', () => {
     await session.setAttribute({ path: COMPARTMENT_PATH }, 'constant', 'true');
     // 120 more transactions: the default cap is 100 entries (HISTORY_DEFAULTS, one place).
     for (let i = 0; i < 120; i += 1) {
-      await session.setAttribute(
-        { path: COMPARTMENT_PATH },
-        'name',
-        `pass ${i}`,
-      );
+      await session.setAttribute({ path: COMPARTMENT_PATH }, 'name', `pass ${i}`);
     }
     const state = session.historyState();
     expect(state.depth).toBe(HISTORY_DEFAULTS.maxEntries);

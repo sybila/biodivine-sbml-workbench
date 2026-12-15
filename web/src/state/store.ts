@@ -13,7 +13,8 @@
  * F-VALIDATE), debounced by 400 ms; results are tagged with the revision they were computed for
  * and results for a revision the UI has moved past are discarded (the stale-result discipline is
  * proven by `tests/storeValidation.test.ts`). The "after each edit transaction" trigger is the
- * `afterEditTransaction()` action below — task C4's edit handlers call it (the marked call site).
+ * `afterEditTransaction()` action below; task C4 part 1 (GC4A) wired it into `applyEditResult`,
+ * the single funnel every edit/undo/redo answer passes through.
  */
 
 import { create } from 'zustand';
@@ -32,6 +33,8 @@ import {
   type Severity,
 } from '../lib/issues';
 import type {
+  EditCreateItem,
+  EditResult,
   Handle,
   Issue,
   OutlineResult,
@@ -39,6 +42,7 @@ import type {
   ReadListOptions,
   SearchMatch,
   Summary,
+  WorkerRequest,
 } from '../protocol/messages';
 
 /** The open document as the UI sees it: the summary plus the revision and file name. */
@@ -58,6 +62,12 @@ export interface ActionError {
   kind: string;
   message: string;
 }
+
+/** The outcome of one edit-transaction action (task C4 part 1): the applied result, the typed
+ *  refusal's message (the field or dialog shows it inline — the global error dialog is for the
+ *  open path), or `null` for a crash/timeout (the supervisor recorded the incident and rolled
+ *  back; the banner shows it). */
+export type EditOutcome = { ok: true; result: EditResult } | { ok: false; message: string } | null;
 
 /** The theme (spec section 7.2: dark mode required; the full settings view is task C9's F-SETTINGS).
  *  `system` follows the OS preference through CSS; the other two pin the document's theme. */
@@ -118,6 +128,16 @@ interface WorkbenchState {
   manifest: ManifestClass[] | null;
   /** The manifest could not be read (a bindings shape drift — it fails loudly, spec §10.3). */
   manifestError: string | null;
+  /** `true` when the open document has edits that were not saved (task C4 part 1, spec section 8
+   *  F-EDIT: "The window title and tab show a dirty marker, and closing with unsaved changes asks
+   *  for confirmation"). Reset by opening or creating a document; set by every successful edit
+   *  transaction. */
+  dirty: boolean;
+  /** The snapshot history's state (spec section 4.6): the top bar's Undo/Redo buttons read it. */
+  canUndo: boolean;
+  canRedo: boolean;
+  /** The number of snapshots the bounded history keeps (the diagnostics and the tests read it). */
+  historyDepth: number;
 
   openExample(file: string): Promise<void>;
   openText(fileName: string | null, text: string): Promise<void>;
@@ -155,6 +175,40 @@ interface WorkbenchState {
   }): Promise<ParseResult<'read.math'>>;
   /** One element's raw XML (the inspector's collapsible raw view), by handle or path. */
   fetchRawXml(target: { handle?: Handle; path?: string }): Promise<ParseResult<'read.rawXml'>>;
+  /** One attribute edit (spec section 8 F-EDIT; decision D23: the UI commits on blur/Enter/
+   *  toggle — one call is one transaction and one history entry). Answers the outcome: the
+   *  applied result, the refusal's message (shown inline by the field), or `null` for a crash. */
+  setAttribute(
+    target: { handle?: Handle; path?: string },
+    name: string,
+    value: string,
+  ): Promise<EditOutcome>;
+  /** Clears one attribute (the repair path's escape hatch and the "unset" of an optional one). */
+  clearAttribute(target: { handle?: Handle; path?: string }, name: string): Promise<EditOutcome>;
+  /** Creates one object; `items` carries its structured children (a reaction's reactants, its
+   *  kinetic law) in the SAME transaction (spec section 4.6). */
+  createObject(params: {
+    parentHandle?: Handle;
+    parentPath?: string;
+    listName?: string | null;
+    kind: string;
+    namespaceUri?: string | null;
+    initial?: Record<string, string>;
+    items?: EditCreateItem[];
+  }): Promise<EditOutcome>;
+  /** Removes one element (the dangling-reference listing needs B2 — the dialog says so). */
+  removeObject(target: { handle?: Handle; path?: string }): Promise<EditOutcome>;
+  /** Duplicates one element with fresh ids (the references inside the clone still point at the
+   *  originals until the C6 rename refactoring; the UI says so). */
+  duplicateObject(target: { handle?: Handle; path?: string }): Promise<EditOutcome>;
+  /** Moves one element within its parent (the reorder UI is C10's P2). */
+  moveObject(target: { handle?: Handle; path?: string }, newIndex: number): Promise<EditOutcome>;
+  /** Undo / redo (spec section 4.6): re-parse the previous/next snapshot. A no-op at the ends of
+   *  the history is clean (the worker answers the unchanged state). */
+  undo(): Promise<void>;
+  redo(): Promise<void>;
+  /** Refreshes the history state (the top bar's buttons read it). */
+  refreshHistory(): Promise<void>;
   /** Runs the validation NOW, bypassing the debounce (the top bar's Validate button, spec section
    *  7.1). Automatic runs are scheduled with `scheduleValidation()`. */
   validateNow(): Promise<void>;
@@ -290,6 +344,119 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
     }
   }
 
+  /* ---- The edit transactions (task C4 part 1; spec sections 4.3, 4.6 and 8 F-EDIT) ---------- */
+
+  /** Refreshes the navigator outline and the model summary after an edit transaction: the counts
+   *  the navigator and the overview show belong to the revision BEFORE the edit. Revision-guarded
+   *  like every other read (the stale-result discipline of spec section 8 F-VALIDATE). */
+  async function refreshDocumentFacts(requestedRevision: number): Promise<void> {
+    try {
+      const [summaryResult, outlineResult] = await Promise.all([
+        supervisor.request({ requestId: '', type: 'read.summary' }),
+        supervisor.request({ requestId: '', type: 'read.outline' }),
+      ]);
+      const doc = get().document;
+      if (doc === null || doc.revision !== requestedRevision) {
+        return;
+      }
+      if (summaryResult.ok) {
+        set({ document: { ...doc, summary: summaryResult.result.summary } });
+      }
+      if (outlineResult.ok) {
+        set({ outline: outlineResult.result });
+      }
+    } catch {
+      // Crash or timeout: the supervisor recorded the incident.
+    }
+  }
+
+  /** The stale-handle resilience of the advisor's condition for C4: after a transaction, a
+   *  selection that names an object the document no longer has (deleted, or renamed by an `id`
+   *  edit) must not strand the UI — the route lands on the overview (a replace: the dead object
+   *  is not a place "back" should walk into). A selection that still resolves is untouched. */
+  async function ensureSelectionStillResolves(): Promise<void> {
+    const route = get().route;
+    if (route.view !== 'object' && route.view !== 'objectByPath') {
+      return;
+    }
+    const target = route.view === 'object' ? { sid: route.id } : { path: route.path };
+    try {
+      const result = await supervisor.request({ requestId: '', type: 'read.object', ...target });
+      if (get().route !== route) {
+        return; // the user navigated while the probe was in flight
+      }
+      if (!result.ok) {
+        window.history.replaceState(null, '', formatHash({ view: 'overview' }));
+        set({ route: { view: 'overview' } });
+      }
+    } catch {
+      // Crash or timeout: the supervisor recorded the incident.
+    }
+  }
+
+  /** Applies the result of ONE successful edit transaction (including undo/redo): the revision
+   *  moves, the dirty marker sets (only when the transaction actually moved the document — a
+   *  no-op undo at the history's end changes nothing), the history state updates, the document
+   *  facts refresh, and the marked F-VALIDATE hook fires. */
+  function applyEditResult(result: EditResult): void {
+    const doc = get().document;
+    if (doc === null) {
+      return;
+    }
+    const moved = doc.revision !== result.revision;
+    set({
+      document: { ...doc, revision: result.revision },
+      canUndo: result.canUndo,
+      canRedo: result.canRedo,
+      historyDepth: result.historyDepth,
+      ...(moved ? { dirty: true } : {}),
+    });
+    if (!moved) {
+      return; // a clean no-op (undo past the oldest kept entry): nothing to refresh
+    }
+    void refreshDocumentFacts(result.revision);
+    // The marked hook (spec section 8 F-VALIDATE: "after each edit transaction, debounced by
+    // 400 ms") — every transaction, undo and redo included.
+    get().afterEditTransaction();
+    void ensureSelectionStillResolves();
+  }
+
+  /** Sends one transactional request (an edit or an undo/redo) and applies its result; a typed
+   *  refusal lands in `actionError` and the UI keeps its state (nothing moved). The union is
+   *  written out because `Extract<WorkerRequest, {type: R}>` with a generic `R` infers badly;
+   *  with the concrete union, `supervisor.request` infers `ParseResult` over the union and every
+   *  member maps to `EditResult` in `ResultTypeMap`. */
+  async function editRequest(
+    request: Extract<
+      WorkerRequest,
+      {
+        type:
+          | 'edit.setAttribute'
+          | 'edit.clearAttribute'
+          | 'edit.create'
+          | 'edit.remove'
+          | 'edit.duplicate'
+          | 'edit.move'
+          | 'history.undo'
+          | 'history.redo';
+      }
+    >,
+  ): Promise<EditOutcome> {
+    try {
+      const result = await supervisor.request(request);
+      if (!result.ok) {
+        // The refusal goes back to the caller (the field or dialog shows it inline); the global
+        // error dialog stays the open path's.
+        return { ok: false, message: result.error.message };
+      }
+      applyEditResult(result.result);
+      return { ok: true, result: result.result };
+    } catch {
+      // Crash or timeout: the supervisor recorded the incident and rolled back.
+      return null;
+    }
+  }
+
   async function openDocument(fileName: string | null, text: string): Promise<void> {
     set({
       busy: true,
@@ -302,6 +469,12 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
       issuesRevision: null,
       validating: false,
       activeIssueIndex: null,
+      // A freshly opened document is clean and its history starts at the baseline (spec section
+      // 4.6; the task C4 part 1 dirty marker).
+      dirty: false,
+      canUndo: false,
+      canRedo: false,
+      historyDepth: 0,
     });
     try {
       const result = await supervisor.request({
@@ -326,6 +499,7 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
         issues: null,
         issuesRevision: null,
         busy: false,
+        historyDepth: 1,
       });
       // The route of the *previous* document does not carry over: land on the overview. A
       // replace, not an assign — opening a document must not add a history entry that "back"
@@ -365,6 +539,10 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
     labelMode: typeof window === 'undefined' ? 'name' : initialLabelMode(),
     manifest: null,
     manifestError: null,
+    dirty: false,
+    canUndo: false,
+    canRedo: false,
+    historyDepth: 0,
 
     async openExample(file) {
       set({ busy: true, actionError: null });
@@ -427,6 +605,13 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
         issuesRevision: null,
         validating: false,
         activeIssueIndex: null,
+        // A new document is clean (it has no unsaved EDITS yet — it is unsaved by nature, but the
+        // dirty marker guards against losing WORK, and there is none yet) and its history starts
+        // at the baseline.
+        dirty: false,
+        canUndo: false,
+        canRedo: false,
+        historyDepth: 0,
       });
       try {
         const result = await supervisor.request({ requestId: '', type: 'session.newDocument' });
@@ -447,10 +632,16 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
           issuesRevision: null,
           busy: false,
           route: { view: 'overview' },
+          historyDepth: 1,
         });
         window.history.replaceState(null, '', formatHash({ view: 'overview' }));
         // The same automatic, debounced validation as the open path (spec section 8 F-VALIDATE.
         scheduleValidation();
+        // And the same navigator outline load as the open path: without it the navigator and the
+        // group tables stay on "Reading the document structure…" forever for a NEW document (the
+        // blank model has groups — compartments — the outline must describe them; found by the
+        // C4 editing e2e, the first test to drive a table on a blank document).
+        void loadOutline();
       } catch {
         set({ busy: false });
       }
@@ -579,14 +770,67 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
     },
 
     // ── TASK C4 HOOK ─────────────────────────────────────────────────────────────────────────
-    // Task C4 (spec section 9.1, row 9) implements the edit family. Its acceptance criterion
-    // "an edit → validate → undo → redo cycle restores identical serialisations" and spec section
-    // 8 F-VALIDATE ("Validation runs automatically after open and after each edit transaction,
-    // debounced by 400 ms") require that EVERY successful edit transaction — including undo and
-    // redo — calls this. Nothing else in the app does; until C4 lands, the only caller is the
-    // open/newDocument path above.
+    // The hook task C4 (part 1, GC4A) was required to call after EVERY successful edit
+    // transaction, including undo and redo (spec section 8 F-VALIDATE: "after each edit
+    // transaction, debounced by 400 ms"). It is now called from `applyEditResult` above — the
+    // single funnel every edit/undo/redo answer passes through — and from nothing else; the open
+    // and newDocument paths schedule the validation directly.
     afterEditTransaction() {
       scheduleValidation();
+    },
+
+    async setAttribute(target, name, value) {
+      return editRequest({
+        requestId: '',
+        type: 'edit.setAttribute',
+        ...target,
+        name,
+        value,
+      });
+    },
+
+    async clearAttribute(target, name) {
+      return editRequest({ requestId: '', type: 'edit.clearAttribute', ...target, name });
+    },
+
+    async createObject(params) {
+      return editRequest({ requestId: '', type: 'edit.create', ...params });
+    },
+
+    async removeObject(target) {
+      return editRequest({ requestId: '', type: 'edit.remove', ...target });
+    },
+
+    async duplicateObject(target) {
+      return editRequest({ requestId: '', type: 'edit.duplicate', ...target });
+    },
+
+    async moveObject(target, newIndex) {
+      return editRequest({ requestId: '', type: 'edit.move', ...target, newIndex });
+    },
+
+    async undo() {
+      await editRequest({ requestId: '', type: 'history.undo' });
+    },
+
+    async redo() {
+      await editRequest({ requestId: '', type: 'history.redo' });
+    },
+
+    async refreshHistory() {
+      try {
+        const result = await supervisor.request({ requestId: '', type: 'history.state' });
+        if (!result.ok) {
+          return;
+        }
+        set({
+          canUndo: result.result.canUndo,
+          canRedo: result.result.canRedo,
+          historyDepth: result.result.depth,
+        });
+      } catch {
+        // Crash or timeout: the supervisor recorded the incident.
+      }
     },
 
     toggleIssuesPanel(open) {
@@ -650,4 +894,50 @@ if (typeof window !== 'undefined') {
   window.addEventListener('hashchange', () => {
     setStore?.({ route: currentRoute() });
   });
+}
+
+/* -------------------------------------------------------------------------------------------- */
+/* The developer-console handle (a READ-ONLY subset of spec section 8 F-SHOWCASE's               */
+/* `window.sbmlWorkbench`, landed with task C4 part 1): a documented async proxy for experimenting */
+/* from devtools — and the serialisation oracle the editing e2e needs ("the serialisation matches */
+/* at each step"). Read-only: it can look, it cannot edit; the edit surface is the protocol.     */
+/* -------------------------------------------------------------------------------------------- */
+
+/** The read-only console proxy (P2 feature, partial implementation — the rest joins C9/C10). */
+export interface WorkbenchConsoleHandle {
+  /** The live document's serialisation (the same string the snapshot history stores), or a
+   *  rejection when no document is open. */
+  serialize(): Promise<string>;
+  /** The snapshot history's state (spec section 4.6). */
+  historyState(): Promise<{
+    revision: number;
+    canUndo: boolean;
+    canRedo: boolean;
+    depth: number;
+  }>;
+}
+
+declare global {
+  interface Window {
+    sbmlWorkbench?: WorkbenchConsoleHandle;
+  }
+}
+
+if (typeof window !== 'undefined') {
+  window.sbmlWorkbench = {
+    async serialize() {
+      const result = await supervisor.request({ requestId: '', type: 'session.serialize' });
+      if (!result.ok) {
+        throw new Error(result.error.message);
+      }
+      return result.result.xml;
+    },
+    async historyState() {
+      const result = await supervisor.request({ requestId: '', type: 'history.state' });
+      if (!result.ok) {
+        throw new Error(result.error.message);
+      }
+      return result.result;
+    },
+  };
 }
