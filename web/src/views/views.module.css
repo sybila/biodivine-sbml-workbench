@@ -157,3 +157,178 @@
   color: var(--text-muted);
   font-size: 0.9em;
 }
+
+/* -------------------------------------------------------------------------------------------- */
+/* The inspector's object view (task C1B, spec section 8 F-INSPECT).                             */
+/* -------------------------------------------------------------------------------------------- */
+
+.inspectorObject {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  padding: 0.75rem;
+  overflow: auto;
+  height: 100%;
+}
+
+.identityList {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.15rem 0.75rem;
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.identityList dt {
+  color: var(--text-muted);
+}
+
+.identityList dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.sectionHeader {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.sectionTitle {
+  margin: 0 0 0.3rem 0;
+  font-size: 0.9rem;
+}
+
+.showAllButton {
+  font: inherit;
+  font-size: 0.78rem;
+  padding: 0.15rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-raised);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.showAllButton:hover {
+  border-color: var(--accent);
+}
+
+.formGrid {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  margin: 0;
+}
+
+.formRow {
+  display: grid;
+  grid-template-columns: minmax(8rem, 38%) 1fr;
+  gap: 0.5rem;
+  align-items: baseline;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 0.2rem;
+}
+
+.formLabel {
+  color: var(--text-muted);
+  font-size: 0.82rem;
+  overflow-wrap: anywhere;
+}
+
+.formValue {
+  margin: 0;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.packageTag {
+  margin-left: 0.4rem;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  padding: 0 0.25rem;
+  white-space: nowrap;
+}
+
+.aboutTag {
+  margin-left: 0.4rem;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.kindTag {
+  margin-left: 0.4rem;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  padding: 0 0.25rem;
+}
+
+.childList {
+  margin: 0;
+  padding-left: 1.1rem;
+  font-size: 0.85rem;
+}
+
+.mathField {
+  margin-bottom: 0.4rem;
+}
+
+.mathField summary {
+  cursor: pointer;
+  font-size: 0.85rem;
+}
+
+.xmlBlock {
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  background: var(--bg-sunken);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0.5rem;
+  overflow: auto;
+  max-height: 16rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.rawDetails {
+  font-size: 0.85rem;
+}
+
+.rawDetails summary {
+  cursor: pointer;
+}
+
+.issueList {
+  margin: 0;
+  padding-left: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  font-size: 0.85rem;
+}
+
+.issueList li {
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0.35rem 0.5rem;
+  background: var(--bg-raised);
+}
+
+.malformedValue {
+  color: var(--error);
+}
+
+.malformedError {
+  font-size: 0.78rem;
+}
+
+.emDash {
+  color: var(--text-muted);
+}

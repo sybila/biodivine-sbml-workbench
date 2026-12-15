@@ -10,10 +10,11 @@
  * Both sides validate at the boundary with these zod schemas (spec section 10.3: no unchecked
  * casts of worker responses). The full message set of spec section 4.3 is defined here; the
  * messages whose implementing task has not landed yet (the edit and history families, and the
- * `read.object`/`read.children`/`read.rawXml`/`read.math`/`read.references` reads) are accepted by
- * the schema and answered by the worker with a typed `notImplemented` error, so the protocol
- * surface is complete from C0 on. `read.summary`/`read.manifest`/`read.rules` landed at C0,
- * `read.list`/`read.outline`/`read.search` at C1 (task GC1A).
+ * `read.math`/`read.references` reads) are accepted by the schema and answered by the worker with
+ * a typed `notImplemented` error, so the protocol surface is complete from C0 on.
+ * `read.summary`/`read.manifest`/`read.rules` landed at C0, `read.list`/`read.outline`/
+ * `read.search` at C1 (task GC1A), and `read.object`/`read.children`/`read.rawXml` — plus the
+ * `read.list` filter/sort/columns options and the typed row values — at C1 (task GC1B).
  */
 
 import { z } from 'zod';
@@ -166,6 +167,9 @@ export type NamespaceDecl = z.infer<typeof namespaceDeclSchema>;
  *  is one. The UI turns these into the qualifier → URI lists of spec section 8 F-INSPECT. */
 export const rdfStatementSchema = z.object({
   qualifier: z.string(),
+  /** The namespace URI of the qualifier element — what tells `bqbiol:isDescribedBy` from
+   *  `bqmodel:isAbout` and plain RDF apart (task C1B). */
+  namespaceUri: z.string(),
   resource: z.string(),
   about: z.string().nullable(),
 });
@@ -201,6 +205,51 @@ export const outlineResultSchema = z.object({
 });
 export type OutlineResult = z.infer<typeof outlineResultSchema>;
 
+/* -------------------------------------------------------------------------------------------- */
+/* Typed attribute values (task C1B: the inspector form and the table cells, spec section 8
+/* F-INSPECT / F-TABLES). The worker reads each requested attribute through the generated
+/* wrapper's typed getter; a malformed value makes that getter throw the binding layer's
+/* `SbmlValueError`, which becomes the `malformed` state — one broken value breaks exactly one
+/* cell or field, never the rest of the row or object (the "read a broken document" showcase).   */
+/* -------------------------------------------------------------------------------------------- */
+
+export const attributeValueSchema = z.discriminatedUnion('state', [
+  /** The typed getter answered: `value` is the parsed number/boolean/string, or `null` when the
+   *  attribute is present but empty. */
+  z.object({
+    state: z.literal('ok'),
+    value: z.union([z.string(), z.number(), z.boolean(), z.null()]),
+  }),
+  /** The typed getter threw `SbmlValueError`: the raw text and the parse error. */
+  z.object({
+    state: z.literal('malformed'),
+    error: z.string(),
+    raw: z.string().optional(),
+  }),
+  /** No typed getter exists for this attribute (an untyped element, or a manifest attribute the
+   *  class does not expose): `raw` is the unparsed attribute text, `null` when absent. */
+  z.object({ state: z.literal('untyped'), raw: z.string().nullable() }),
+  /** The attribute is absent and there is no typed value to report. */
+  z.object({ state: z.literal('absent') }),
+]);
+export type AttributeValueRead = z.infer<typeof attributeValueSchema>;
+
+/** One `speciesReference` of a reaction (the equation data of spec section 8 F-TABLES). */
+export const speciesRefSchema = z.object({
+  species: z.string().nullable(),
+  stoichiometry: z.number().nullable(),
+});
+export type SpeciesRefData = z.infer<typeof speciesRefSchema>;
+
+/** The equation data of one reaction row (`reversible` carries SBML's default: absent → true). */
+export const reactionEquationSchema = z.object({
+  reactants: z.array(speciesRefSchema),
+  products: z.array(speciesRefSchema),
+  modifiers: z.array(speciesRefSchema),
+  reversible: z.boolean(),
+});
+export type ReactionEquationData = z.infer<typeof reactionEquationSchema>;
+
 /** One row of a component group: an item element with its identity and a handle (spec section
  *  4.4). `tables` (task C1B) pages through these; the navigator's search returns the same shape. */
 export const listRowSchema = z.object({
@@ -213,6 +262,18 @@ export const listRowSchema = z.object({
   listName: z.string(),
   path: z.string(),
   handle: handleSchema,
+  /** The typed read of the attribute columns the page was asked for (spec section 4.4: one
+   *  request per page — the values travel with the row, never in N+1 follow-ups). Only present
+   *  when the request asked for `columns`. Keys are the column names the request used: manifest
+   *  attribute names, or the special `mathXml` column. */
+  values: z.record(z.string(), attributeValueSchema).optional(),
+  /** The equation data of a reaction row (spec section 8 F-TABLES: the equation column). Only
+   *  present for rows of a reaction list; the UI renders it with `lib/reactionEquation.ts`. */
+  equation: reactionEquationSchema.optional(),
+  /** The `<math>` subtree of the reaction's kinetic law, as XML text (the read-only rate-law
+   *  column until task C3 renders it typeset; `null` when the reaction has no kinetic law). Only
+   *  present for rows of a reaction list. */
+  rateLawXml: z.string().nullable().optional(),
 });
 export type ListRow = z.infer<typeof listRowSchema>;
 
@@ -245,6 +306,100 @@ export const searchResultSchema = z.object({
   matches: z.array(searchMatchSchema),
 });
 export type SearchResult = z.infer<typeof searchResultSchema>;
+
+/* -------------------------------------------------------------------------------------------- */
+/* The inspector reads (task C1B): `read.object`, `read.children`, `read.rawXml`                  */
+/* -------------------------------------------------------------------------------------------- */
+
+/** One raw attribute of an element, with its typed read (spec section 8 F-INSPECT: malformed
+ *  values shown raw with a red marker and the parse error). `namespaceUri` is the empty string
+ *  for core attributes; package attributes (`qual:id`, ...) carry their package namespace. */
+export const objectAttributeSchema = z.object({
+  name: z.string(),
+  namespaceUri: z.string(),
+  value: z.string(),
+  typed: attributeValueSchema,
+});
+export type ObjectAttribute = z.infer<typeof objectAttributeSchema>;
+
+/** One MathML field of an object: a `<math>` element below a named child (`kineticLaw.math`,
+ *  `rateRule.math`, ...). Rendered typeset by task C3; for now the inspector shows the raw XML
+ *  with a typeset placeholder (the brief of task C1B). */
+export const mathFieldSchema = z.object({
+  field: z.string(),
+  xml: z.string(),
+});
+export type MathField = z.infer<typeof mathFieldSchema>;
+
+/** One `listOf*` child of an object, with its item count (the inspector's structural summary). */
+export const objectChildListSchema = z.object({
+  listName: z.string(),
+  js: z.string(),
+  itemKind: z.string(),
+  count: z.number().int().nonnegative(),
+});
+export type ObjectChildList = z.infer<typeof objectChildListSchema>;
+
+/** The annotation of one element (spec section 8 F-INSPECT): the RDF statements of the
+ *  `bqbiol:*`/`bqmodel:*` qualifiers as qualifier → resource pairs, the text-valued terms
+ *  (`dc:creator`, ...), and the raw `<annotation>` XML for everything else. */
+export const objectAnnotationSchema = z.object({
+  rdfStatements: z.array(rdfStatementSchema),
+  annotationTexts: z.array(z.object({ term: z.string(), text: z.string() })),
+  rawXml: z.string().nullable(),
+});
+export type ObjectAnnotation = z.infer<typeof objectAnnotationSchema>;
+
+/** The result of `read.object`: the inspector's single-request source (spec section 8
+ *  F-INSPECT). */
+export const objectResultSchema = z.object({
+  revision: z.number().int().nonnegative(),
+  /** The element's local name (`species`, `rateRule`, ...). */
+  kind: z.string(),
+  /** The `listOf*` container the element sits in, or `null` (the model itself, or an element the
+   *  path addressed outside a list). */
+  listName: z.string().nullable(),
+  path: z.string(),
+  id: z.string().nullable(),
+  name: z.string().nullable(),
+  metaid: z.string().nullable(),
+  /** The `sboTerm` attribute (spec section 8 F-INSPECT: the id, with a bundled label the UI
+   *  looks up in its static table). */
+  sboTerm: z.string().nullable(),
+  attributes: z.array(objectAttributeSchema),
+  mathFields: z.array(mathFieldSchema),
+  notesXml: z.string().nullable(),
+  annotation: objectAnnotationSchema,
+  childLists: z.array(objectChildListSchema),
+});
+export type ObjectResult = z.infer<typeof objectResultSchema>;
+
+/** One direct child element of an object (the result of `read.children`). */
+export const childElementSchema = z.object({
+  kind: z.string(),
+  id: z.string().nullable(),
+  name: z.string().nullable(),
+  path: z.string(),
+  handle: handleSchema,
+});
+export type ChildElement = z.infer<typeof childElementSchema>;
+
+/** The result of `read.children`: the direct children of an element and its `listOf*` containers
+ *  (spec section 4.3). */
+export const childrenResultSchema = z.object({
+  revision: z.number().int().nonnegative(),
+  children: z.array(childElementSchema),
+  lists: z.array(objectChildListSchema),
+});
+export type ChildrenResult = z.infer<typeof childrenResultSchema>;
+
+/** The result of `read.rawXml`: the element's subtree as XML text (the inspector's collapsible
+ *  raw view; unknown packages and broken documents live here). */
+export const rawXmlResultSchema = z.object({
+  revision: z.number().int().nonnegative(),
+  xml: z.string(),
+});
+export type RawXmlResult = z.infer<typeof rawXmlResultSchema>;
 
 /** The result of `history.state`. */
 export const historyStateResultSchema = z.object({
@@ -284,6 +439,14 @@ export const sessionCloseSchema = z.object({
 
 /** Read family. */
 export const readSummarySchema = z.object({ requestId, type: z.literal('read.summary') });
+/**
+ * `read.list`: one page of one component group (spec section 4.3). The table (spec section 8
+ * F-TABLES) fetches each page in exactly ONE such request — the filter and the sort run
+ * worker-side (the advisor's condition: the UI never pulls a whole list into memory to sort or
+ * filter), and the requested `columns` travel with the rows as typed values (spec section 4.4:
+ * no N+1 follow-ups). `sort.by` is `index` (document order), `id`, `name`, `metaid`, or the XML
+ * name of an attribute of the group's class (the worker reads it typed, worker-side).
+ */
 export const readListSchema = z.object({
   requestId,
   type: z.literal('read.list'),
@@ -292,25 +455,47 @@ export const readListSchema = z.object({
     .object({
       offset: z.number().int().nonnegative().optional(),
       limit: z.number().int().positive().optional(),
-      sort: z.unknown().optional(),
-      filter: z.unknown().optional(),
+      sort: z
+        .object({
+          by: z.string().min(1),
+          direction: z.enum(['asc', 'desc']),
+        })
+        .optional(),
+      filter: z.string().optional(),
+      columns: z.array(z.string().min(1)).optional(),
     })
     .optional(),
 });
+/**
+ * `read.object`: everything the inspector's typed form needs for one element (spec section 8
+ * F-INSPECT), in one request. The element is addressed by handle, by structural path (the
+ * selection routes of decision D8 carry a path for objects with no `id` — the rules,
+ * API-FINDINGS C1-4), or by `id`/`metaid` (a cold load of an object URL). The worker requires at
+ * least one address (the schema stays a plain object so the discriminated union keeps working).
+ */
+/** The options of a `read.list` request: the page window, the worker-side sort and filter, and
+ *  the attribute columns whose typed values the rows carry (spec sections 4.3 and 4.4). */
+export type ReadListOptions = NonNullable<z.infer<typeof readListSchema>['options']>;
+
 export const readObjectSchema = z.object({
   requestId,
   type: z.literal('read.object'),
-  handle: handleSchema,
+  handle: handleSchema.optional(),
+  path: z.string().optional(),
+  sid: z.string().optional(),
 });
 export const readChildrenSchema = z.object({
   requestId,
   type: z.literal('read.children'),
   handle: handleSchema,
 });
+/** `read.rawXml`: the element's subtree as XML text. Addressed by handle or by structural path
+ *  (the inspector's raw view fetches it lazily for the object the hash names). */
 export const readRawXmlSchema = z.object({
   requestId,
   type: z.literal('read.rawXml'),
-  handle: handleSchema,
+  handle: handleSchema.optional(),
+  path: z.string().optional(),
 });
 export const readMathSchema = z.object({
   requestId,
@@ -490,6 +675,9 @@ export const resultSchemaByType: Partial<Record<WorkerRequest['type'], z.ZodType
   'read.outline': outlineResultSchema,
   'read.list': listResultSchema,
   'read.search': searchResultSchema,
+  'read.object': objectResultSchema,
+  'read.children': childrenResultSchema,
+  'read.rawXml': rawXmlResultSchema,
   validate: validateResultSchema,
   'history.state': historyStateResultSchema,
 };
@@ -506,6 +694,9 @@ export interface ResultTypeMap {
   'read.outline': OutlineResult;
   'read.list': ListResult;
   'read.search': SearchResult;
+  'read.object': ObjectResult;
+  'read.children': ChildrenResult;
+  'read.rawXml': RawXmlResult;
   validate: z.infer<typeof validateResultSchema>;
   'history.state': z.infer<typeof historyStateResultSchema>;
 }

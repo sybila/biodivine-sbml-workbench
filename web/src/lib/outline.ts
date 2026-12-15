@@ -45,6 +45,13 @@ export interface OutlineElement {
    *  the worker registers handles by it (spec section 4.4). The outline walk itself does not
    *  read it; it is part of the interface so index entries can carry handle-ready elements. */
   nodeId(): string;
+  /** The parent element, or `undefined` for the root. Optional: the outline walk does not need
+   *  it; the inspector reads of task C1B do. The wasm `XmlElement` satisfies it. */
+  parent?(): OutlineElement | undefined;
+  /** Dispatch to the element's typed wrapper class (spec section 5.2), or `undefined` for an
+   *  untyped element; throws the binding layer's error when the element was freed. Optional for
+   *  the same reason as `parent`. */
+  typed?(): unknown;
 }
 
 /* -------------------------------------------------------------------------------------------- */
@@ -82,6 +89,29 @@ function derivedItemKind(listName: string): string {
 
 function isListOf(localName: string): boolean {
   return localName.startsWith('listOf');
+}
+
+/**
+ * The `id`/`name`/`metaid` of an element, reading namespaced attributes too. Core attributes are
+ * unqualified, but a package qualifies its own identifiers (`qual:id` in the qual fixture), and
+ * the unqualified `element.attribute('id')` answers `undefined` for them — the object index and
+ * the tables' rows would then show no identifier at all for package objects (task C1B). The
+ * fallback scans the element's full attribute list for the local name.
+ */
+export function identifierOf(
+  element: OutlineElement,
+  which: 'id' | 'name' | 'metaid',
+): string | null {
+  const direct = element.attribute(which);
+  if (direct !== undefined && direct.length > 0) {
+    return direct;
+  }
+  for (const attr of element.attributes()) {
+    if (attr.name === which && attr.value.length > 0) {
+      return attr.value;
+    }
+  }
+  return null;
 }
 
 /** Finds the `<model>` child of the root, or `null` (a document may have none — the blank
@@ -135,14 +165,14 @@ export function buildGroups(
 export function buildObjectIndex(root: OutlineElement): ObjectIndexEntry[] {
   const entries: ObjectIndexEntry[] = [];
   const visitModel = (model: OutlineElement): void => {
-    const id = model.attribute('id');
-    if (id !== undefined && id.length > 0) {
+    const id = identifierOf(model, 'id');
+    if (id !== null) {
       entries.push({
         listName: null,
         kind: 'model',
         id,
-        name: model.attribute('name') ?? null,
-        metaid: model.attribute('metaid') ?? null,
+        name: identifierOf(model, 'name'),
+        metaid: identifierOf(model, 'metaid'),
         path: model.path(),
         element: model,
       });
@@ -161,9 +191,9 @@ export function buildObjectIndex(root: OutlineElement): ObjectIndexEntry[] {
         entries.push({
           listName: name,
           kind: item.localName(),
-          id: item.attribute('id') ?? null,
-          name: item.attribute('name') ?? null,
-          metaid: item.attribute('metaid') ?? null,
+          id: identifierOf(item, 'id'),
+          name: identifierOf(item, 'name'),
+          metaid: identifierOf(item, 'metaid'),
           path: item.path(),
           element: item,
         });
@@ -195,10 +225,13 @@ export function extractNotesXml(model: OutlineElement | null): string | null {
   return null;
 }
 
-/** RDF structural elements: not qualifiers themselves. */
+/** RDF structural elements: not qualifiers themselves. `annotation` is the container element the
+ *  workbench looks for; when a document writes its qualifiers directly under it (no `rdf:RDF`
+ *  wrapper), the container must not become the qualifier (task C1B). */
 const RDF_STRUCTURAL = new Set([
   'RDF',
   'Description',
+  'annotation',
   'li',
   'Bag',
   'Seq',
@@ -237,9 +270,29 @@ export function extractAnnotation(model: OutlineElement | null): {
     return { rdfStatements, annotationTexts };
   }
 
-  const walk = (element: OutlineElement, about: string | null, qualifier: string | null): void => {
+  /** An attribute read by LOCAL name, namespaced or not: `rdf:resource` and `rdf:about` are
+   *  qualified attributes, and the unqualified read answers `undefined` for them (task C1B). */
+  const attributeByLocalName = (element: OutlineElement, localName: string): string | undefined => {
+    const direct = element.attribute(localName);
+    if (direct !== undefined) {
+      return direct;
+    }
+    for (const attr of element.attributes()) {
+      if (attr.name === localName) {
+        return attr.value;
+      }
+    }
+    return undefined;
+  };
+
+  const walk = (
+    element: OutlineElement,
+    about: string | null,
+    qualifier: string | null,
+    qualifierNamespace: string | null,
+  ): void => {
     const name = element.localName();
-    const aboutHere = element.attribute('about') ?? about;
+    const aboutHere = attributeByLocalName(element, 'about') ?? about;
 
     // A text-valued Dublin Core term directly under a structural element.
     if (
@@ -255,21 +308,30 @@ export function extractAnnotation(model: OutlineElement | null): {
     }
 
     let nextQualifier = qualifier;
+    let nextNamespace = qualifierNamespace;
     if (nextQualifier === null && !RDF_STRUCTURAL.has(name)) {
       nextQualifier = name;
+      // The qualifier element's own namespace is what tells `bqbiol:isDescribedBy` from
+      // `bqmodel:isAbout` and plain RDF apart (task C1B's annotation parsing).
+      nextNamespace = element.namespaceUri();
     }
 
     // A resource-bearing leaf (`rdf:Resource`, `rdf:li`, ...) closes a statement.
-    const resource = element.attribute('resource');
+    const resource = attributeByLocalName(element, 'resource');
     if (resource !== undefined && resource.length > 0 && nextQualifier !== null) {
-      rdfStatements.push({ qualifier: nextQualifier, resource, about: aboutHere });
+      rdfStatements.push({
+        qualifier: nextQualifier,
+        namespaceUri: nextNamespace ?? '',
+        resource,
+        about: aboutHere,
+      });
     }
 
     for (const child of element.childElements()) {
-      walk(child, aboutHere, nextQualifier);
+      walk(child, aboutHere, nextQualifier, nextNamespace);
     }
   };
-  walk(annotation, null, null);
+  walk(annotation, null, null, null);
   return { rdfStatements, annotationTexts };
 }
 

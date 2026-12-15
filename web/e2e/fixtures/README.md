@@ -10,3 +10,13 @@ another source, so no third-party licence chain applies:
 - `qual_minimal_selfauthored.xml` — a minimal Level 3 Version 1 document declaring the typed
   `qual` package with one qualitative species. It drives the e2e check that the navigator shows a
   package section only when the document declares the package (spec section 7.1).
+- `broken_values_selfauthored.xml` (task C1B) — a **well-formed** document whose attribute
+  _values_ are malformed (`initialAmount="oops"`, `hasOnlySubstanceUnits="perhaps"`). It drives
+  the "read a broken document" showcase: the typed getters throw `SbmlValueError` for exactly
+  those fields, and the tables/inspector must show them raw with a red marker and the parse
+  error while the rest of the object stays usable (spec section 8 F-INSPECT).
+- `malicious_notes_selfauthored.xml` (task C1B) — a well-formed document whose species carries
+  malicious XHTML notes (`<script>`, `onerror`, `javascript:` URL, external `<img>`) plus
+  `bqbiol:`/`bqmodel:` RDF annotations and an SBO term. It drives the DOMPurify acceptance
+  (the injected script must never run; the rendered DOM carries no payload — spec section 10.3)
+  and the inspector's annotation/SBO rendering (spec section 8 F-INSPECT).

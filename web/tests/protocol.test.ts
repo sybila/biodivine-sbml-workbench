@@ -207,3 +207,177 @@ describe('parseWorkerResponse', () => {
     expect(parsed.result.issues[0]?.element.nodeId).toBe('node-42');
   });
 });
+
+/* -------------------------------------------------------------------------------------------- */
+/* The C1B reads (task GC1B): the inspector reads and the table-page options of `read.list`.     */
+/* -------------------------------------------------------------------------------------------- */
+
+import {
+  attributeValueSchema,
+  listRowSchema,
+  objectResultSchema,
+  childrenResultSchema,
+  rawXmlResultSchema,
+  readListSchema,
+  readObjectSchema,
+  reactionEquationSchema,
+} from '../src/protocol/messages';
+
+describe('the C1B protocol additions', () => {
+  it('parses read.list with the filter, sort and columns options', () => {
+    const request = readListSchema.parse({
+      requestId: 'r1',
+      type: 'read.list',
+      kind: 'species',
+      options: {
+        offset: 200,
+        limit: 200,
+        sort: { by: 'initialAmount', direction: 'asc' },
+        filter: 's00',
+        columns: ['id', 'compartment', 'mathXml'],
+      },
+    });
+    expect(request.options?.sort?.by).toBe('initialAmount');
+    expect(request.options?.filter).toBe('s00');
+    expect(request.options?.columns).toHaveLength(3);
+  });
+
+  it('refuses a sort direction that is not asc/desc', () => {
+    expect(
+      readListSchema.safeParse({
+        requestId: 'r1',
+        type: 'read.list',
+        kind: 'species',
+        options: { sort: { by: 'id', direction: 'sideways' } },
+      }).success,
+    ).toBe(false);
+  });
+
+  it('parses read.object addressed by handle, by path or by sid', () => {
+    expect(
+      readObjectSchema.parse({ requestId: 'r', type: 'read.object', handle: HANDLE }).handle
+        ?.nodeId,
+    ).toBe('node-42');
+    expect(
+      readObjectSchema.parse({
+        requestId: 'r',
+        type: 'read.object',
+        path: 'sbml/model[0]/listOfRules[0]/rateRule[0]',
+      }).path,
+    ).toBe('sbml/model[0]/listOfRules[0]/rateRule[0]');
+    expect(
+      readObjectSchema.parse({ requestId: 'r', type: 'read.object', sid: 'glucose' }).sid,
+    ).toBe('glucose');
+  });
+
+  it('validates an attribute value read in every state', () => {
+    expect(attributeValueSchema.parse({ state: 'ok', value: 1.5 })).toEqual({
+      state: 'ok',
+      value: 1.5,
+    });
+    expect(
+      attributeValueSchema.parse({ state: 'malformed', error: 'not a float', raw: 'oops' }),
+    ).toEqual({ state: 'malformed', error: 'not a float', raw: 'oops' });
+    expect(attributeValueSchema.parse({ state: 'untyped', raw: null })).toEqual({
+      state: 'untyped',
+      raw: null,
+    });
+    expect(attributeValueSchema.parse({ state: 'absent' })).toEqual({ state: 'absent' });
+    expect(attributeValueSchema.safeParse({ state: 'guessed' }).success).toBe(false);
+  });
+
+  it('validates a reaction row carrying equation data in one payload', () => {
+    const row = listRowSchema.parse({
+      index: 0,
+      kind: 'reaction',
+      id: 'r1',
+      name: null,
+      metaid: null,
+      listName: 'listOfReactions',
+      path: 'sbml/model[0]/listOfReactions[0]/reaction[0]',
+      handle: HANDLE,
+      equation: {
+        reactants: [{ species: 'A', stoichiometry: 2 }],
+        products: [{ species: 'C', stoichiometry: null }],
+        modifiers: [{ species: 'E', stoichiometry: null }],
+        reversible: false,
+      },
+      rateLawXml: '<math/>',
+      values: { id: { state: 'ok', value: 'r1' }, initialAmount: { state: 'absent' } },
+    });
+    expect(reactionEquationSchema.parse(row.equation).reversible).toBe(false);
+    expect(row.values?.['initialAmount']).toEqual({ state: 'absent' });
+  });
+
+  it('validates the read.object result shape', () => {
+    const parsed = parseWorkerResponse('read.object', {
+      requestId: 'r1',
+      ok: true,
+      result: {
+        revision: 1,
+        kind: 'species',
+        listName: 'listOfSpecies',
+        path: 'sbml/model[0]/listOfSpecies[0]/species[0]',
+        id: 'glucose',
+        name: null,
+        metaid: null,
+        sboTerm: null,
+        attributes: [
+          {
+            name: 'initialAmount',
+            namespaceUri: '',
+            value: 'oops',
+            typed: { state: 'malformed', error: 'not a float', raw: 'oops' },
+          },
+        ],
+        mathFields: [],
+        notesXml: null,
+        annotation: { rdfStatements: [], annotationTexts: [], rawXml: null },
+        childLists: [],
+      },
+    });
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) throw new Error('unreachable');
+    expect(parsed.result.attributes[0]?.typed).toEqual({
+      state: 'malformed',
+      error: 'not a float',
+      raw: 'oops',
+    });
+    expect(objectResultSchema.parse(parsed.result).kind).toBe('species');
+  });
+
+  it('validates the read.children and read.rawXml results', () => {
+    const children = parseWorkerResponse('read.children', {
+      requestId: 'r1',
+      ok: true,
+      result: {
+        revision: 1,
+        children: [
+          {
+            kind: 'math',
+            id: null,
+            name: null,
+            path: 'sbml/model[0]/listOfReactions[0]/reaction[0]/kineticLaw[0]/math[0]',
+            handle: HANDLE,
+          },
+        ],
+        lists: [
+          { listName: 'listOfReactants', js: 'reactants', itemKind: 'speciesReference', count: 1 },
+        ],
+      },
+    });
+    expect(children.ok).toBe(true);
+    const raw = parseWorkerResponse('read.rawXml', {
+      requestId: 'r2',
+      ok: true,
+      result: { revision: 1, xml: '<species/>' },
+    });
+    expect(raw.ok && raw.result.xml).toBe('<species/>');
+    expect(
+      childrenResultSchema.parse((children as { ok: true; result: unknown }).result).lists,
+    ).toHaveLength(1);
+    expect(rawXmlResultSchema.parse((raw as { ok: true; result: unknown }).result).revision).toBe(
+      1,
+    );
+  });
+});

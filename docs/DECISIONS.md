@@ -174,3 +174,57 @@ malformed parent/child relationships is *worse* for screen-reader users than no 
 outline is now a plain list of buttons with `aria-current` carrying the selection — keyboard
 reachable, axe-clean. A true collapsible tree can join with C2's issue badges if the design wants
 one; the decision is recorded so the downgrade is not read as an oversight.
+
+## D13 — the tables: TanStack Table v8 column/row models over TanStack Virtual
+
+**Date:** 2026-12-14/15 (task C1B). **Status:** taken.
+
+SPEC §4.2 chose "TanStack Table (virtualised)" without naming a virtualiser. We use
+`@tanstack/react-table` **v8** (pinned `^8.21`, the version the spec-era ecosystem documents) and
+`@tanstack/react-virtual` v3 for the scroll window — same family, one concept, and the headless
+models (column visibility, row model) are exactly what a manifest-driven, worker-paged table
+needs. TanStack Table v9 exists on the registry but is a fresh major whose API the surrounding
+tooling does not document yet; revisiting it would be a recorded deviation with a reason, per §0.
+
+The grid uses ARIA **grid** semantics (`role="grid"` + `aria-rowcount`, `role="row"`,
+`role="columnheader"` with `aria-sort`, `role="gridcell"`), the axe-clean choice after D12's
+lesson: the roles are the ones ARIA grid actually allows, keyboard reachable (rows are focusable,
+Enter/Space selects), and the malformed state carries an icon + the raw text + the parse error in
+the accessible name — colour is never the only carrier (§10.3).
+
+## D14 — the 60 fps scroll criterion, made precise
+
+**Date:** 2026-12-14/15 (task C1B). **Status:** taken.
+
+SPEC §8 F-TABLES says "a model with 5 000 species scrolls at 60 fps (Playwright trace)". The e2e
+(`speciesScroll.spec.ts`) measures it as inter-frame gaps of a `requestAnimationFrame` recorder
+running while the test drives the table's scroll window one step (150 px) per frame, 240 frames
+(~4 s). The pass thresholds, and why:
+
+- **median gap ≤ 17.5 ms** — the typical frame must be a 60 Hz frame (16.67 ms);
+- **95th-percentile gap ≤ 20 ms** — the odd GC pause or raster hitch is tolerated (headless
+  Chromium's compositor is not a display), but a real regression — thousands of rows laid out
+  synchronously, or a per-frame main-thread round trip — would push the *majority* of frames past
+  33 ms and fail the median threshold together with this one;
+- **worst gap < 250 ms** — no single stall may swallow a quarter second of interaction;
+- at least 150 frames sampled and the scroll must actually have moved (> 1000 px).
+
+No retries, no loosened assertions. Measured on this hardware across repeated runs: median
+16.70 ms, p95 16.7–16.8 ms, worst 16.8 ms — the thresholds sit above the noise floor with room
+for CI-hardware variance without masking a regression. The same rAF technique measured C1A's
+10 MB open at a 16.7 ms mean (`largeModel.spec.ts`), which is the evidence that headless Chromium
+paces rAF at the vsync here. The run log keeps the measured numbers.
+
+## D15 — the hash route's `@path` form for the id-less objects
+
+**Date:** 2026-12-14/15 (task C1B). **Status:** taken (an extension of D8, not a revision of it).
+
+D8's object route is `#/object/<kind>/<id>`, but SBML rules carry no `id` (API-FINDINGS C1-4):
+an `assignmentRule` is identified by its variable, and the navigator's index already lets `id` be
+null. To keep "everything selectable is linkable" (§7.2) honest for them, the object route gains
+a second form: `#/object/<kind>/@<URI-encoded structural path>` — the `@` marker is unambiguous
+(SId syntax forbids it), the path is the handle's structural address (§4.4), and `parseHash`
+routes the two forms to `object` / `objectByPath`. Back/forward keep working (the hash is only
+assigned); the inspector resolves a path-form selection through `read.object`'s path address.
+Pinned by the unit tests in `tests/navigatorHelpers.test.ts` (round trip, the `@` marker, and the
+no-collision check) and by the table e2e, whose sweep selects rule rows by path.

@@ -14,6 +14,7 @@ import { ErrorDialog } from './components/ErrorDialog';
 import { ShortcutsDialog } from './components/ShortcutsDialog';
 import { Navigator } from './components/Navigator';
 import { OverviewView } from './views/OverviewView';
+import { GroupView } from './views/GroupView';
 import { WelcomeView } from './views/WelcomeView';
 import { InspectorPane } from './views/InspectorPane';
 import { supervisor, useWorkbench } from './state/store';
@@ -38,10 +39,14 @@ export function App() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Spawn the worker on mount so the status chip is honest from page load (the supervisor's
-  // first request would otherwise spawn it lazily).
+  // first request would otherwise spawn it lazily), and load the manifest the tables and the
+  // inspector generate their columns and forms from (task C1B; it is static for the worker's
+  // lifetime, so it loads once).
+  const loadManifest = useWorkbench((state) => state.loadManifest);
   useEffect(() => {
     supervisor.warmUp();
-  }, []);
+    void loadManifest();
+  }, [loadManifest]);
 
   // The theme (spec section 7.2: dark mode required). `system` defers to the OS preference via
   // the CSS media query; the other two pin the document element.
@@ -220,6 +225,10 @@ export function App() {
         <main className={`${styles.pane} ${styles.paneMain} pane-main`} id="main">
           {openDoc === null || effectiveRoute.view === 'welcome' ? (
             <WelcomeView onOpenExamples={() => setGalleryOpen(true)} />
+          ) : effectiveRoute.view === 'group' ? (
+            // The group route renders the component table (task C1B, F-TABLES); the overview
+            // keeps the count cells that navigate here.
+            <GroupView route={effectiveRoute} />
           ) : (
             <OverviewView route={effectiveRoute} />
           )}

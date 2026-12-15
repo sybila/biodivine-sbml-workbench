@@ -7,10 +7,11 @@
  * loads the wasm module; this file is the only importer of `../wasm-pkg` in the app.
  *
  * Messages whose implementing task has not landed yet (the edit and history families, and the
- * `read.object`/`read.children`/`read.rawXml`/`read.math`/`read.references` reads) are answered
- * with a typed `notImplemented` error, so the protocol surface is complete from task C0 on
- * (spec section 4.3). The navigator reads (`read.list`, `read.outline`, `read.search`) landed
- * with task C1.
+ * `read.math`/`read.references` reads) are answered with a typed `notImplemented` error, so the
+ * protocol surface is complete from task C0 on (spec section 4.3). The navigator reads
+ * (`read.list`, `read.outline`, `read.search`) landed with task C1 (GC1A); the inspector reads
+ * (`read.object`, `read.children`, `read.rawXml`) and the `read.list` filter/sort/columns
+ * options landed with task C1 (GC1B).
  */
 
 import {
@@ -20,7 +21,7 @@ import {
   type WorkerError,
 } from '../protocol/messages';
 import { DocumentSession } from './document';
-import { NotImplemented, toWorkerError } from './errors';
+import { InvalidRequest, NotImplemented, toWorkerError } from './errors';
 
 const session = new DocumentSession();
 
@@ -91,20 +92,31 @@ async function dispatch(request: WorkerRequest): Promise<unknown> {
     case 'read.outline':
       return await session.outline();
     case 'read.list':
-      return await session.list(
-        request.kind,
-        request.options?.offset ?? 0,
-        request.options?.limit ?? 100,
-      );
+      return await session.list(request.kind, request.options ?? {});
+    case 'read.object': {
+      if (request.handle === undefined && request.path === undefined && request.sid === undefined) {
+        throw new InvalidRequest('read.object needs at least one of handle, path or sid');
+      }
+      return await session.object({
+        handle: request.handle,
+        path: request.path,
+        sid: request.sid,
+      });
+    }
+    case 'read.children':
+      return await session.children(request.handle);
+    case 'read.rawXml': {
+      if (request.handle === undefined && request.path === undefined) {
+        throw new InvalidRequest('read.rawXml needs at least one of handle or path');
+      }
+      return session.rawXml({ handle: request.handle, path: request.path });
+    }
     case 'read.search':
       return await session.search(request.query, request.limit ?? 100);
     case 'validate':
       return { revision: session.currentRevision, issues: session.validate() };
 
     // --- The families whose implementing task has not landed (spec section 9.1) ---------------
-    case 'read.object': // C1 (inspector)
-    case 'read.children': // C1
-    case 'read.rawXml': // C1
     case 'read.math': // C3 (formula display)
     case 'read.references': // C6 (needs B2/A4)
     case 'edit.setAttribute': // C4
