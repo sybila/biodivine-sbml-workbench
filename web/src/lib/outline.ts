@@ -48,6 +48,10 @@ export interface OutlineElement {
   /** The parent element, or `undefined` for the root. Optional: the outline walk does not need
    *  it; the inspector reads of task C1B do. The wasm `XmlElement` satisfies it. */
   parent?(): OutlineElement | undefined;
+  /** The element's position among its parent's ELEMENT children (the wasm layer's node index —
+   *  the one the structural path carries), or `undefined` for the root. Optional for the same
+   *  reason as `parent`; the inspector's reordering controls of task C10.3.1 read it. */
+  indexInParent?(): number | undefined;
   /** Dispatch to the element's typed wrapper class (spec section 5.2), or `undefined` for an
    *  untyped element; throws the binding layer's error when the element was freed. Optional for
    *  the same reason as `parent`. */

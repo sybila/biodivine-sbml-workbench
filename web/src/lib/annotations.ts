@@ -20,6 +20,9 @@ export interface RenderedStatement {
   qualifier: string;
   /** The readable qualifier label, e.g. `is described by (bqbiol)`. */
   qualifierLabel: string;
+  /** The qualifier element's namespace URI (what tells `bqbiol:is` from plain RDF apart); the
+   *  editor's Remove button addresses the statement through it (task C10.3.1). */
+  namespaceUri: string;
   resource: string;
   /** The link target: the identifiers.org resolution where known, the URI itself otherwise. */
   href: string;
@@ -120,9 +123,57 @@ export function renderStatement(statement: {
   return {
     qualifier: statement.qualifier,
     qualifierLabel: qualifierLabel(statement.namespaceUri, statement.qualifier),
+    namespaceUri: statement.namespaceUri,
     resource: statement.resource,
     href: identifiersOrgLink(statement.resource) ?? statement.resource,
     label: shortUriLabel(statement.resource),
     about: statement.about,
   };
 }
+
+/* -------------------------------------------------------------------------------------------- */
+/* The annotation editor's inputs (task C10.3.1; spec section 8 F-EDIT "Edit annotations (P2)")   */
+/* -------------------------------------------------------------------------------------------- */
+
+/** One qualifier namespace family the add-qualifier form offers. `family` is the substring the
+ *  readable label keys off (`namespaceLabel`); `canonical` is the URI a write targets when the
+ *  document does not spell the family itself. Documents spell the families with a trailing `/`
+ *  OR `#` (both occur in the wild — the cholesterol example carries a `#` bqmodel), so the form
+ *  targets the variant the document already uses when it has one ({@link observedQualifierUri}). */
+export const QUALIFIER_FAMILIES = Object.freeze([
+  Object.freeze({
+    prefix: 'bqbiol',
+    family: 'biology-qualifiers',
+    canonical: 'http://biomodels.net/biology-qualifiers/',
+  }),
+  Object.freeze({
+    prefix: 'bqmodel',
+    family: 'model-qualifiers',
+    canonical: 'http://biomodels.net/model-qualifiers/',
+  }),
+] as const);
+
+export type QualifierFamily = (typeof QUALIFIER_FAMILIES)[number];
+
+/** The URI a write into `family` targets: the variant the document's statements already use,
+ *  the canonical one otherwise. The readers key off the family substring, so both variants
+ *  render under the same label — the write joins the document's spelling, never invents a
+ *  second namespace for the same family. */
+export function observedQualifierUri(
+  statements: ReadonlyArray<{ namespaceUri: string }>,
+  family: QualifierFamily,
+): string {
+  return (
+    statements.find((statement) => statement.namespaceUri.includes(family.family))?.namespaceUri ??
+    family.canonical
+  );
+}
+
+/** The qualifier names the form's suggestion list offers: the labels the reader knows
+ *  ({@link QUALIFIER_LABELS}) plus the two the qualifier specifications use most. A free-text
+ *  input accepts anything — the suggestion list is a convenience, never a gate. */
+export const QUALIFIER_SUGGESTIONS: ReadonlyArray<string> = Object.freeze([
+  ...Object.keys(QUALIFIER_LABELS),
+  'is',
+  'hasPart',
+]);

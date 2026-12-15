@@ -874,3 +874,30 @@ views keep rendering documents like this one. **Proposed change (low):** the lib
 document (or lint) the non-canonical-URL case — a document binding a package URL outside the
 published table gets no package rules at all, which is a silent coverage hole for any consumer,
 not just this one.
+
+## Findings from task C10.3.1 (the annotation editing and the list reordering — F-EDIT P2, GC10.3.1)
+
+### C10.3.1-1. The CORE package has no reference-existence rules — a dangling `compartment` or a reaction side pointing at a non-existent species validates with ZERO issues
+
+**What the app needed:** an issue-carrying object to watch through a list reorder (the badge
+mapping test), and — more generally — an honest statement of what validation covers for core
+references.
+
+**What exists (probed, 2026-12-15):** the library's rule table carries NO core rule for reference
+EXISTENCE: a `<species compartment="nowhere">` and a `<speciesReference species="ghost">` in a
+reaction validate with zero issues (probed against the built wasm module; the rule table has the
+same checks only for the packages — qual-20308, layout-20508/20608/20708/21008,
+fbc-21207, multi-20404, …). The core rules cover the reference ATTRIBUTES' syntax and presence
+(20614: `compartment` is mandatory; 20623: the required attribute set), not their targets. The
+spec's own coverage note (§1.1 goal 3, §8 F-VALIDATE) says the app must be honest about what the
+validator checks — this is one of those facts, and the B2 reference table (the static
+`references_to` table) is structural, not a validator: it lists the sites but does not report
+dangling ones as issues either.
+
+**The workbench's handling:** none needed for the task — the reorder test uses rule 20623 (a
+missing required attribute, which the library DOES check) as its badge. The inspector's reference
+pickers warn on free text, and the "Used by" scan is structural; neither pretends to be
+validation. **Proposed change (low):** the library could add the core reference-existence rules
+(species→compartment, speciesReference→species, parameter→… where the specification defines the
+target); until then the app's coverage box stays as it is — honest, because it takes its text
+from the rule table itself.

@@ -92,6 +92,13 @@ const TRANSACTIONAL_EDITS = new Set<WorkerRequest['type']>([
   'edit.duplicate',
   'edit.move',
   'edit.setMath',
+  // `edit.setNotes` was MISSING from this list since C9 (it landed with the task but the list
+  // was not extended — task C10.3.1 found and fixed it): a notes edit was never announced to the
+  // supervisor, so a worker restart after one would roll the notes back to the last announced
+  // snapshot. Every transactional edit belongs here.
+  'edit.setNotes',
+  'edit.setAnnotation',
+  'edit.annotationQualifier',
   'edit.renameSid',
   'edit.enablePackage',
   'edit.saveLayoutPositions',
@@ -311,6 +318,31 @@ async function dispatch(request: WorkerRequest): Promise<unknown> {
         throw new InvalidRequest('edit.setNotes needs at least one of handle or path');
       }
       return await session.setNotes({ handle: request.handle, path: request.path }, request.xhtml);
+    case 'edit.setAnnotation':
+      // Swapping the object's `<annotation>` element (task C10.3.1, spec section 8 F-EDIT
+      // "Edit annotations (P2)"): ONE transaction — the helper parses the source BEFORE it
+      // touches anything, so a malformed source is a clean refusal with nothing moved.
+      if (request.handle === undefined && request.path === undefined) {
+        throw new InvalidRequest('edit.setAnnotation needs at least one of handle or path');
+      }
+      return await session.setAnnotation(
+        { handle: request.handle, path: request.path },
+        request.xml,
+      );
+    case 'edit.annotationQualifier': {
+      // Adding/removing one qualifier statement (task C10.3.1): ONE transaction — the helper
+      // writes the RDF statement (or prunes it, containers included).
+      if (request.handle === undefined && request.path === undefined) {
+        throw new InvalidRequest('edit.annotationQualifier needs at least one of handle or path');
+      }
+      return await session.annotationQualifier(
+        { handle: request.handle, path: request.path },
+        request.action,
+        request.namespaceUri,
+        request.qualifier,
+        request.resource,
+      );
+    }
 
     // --- The snapshot history (task C4 part 1; spec section 4.6) --------------------------------
     case 'history.undo':

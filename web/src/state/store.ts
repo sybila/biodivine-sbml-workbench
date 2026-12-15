@@ -444,7 +444,10 @@ interface WorkbenchState {
    *  originals; the rename refactoring — task C6 — rewrites identifiers everywhere when the user
    *  asks for it, and the duplicate button's note points at it). */
   duplicateObject(target: { handle?: Handle; path?: string }): Promise<EditOutcome>;
-  /** Moves one element within its parent (the reorder UI is C10's P2). */
+  /** Moves one element within its parent (spec section 8 F-EDIT P2 "Reorder within a list",
+   *  task C10.3.1): ONE transaction, one history entry. The result carries the moved element's
+   *  NEW structural path — the inspector re-routes the selection through it (reordering changes
+   *  the index the path carries). */
   moveObject(target: { handle?: Handle; path?: string }, newIndex: number): Promise<EditOutcome>;
   /** Replaces (or creates) a formula site's `<math>` with the tree the infix text denotes (task
    *  C5, spec section 8 F-MATH): the editor's "Apply" — EXACTLY ONE transaction, one history
@@ -460,6 +463,23 @@ interface WorkbenchState {
    *  excluded); an empty source clears the notes. Rendering stays DOMPurify-sanitised (section
    *  10.3): sanitising happens at render time, never on the stored bytes. */
   setNotes(target: { handle?: Handle; path?: string }, xhtml: string): Promise<EditOutcome>;
+  /** Swaps the object's whole `<annotation>` element for the source element (task C10.3.1, spec
+   *  section 8 F-EDIT "Edit annotations (P2)"): EXACTLY ONE transaction, one history entry. The
+   *  source is the FULL `<annotation>` element; a source that is not well-formed XML is refused
+   *  by the worker with NOTHING moved (no history entry, no revision move). An empty source
+   *  removes the annotation. */
+  setAnnotation(target: { handle?: Handle; path?: string }, xml: string): Promise<EditOutcome>;
+  /** Adds or removes ONE qualifier statement (`bqbiol:*`/`bqmodel:*`) on the object's annotation
+   *  (task C10.3.1): ONE transaction, one history entry; the helper creates or prunes the RDF
+   *  structure around the statement. `resource` is required by an add and optional on a remove
+   *  (absent = the whole qualifier property). */
+  editAnnotationQualifier(
+    target: { handle?: Handle; path?: string },
+    action: 'add' | 'remove',
+    namespaceUri: string,
+    qualifier: string,
+    resource?: string,
+  ): Promise<EditOutcome>;
   /** Renames one identifier everywhere — the declaration and every reference, the MathML `<ci>`
    *  texts included (task C6, spec section 8 F-EDIT "Rename identifier with refactoring"): ONE
    *  transaction, ONE history entry, undoable in one step. A refusal comes back as the typed
@@ -849,6 +869,8 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
           | 'edit.move'
           | 'edit.setMath'
           | 'edit.setNotes'
+          | 'edit.setAnnotation'
+          | 'edit.annotationQualifier'
           | 'edit.renameSid'
           | 'edit.enablePackage'
           | 'edit.saveLayoutPositions'
@@ -1638,6 +1660,22 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
 
     async setNotes(target, xhtml) {
       return editRequest({ requestId: '', type: 'edit.setNotes', ...target, xhtml });
+    },
+
+    async setAnnotation(target, xml) {
+      return editRequest({ requestId: '', type: 'edit.setAnnotation', ...target, xml });
+    },
+
+    async editAnnotationQualifier(target, action, namespaceUri, qualifier, resource) {
+      return editRequest({
+        requestId: '',
+        type: 'edit.annotationQualifier',
+        ...target,
+        action,
+        namespaceUri,
+        qualifier,
+        ...(resource === undefined ? {} : { resource }),
+      });
     },
 
     async renameSid(old, next) {

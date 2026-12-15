@@ -27,7 +27,12 @@
  * the dedicated package views' reads: `read.qual`/`read.fbc`/`read.groups` (structural walks,
  * decision D39; every value crosses as the stored text). Task C9 (GC9A) implemented the last
  * `notImplemented` stub, `edit.setNotes` (spec section 8 F-EDIT "Edit notes (P1)"); with it every
- * protocol message has an implementation.
+ * protocol message has an implementation. Task C10.3.1 (GC10.3.1) added the annotation-editing
+ * family (spec section 8 F-EDIT "Edit annotations (P2)"): `edit.setAnnotation` (the raw-annotation
+ * swap — ONE transaction, well-formedness gated BEFORE anything moves) and
+ * `edit.annotationQualifier` (add/remove one `bqbiol:`/`bqmodel:` statement); `read.object`
+ * carries `indexInParent`/`siblingCount` for the inspector's reordering controls, and `edit.move`
+ * answers the moved element's NEW structural path so the selection survives a reorder.
  */
 
 import { z } from 'zod';
@@ -535,6 +540,13 @@ export const objectResultSchema = z.object({
   /** The `listOf*` container the element sits in, or `null` (the model itself, or an element the
    *  path addressed outside a list). */
   listName: z.string().nullable(),
+  /** The element's position among its parent's element children, and how many element children
+   *  the parent has (task C10.3.1, spec section 8 F-EDIT P2 "Reorder within a list"): the
+   *  inspector's up/down controls address the parent list through them — one transaction per
+   *  move, undoable. Declared here (zod strips unknown keys — the C6 lesson) because the
+   *  inspector cannot derive the sibling count from the path alone. */
+  indexInParent: z.number().int().nonnegative(),
+  siblingCount: z.number().int().nonnegative(),
   path: z.string(),
   id: z.string().nullable(),
   name: z.string().nullable(),
@@ -1579,6 +1591,53 @@ export const editSetNotesSchema = z.object({
   path: z.string().optional(),
   xhtml: z.string(),
 });
+/** Swaps the object's whole `<annotation>` element for the source element the request carries
+ *  (task C10.3.1, spec section 8 F-EDIT "Edit annotations (P2): edit raw annotation XML as an
+ *  advanced option"): ONE transaction, one history entry. Addressed like the other edits —
+ *  handle OR structural path of the OBJECT (the helper finds or creates its `<annotation>`). The
+ *  source is the FULL `<annotation>` element as the raw view shows it (the textarea starts from
+ *  it); the worker parses it BEFORE anything is touched, so a source that is not well-formed XML
+ *  is a clean `valueError` with the parser's message and NOTHING moves (no history entry, no
+ *  revision move, no half-applied swap — the advisor's condition, pinned by
+ *  `tests/annotationEdits.test.ts`). An empty source REMOVES the annotation (the notes'
+ *  semantics); with no annotation and an empty source nothing moves (no-transaction). The swap
+ *  preserves position and the namespace declarations the subtree uses (the C9 lesson: the writer
+ *  stores declarations per node, so the helper re-binds every URI the source uses that is not in
+ *  scope at the insertion point). */
+export const editSetAnnotationSchema = z.object({
+  requestId,
+  type: z.literal('edit.setAnnotation'),
+  handle: handleSchema.optional(),
+  path: z.string().optional(),
+  /** The full `<annotation>` element as XML text, or `''` to remove the annotation. */
+  xml: z.string(),
+});
+/** Adds or removes ONE qualifier statement (`bqbiol:*`/`bqmodel:*` by URI) on the object's
+ *  annotation (task C10.3.1, spec section 8 F-EDIT "Edit annotations (P2): add or remove
+ *  qualifier URIs"): ONE transaction, one history entry. `add` writes the `qualifier → resource`
+ *  statement, reusing the existing RDF structure (the qualifier property, its `rdf:Bag`) and
+ *  creating what is missing (`rdf:RDF`, `rdf:Description`, the property, the `rdf:li`); adding a
+ *  statement that is already present is a clean no-transaction. `remove` detaches the `rdf:li`
+ *  carrying `resource` (or the whole qualifier property when `resource` is absent) and prunes the
+ *  RDF containers the removal emptied; removing what is not there is a clean no-transaction.
+ *  Namespaced writes use the prefix the document already binds for the URI when it has one (the
+ *  C8B lesson). The UI offers the two qualifier namespaces (`lib/annotations.ts` labels). */
+export const editAnnotationQualifierSchema = z.object({
+  requestId,
+  type: z.literal('edit.annotationQualifier'),
+  handle: handleSchema.optional(),
+  path: z.string().optional(),
+  /** `"add"` or `"remove"`. */
+  action: z.enum(['add', 'remove']),
+  /** The qualifier element's namespace URI (the `bqbiol:`/`bqmodel:` family the document spells —
+   *  the editor passes the variant the document already uses when it has one). */
+  namespaceUri: z.string(),
+  /** The qualifier's local name (`is`, `isDescribedBy`, ...). */
+  qualifier: z.string(),
+  /** The resource URI; required by `add`, and by `remove` when only ONE of several resources of
+   *  the qualifier should go (absent = the whole property). */
+  resource: z.string().optional(),
+});
 /** Renames one identifier everywhere (task C6, spec section 8 F-EDIT "Rename identifier with
  *  refactoring"): ONE transaction — the A4 bridge's `renameSid` changes the declaration and
  *  every reference (including the MathML `<ci>` texts) in a single walk, and the result carries
@@ -1737,7 +1796,9 @@ export const editResultSchema = z.object({
   canRedo: z.boolean(),
   /** The number of snapshots the bounded history keeps, the current state included. */
   historyDepth: z.number().int().nonnegative(),
-  /** The structural path of the created/duplicated element; `null` for the other operations. */
+  /** The structural path of the created/duplicated/moved element; `null` for the other
+   *  operations. `move` answers the NEW path of the moved element (task C10.3.1 — reordering
+   *  changes the index the path carries, and the UI re-routes the selection through it). */
   path: z.string().nullable(),
   /** The identifier sites `duplicate` renamed (`{old, new}`), when the operation was one. */
   renamed: z.array(z.object({ old: z.string(), new: z.string() })).optional(),
@@ -1788,6 +1849,8 @@ export const workerRequestSchema = z.discriminatedUnion('type', [
   editSetMathSchema,
   editCheckMathSchema,
   editSetNotesSchema,
+  editSetAnnotationSchema,
+  editAnnotationQualifierSchema,
   editRenameSidSchema,
   editEnablePackageSchema,
   editSaveLayoutSchema,
@@ -1883,6 +1946,8 @@ export const resultSchemaByType: Partial<Record<WorkerRequest['type'], z.ZodType
   'edit.move': editResultSchema,
   'edit.setMath': editResultSchema,
   'edit.setNotes': editResultSchema,
+  'edit.setAnnotation': editResultSchema,
+  'edit.annotationQualifier': editResultSchema,
   'edit.checkMath': mathCheckResultSchema,
   'edit.renameSid': editResultSchema,
   'edit.enablePackage': editResultSchema,
@@ -1928,6 +1993,8 @@ export interface ResultTypeMap {
   'edit.move': EditResult;
   'edit.setMath': EditResult;
   'edit.setNotes': EditResult;
+  'edit.setAnnotation': EditResult;
+  'edit.annotationQualifier': EditResult;
   'edit.checkMath': MathCheckResult;
   'edit.renameSid': EditResult;
   'edit.enablePackage': EditResult;

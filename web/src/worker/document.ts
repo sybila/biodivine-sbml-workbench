@@ -797,6 +797,16 @@ export class DocumentSession {
     const parent = element.parent?.();
     const listName =
       parent !== undefined && parent.localName().startsWith('listOf') ? parent.localName() : null;
+    // The reordering facts (task C10.3.1, spec section 8 F-EDIT P2): the element's position
+    // among its parent's element children and the parent's element-child count — the inspector's
+    // up/down controls address the parent list through them. The wasm element answers the index
+    // directly; the fallback keeps the read total for any other `OutlineElement` implementation.
+    const indexInParent =
+      element.indexInParent?.() ??
+      (parent === undefined
+        ? 0
+        : parent.childElements().findIndex((sibling) => sibling.path() === element.path()));
+    const siblingCount = parent === undefined ? 1 : parent.childElements().length;
     const annotation = extractAnnotation(element);
     let annotationXml: string | null = null;
     for (const child of element.childElements()) {
@@ -810,6 +820,8 @@ export class DocumentSession {
       revision: this.revision,
       kind,
       listName,
+      indexInParent: Math.max(indexInParent, 0),
+      siblingCount,
       path: element.path(),
       id: identifierOf(element, 'id'),
       name: identifierOf(element, 'name'),
@@ -1797,8 +1809,11 @@ export class DocumentSession {
   }
 
   /** Moves one element within its parent to `newIndex` (the position among the parent's element
-   *  children AFTER the move). The reordering UI is task C10's P2; the operation and its test
-   *  land with C4 part 1 because the protocol defined it (spec section 4.3). */
+   *  children AFTER the move). ONE transaction, one history entry. The result carries the moved
+   *  element's NEW structural path (task C10.3.1): reordering changes the index the path
+   *  carries, and the inspector re-routes the selection through it. The reordering UI (the
+   *  inspector's up/down controls) landed with task C10.3.1; the protocol and the operation
+   *  landed with C4 part 1 because the protocol defined it (spec section 4.3). */
   async move(target: { handle?: Handle; path?: string }, newIndex: number): Promise<EditResult> {
     const address = this.editAddress(target);
     return this.applyEditTransaction({ op: 'move', path: address.path, newIndex });
@@ -1837,6 +1852,51 @@ export class DocumentSession {
       op: 'setNotes',
       path: address.path,
       xhtml,
+    });
+  }
+
+  /** Swaps the object's whole `<annotation>` element for the source element the request carries
+   *  (task C10.3.1, spec section 8 F-EDIT "Edit annotations (P2)"). ONE transaction, one history
+   *  entry. The helper parses the source BEFORE anything is touched (the text→text transport: the
+   *  snapshot string is only replaced when the whole edit succeeds), so a source that is not
+   *  well-formed XML is a clean `valueError` with the parser's message — no history entry, no
+   *  revision move, no half-applied swap. An empty source removes the annotation; with no
+   *  annotation and an empty source nothing moves (the worker answers it as a clean
+   *  no-transaction, like the other no-ops). The swap preserves position and re-binds every
+   *  namespace URI the source uses that is not in scope at the insertion point (the C9 lesson). */
+  async setAnnotation(
+    target: { handle?: Handle; path?: string },
+    xml: string,
+  ): Promise<EditResult> {
+    const address = this.editAddress(target);
+    return this.applyEditTransaction({
+      op: 'setAnnotation',
+      path: address.path,
+      xml,
+    });
+  }
+
+  /** Adds or removes ONE qualifier statement (`bqbiol:*`/`bqmodel:*` by URI) on the object's
+   *  annotation (task C10.3.1, spec section 8 F-EDIT "Edit annotations (P2)"). ONE transaction,
+   *  one history entry; the helper creates or prunes the RDF structure around the statement (the
+   *  emptied containers included) and reuses the document's existing prefix bindings (the C8B
+   *  lesson). A no-op add (the statement is already there) or remove (nothing matches) changes
+   *  nothing, so the worker answers it as a clean no-transaction. */
+  async annotationQualifier(
+    target: { handle?: Handle; path?: string },
+    action: 'add' | 'remove',
+    namespaceUri: string,
+    qualifier: string,
+    resource?: string,
+  ): Promise<EditResult> {
+    const address = this.editAddress(target);
+    return this.applyEditTransaction({
+      op: 'annotationQualifier',
+      path: address.path,
+      action,
+      namespaceUri,
+      qualifier,
+      ...(resource === undefined ? {} : { resource }),
     });
   }
 
