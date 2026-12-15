@@ -9,8 +9,10 @@
  * download otherwise; the first save of a tab session shows the formatting notice first). The
  * Export menu beside it gathers the exports that exist (the validation report CSV/JSON from C2,
  * the current table as CSV); the graph entries are disabled with a tooltip naming C7, which owns
- * them. The rest are present and honestly disabled with the task they land in (Open URL is
- * F-OPEN's P1). Since task C9 the File menu also carries the RECENT FILES list (spec section 8
+ * them. Since task C9 part 2 the File menu also carries the two remote open paths of F-OPEN P1
+ * (Open URL… and Open from BioModels… — the app's only network actions, spec section 10.3) and
+ * the top bar an About button (spec section 8 F-SHOWCASE: the "About this library" page). Since
+ * task C9 the File menu also carries the RECENT FILES list (spec section 8
  * F-PERSIST: up to 10 entries — name, size, date, snapshot — clearable) and the top bar a
  * Settings button (spec section 8 F-SETTINGS). Undo/Redo are the snapshot history of spec section
  * 4.6 (task C4 part 1): enabled while the history has the state to move to. Validate (task C2,

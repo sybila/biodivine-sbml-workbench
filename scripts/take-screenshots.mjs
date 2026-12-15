@@ -381,6 +381,51 @@ try {
     .waitForSelector('[data-testid="restore-prompt-dialog"]', { state: 'detached' })
     .catch(() => {});
 
+  // --- C9 part 2 shots (task GC9B): the showcase surfaces, light -------------------------------
+  // The About page (F-SHOWCASE): the compiled version (from the build) + the runtime rule-table
+  // coverage, both waited for so the shot shows the rendered state, not the loading state.
+  await page.evaluate(() => {
+    window.location.hash = '#/about';
+  });
+  await page.waitForSelector('[data-testid="about-rule-coverage"] li', { timeout: 20_000 });
+  await page.waitForFunction(
+    () => {
+      const el = document.querySelector('[data-testid="about-library-version"]');
+      return el !== null && /\d+\.\d+\.\d+/.test(el.textContent ?? '');
+    },
+    { timeout: 20_000 },
+  );
+  await page.waitForTimeout(200);
+  await shoot(page, 'about-light');
+
+  // The API peek (F-SHOWCASE): the inspector's </> toggle over a real object.
+  await openFileFromDisk(page, INSPECTOR_FIXTURE);
+  await openGroupTable(page, 'reactions');
+  await page.locator('[data-testid="table-row"]').first().click();
+  await page.waitForSelector('[data-testid="inspector-form"]');
+  await page.getByTestId('api-peek-toggle').click();
+  await page.waitForSelector('[data-testid="api-peek-rust"]');
+  await page.waitForTimeout(200);
+  await shoot(page, 'api-peek-light');
+
+  // The repair walkthrough (F-SHOWCASE): the panel over the planted-issues example.
+  await openExample(page, 'fix_broken_model_selfauthored.xml');
+  await page.waitForSelector('[data-testid="walkthrough-go-20517"]', { timeout: 30_000 });
+  await page.waitForTimeout(300);
+  await shoot(page, 'walkthrough-light');
+  await page.getByTestId('walkthrough-close').click(); // the chip state is not shot
+
+  // The remote-open dialog (F-OPEN P1): the Open URL… form. Opening it makes NO request.
+  await page.getByTestId('file-menu').click();
+  await page.getByTestId('open-url-item').click();
+  await page.waitForSelector('[data-testid="remote-open-dialog"]');
+  await page.waitForTimeout(200);
+  await shoot(page, 'remote-open-light');
+  await page.keyboard.press('Escape');
+  await page
+    .waitForSelector('[data-testid="remote-open-dialog"]', { state: 'detached' })
+    .catch(() => {});
+
   await setTheme(page, 'dark');
   await page.waitForTimeout(200);
   await page.getByTestId('settings-button').click();
@@ -397,6 +442,23 @@ try {
   await page.waitForSelector('[data-testid="restore-prompt-dialog"]', { timeout: 15_000 });
   await page.waitForTimeout(200);
   await shoot(page, 'restore-prompt-dark');
+  await page.getByTestId('restore-discard').click();
+  await page
+    .waitForSelector('[data-testid="restore-prompt-dialog"]', { state: 'detached' })
+    .catch(() => {});
+
+  // --- C9 part 2 shots (task GC9B, dark): the About page and the walkthrough panel -------------
+  await page.evaluate(() => {
+    window.location.hash = '#/about';
+  });
+  await page.waitForSelector('[data-testid="about-rule-coverage"] li', { timeout: 20_000 });
+  await page.waitForTimeout(200);
+  await shoot(page, 'about-dark');
+
+  await openExample(page, 'fix_broken_model_selfauthored.xml');
+  await page.waitForSelector('[data-testid="walkthrough-go-20517"]', { timeout: 30_000 });
+  await page.waitForTimeout(300);
+  await shoot(page, 'walkthrough-dark');
 
   await browser.close();
   console.log(`screenshots written to ${SHOTS}`);

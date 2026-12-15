@@ -14,8 +14,15 @@ biodivine-sbml-workbench/
 │   │                              decision D22), PLUS version deps (crates.io):
 │   │                              biodivine-lib-xml-dom 0.2.0 (the same version the library
 │   │                              uses, SPEC §3.2) and serde_json
+│   ├── build.rs                   the C9 part 2 build script (§4l, D51): reads the crate's
+│   │                              Cargo.lock for the `biodivine-lib-sbml` [[package]] version
+│   │                              and bakes it in as SBML_LIBRARY_VERSION (rerun-if-changed
+│   │                              the lockfile) — the About page's "compiled version" comes
+│   │                              from the build, never a hardcoded string
 │   ├── src/lib.rs                 star re-export of the sys layer + the wasm_bindgen `init()`
 │   │                              (installs console_error_panic_hook; SPEC §4.5) + `mod edit`
+│   │                              + `libraryVersion()` (the SBML_LIBRARY_VERSION const as the
+│   │                              `read.libraryInfo` message reads it, §4l)
 │   └── src/edit.rs                *** the app-specific edit helpers (C4 part 1, D22; C5, D30) ***
 │                                  `editApply(text, requestJson)` — the ONE transaction boundary:
 │                                  setAttribute (with the SId/metaid/sboTerm syntax gate),
@@ -46,7 +53,10 @@ biodivine-sbml-workbench/
 ├── web/
 │   ├── index.html                 CSP: script-src 'self' 'wasm-unsafe-eval' (SPEC §10.3);
 │   │                              style-src carries 'unsafe-inline' for CodeMirror's runtime
-│   │                              style modules (decision D29 — style-only widening)
+│   │                              style modules (decision D29 — style-only widening);
+│   │                              connect-src carries 'self' http: https: for the two remote
+│   │                              open paths (decision D49 — the narrowest form the feature
+│   │                              allows; the privacy audit e2e holds the line, §4l)
 │   ├── vite.config.ts             VITE_BASE-configurable base (SPEC §13 Q2); Vitest config
 │   ├── playwright.config.ts       e2e gate against `vite preview` (Chromium pinned to 1.66.0)
 │   ├── src/
@@ -82,6 +92,18 @@ biodivine-sbml-workbench/
 │   │   │   │                      nothing about the target classes is hardcoded (§4g, D32)
 │   │   │   ├── sbmlError.ts       reads the binding layer's marked Error fields (no instanceof)
 │   │   │   ├── examples.ts        the bundled example gallery list + fetch (base-path aware)
+│   │   │   ├── apiPeek.ts         the C9 part 2 API-peek generator (§4l, D52): manifest +
+│   │   │                          structural path → the Rust and JS snippets (the bindings'
+│   │   │                          real accessor names; checked item reads; subtype attributes
+│   │   │                          get the Rust downcast + an honest JS note)
+│   │   │   ├── libraryInfo.ts     the cached `read.libraryInfo` fetch (the compiled library
+│   │   │                          version, §4l, D51)
+│   │   │   ├── remoteOpen.ts      the two explicit network actions (§4l, D49/D50): URL and
+│   │   │                          BioModels-identifier validation, the fetch with the clear
+│   │   │                          CORS-blocked message, the 20 MB cap — no proxy, ever
+│   │   │   ├── walkthrough.ts     the C9 part 2 repair-walkthrough derivation (§4l, D53):
+│   │   │                          the rule-id guidance table + the step derivation from the
+│   │   │                          CURRENT issue list + the issue→element routing
 │   │   │   ├── packages.ts        manifest package gating (the `mathml`/`core` quirks, A2)
 │   │   │   ├── issues.ts          the C2 panel's pure helpers: filters, grouping, display order,
 │   │   │   │                      the element routing of an issue, CSV/JSON export (F-VALIDATE)
@@ -148,9 +170,13 @@ biodivine-sbml-workbench/
 │   │   │                          entries wired at C7, §4h),
 │   │   │                          EnablePackageDialog (the C8 part 2 package declaration, §4j),
 │   │   │                          SettingsDialog + RestorePromptDialog + NotesEditor (C9, §4k),
+│   │   │                          ApiPeekPanel + RemoteOpenDialog + WalkthroughPanel (the C9
+│   │   │                          part 2 surfaces, §4l; the walkthrough's chip too),
 │   │   │                          NetworkGraphCanvas (the C7 Cytoscape component — the only
 │   │   │                          importer of `cytoscape`, §4h; lazy-loaded, D30/D34)
 │   │   ├── views/                 WelcomeView, OverviewView, GroupView, InspectorPane,
+│   │   │                          AboutView (the C9 part 2 "About this library" page, §4l;
+│   │   │                          a lazy boundary),
 │   │   │                          NetworkView + LayoutDrawingView (the C7 view routes §4h,
 │   │   │                          both lazy boundaries), PackageView (Qual/Fbc/Groups/Comp —
 │   │   │                          §4i/§4j) + RawPackageView (the untyped render/spatial
@@ -1015,6 +1041,62 @@ settings state + clamping, `setNotes`, the theme persistence); `protocol/message
 stub remains); `worker/sbmlWorker.ts` + `worker/document.ts` (the `setNotes` transaction; the
 no-change no-transaction rule); `views/InspectorPane.tsx` (the Notes section's Edit…/Add notes…).
 `wasm/src/edit.rs`: the `setNotes` op.
+
+## 4l. The library showcase, the remote opens and the repair walkthrough (SPEC §8 F-SHOWCASE / F-OPEN P1 — as built at C9 part 2)
+
+**The About page** (`views/AboutView.tsx`, route `#/about`, a lazy boundary; decision D51). It
+states what the library is, links docs.rs (`rel="noopener noreferrer"`), and shows TWO runtime
+facts: the version compiled into the app — `read.libraryInfo` → the `libraryVersion()` export →
+the const `wasm/build.rs` derived from `Cargo.lock` (the tests compare against the lockfile and
+against `cargo metadata`, never a hardcoded string) — and the package coverage numbers
+(`read.rules` at runtime, grouped by `lib/rules.ts::groupRulesByPackage`, the same derivation and
+the same GB3 buckets as the overview's coverage box). The "how this app uses the library"
+snippets are PROSE (the spec's no-hand-written-snippets rule governs the API peek, not this page)
+and mirror real calls: the worker's session, the binding layer's contract, `wasm/src/edit.rs`'s
+helpers. The page needs NO document (the route survives a document-less session).
+
+**The API peek** (`lib/apiPeek.ts` + `components/ApiPeekPanel.tsx`; the inspector's `</>` toggle
+in the Attributes section; decisions D52). The generator takes the section 5.5 manifest and the
+object's structural path — nothing else — and walks the path over the manifest: lists via
+`lists[].js`/`itemClass` (the JS getter `get<Js>List`, the Rust accessor the snake_case `js`
+name), children via `children[].class`, the attribute read via the declaring class (core first;
+`getterNameFor` for JS, the snake_case XML name for Rust). Item reads use the checked forms
+(`get_checked`, `Option`-answering) — the snippets never teach a panic; the notes carry the
+optional/required property caveats. A package-subtype attribute (declared by `FbcSpecies`, read
+off a core `Species` chain) gets the library's checked `try_downcast` in Rust and an honest note
+in JS (the bindings expose `upcast()` but no downcast — API-FINDINGS C9B-1). The golden-string
+tests cross-check every JS method against the built `.d.ts` and every Rust accessor against the
+library's own sources, and prove the snippets change with object, path index and attribute.
+
+**The remote opens** (`lib/remoteOpen.ts` + `components/RemoteOpenDialog.tsx`; the File menu's
+"Open URL…" and "Open from BioModels…"; decisions D49/D50). The two explicit network actions of
+SPEC §10.3 — and the ONLY ones the app makes. The URL path validates the scheme (http/https
+only), fetches with the default (non-credentialed) credentials and a 60 s timeout, and maps a
+blocked response to the clear CORS message (naming the missing header and the no-proxy rule).
+The BioModels path validates the identifier (alphanumeric + `._-`, bounded), then downloads from
+`https://www.biomodels.org/model/download/<id>?filename=<id>_url.xml` — the host whose
+`Access-Control-Allow-Origin: *` was verified against the live API BEFORE the feature was built
+(D50 records the curl evidence and the manual browser run; the `www.ebi.ac.uk` spellings are
+NOT used because their first redirect hop carries no CORS header). A remote open does not
+establish a save-back target (D27's rule). The CSP's `connect-src` widening is recorded in D49;
+the privacy audit (`e2e/privacy.spec.ts`) fails the gate on ANY cross-origin request of a normal
+session.
+
+**The repair walkthrough** (`lib/walkthrough.ts` + `components/WalkthroughPanel.tsx`; the
+gallery example `fix_broken_model_selfauthored.xml`; decision D53). The panel derives its steps
+from the rule-id guidance table crossed with the CURRENT issue list — a step closes when its
+planted rule id (`20517`, `20618`, `10215`) stops appearing, whatever the user did; the
+completion criterion is the planted rules resolved, NOT a blanket zero-issues claim (on this
+self-authored fixture the two coincide — the base carries no issues beyond the planted ones and
+their `not-validated` lints — and the e2e pins both). The panel is the fourth column of the
+panes grid while open (a fourth tab below 900 px; an overlay covering the File menu was the
+rejected first design); the chip re-opens it; Escape closes it through the shell's topmost-layer
+chain. The formula issue routes to its RULE element (the `<ci>` has no editable form of its own;
+the truncation pattern lives in `lib/walkthrough.ts`). The repairs run through the C4/C5 editors:
+the absent-attribute "set" control, the malformed-value repair path, the infix formula editor.
+
+**The protocol gained one message**: `read.libraryInfo` → `{ libraryVersion }` (the worker reads
+the module's build-time constant; no document involved).
 
 ## 5. Build and gates
 
