@@ -21,6 +21,7 @@ import { WorkerSupervisor, type Incident, type WorkerStatus } from '../lib/super
 import { fetchExample } from '../lib/examples';
 import { parseHash, formatHash, sameRoute, type HashRoute } from '../lib/hashRoute';
 import { parseManifest, type ManifestClass } from '../lib/manifest';
+import type { LabelMode } from '../math/renderMath';
 import {
   NO_FILTERS,
   routeOfIssue,
@@ -106,6 +107,12 @@ interface WorkbenchState {
   route: HashRoute;
   /** The theme. */
   theme: Theme;
+  /** Whether identifiers render by name or by id (spec section 7.2: "Names are preferred in
+   *  labels when present, with the id as secondary text, and the user can switch this"; the
+   *  formula renderer reads it for `ci` labels, spec section 8 F-MATH). Persisted locally
+   *  (spec section 8 F-SETTINGS owns the full settings view; this is the one setting F-MATH
+   *  needs already, decision D19). */
+  labelMode: LabelMode;
   /** The section 5.5 manifest, deeply parsed (task C1B): the tables' columns and the inspector's
    *  form are generated from it. Loaded once per worker lifetime (the manifest is static). */
   manifest: ManifestClass[] | null;
@@ -126,6 +133,7 @@ interface WorkbenchState {
   /** Navigates to a route by assigning the hash (a history entry: back and forward walk it). */
   navigate(route: HashRoute): void;
   setTheme(theme: Theme): void;
+  setLabelMode(mode: LabelMode): void;
   /** Loads the manifest once (the App calls it on mount; a second call is a no-op). */
   loadManifest(): Promise<void>;
   /** One component-group page (spec section 4.3 `read.list`): the tables' only source — filter,
@@ -138,6 +146,13 @@ interface WorkbenchState {
     path?: string;
     sid?: string;
   }): Promise<ParseResult<'read.object'>>;
+  /** One formula tree (spec section 4.3 `read.math`, task C3), addressed by handle or path with
+   *  the field name the object's `mathFields` carry. */
+  fetchMath(target: {
+    handle?: Handle;
+    path?: string;
+    field: string;
+  }): Promise<ParseResult<'read.math'>>;
   /** One element's raw XML (the inspector's collapsible raw view), by handle or path. */
   fetchRawXml(target: { handle?: Handle; path?: string }): Promise<ParseResult<'read.rawXml'>>;
   /** Runs the validation NOW, bypassing the debounce (the top bar's Validate button, spec section
@@ -177,6 +192,18 @@ export const supervisor = new WorkerSupervisor({
 /** The current route, read from the URL (the store is browser-only: the hash is its input). */
 function currentRoute(): HashRoute {
   return parseHash(window.location.hash);
+}
+
+/** The localStorage key of the label-mode setting. The full settings view (spec section 8
+ *  F-SETTINGS) is task C9's; this is the one setting F-MATH needs already (decision D19). */
+const LABEL_MODE_KEY = 'sbml-workbench:label-mode';
+
+function initialLabelMode(): LabelMode {
+  try {
+    return window.localStorage.getItem(LABEL_MODE_KEY) === 'id' ? 'id' : 'name';
+  } catch {
+    return 'name';
+  }
 }
 
 export const useWorkbench = create<WorkbenchState>((set, get) => {
@@ -335,6 +362,7 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
     searchTruncated: false,
     route: typeof window === 'undefined' ? { view: 'welcome' } : currentRoute(),
     theme: 'system',
+    labelMode: typeof window === 'undefined' ? 'name' : initialLabelMode(),
     manifest: null,
     manifestError: null,
 
@@ -485,6 +513,16 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
       set({ theme });
     },
 
+    setLabelMode(mode) {
+      set({ labelMode: mode });
+      try {
+        window.localStorage.setItem(LABEL_MODE_KEY, mode);
+      } catch {
+        // A browser that refuses localStorage (private mode, quota): the setting still applies
+        // for this session.
+      }
+    },
+
     async loadManifest() {
       if (get().manifest !== null || get().manifestError !== null) {
         return; // loaded (or failed) already; the manifest is static for the worker's lifetime
@@ -512,6 +550,14 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
       return supervisor.request({
         requestId: '',
         type: 'read.object',
+        ...target,
+      });
+    },
+
+    async fetchMath(target) {
+      return supervisor.request({
+        requestId: '',
+        type: 'read.math',
         ...target,
       });
     },

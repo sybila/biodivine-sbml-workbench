@@ -4,8 +4,10 @@
  *
  * For the selected object: a manifest-driven typed form (attributes of the declared packages
  * only, "Show all attributes" revealing the rest plus the unknown raw attributes), malformed
- * values shown raw with a red marker and the parse error, the MathML fields as raw XML with a
- * typeset placeholder (task C3 renders them), the notes sanitised with DOMPurify (section 10.3),
+ * values shown raw with a red marker and the parse error, the MathML fields rendered typeset
+ * from the `read.math` formula tree with the raw-XML view and the not-representable fallback
+ * (task C3, spec section 8 F-MATH; the infix editing control is the documented C5 placeholder),
+ * the notes sanitised with DOMPurify (section 10.3),
  * the RDF annotations (`bqbiol:*`, `bqmodel:*`) as qualifier → URI lists with readable namespace
  * names and identifiers.org links (`rel="noopener noreferrer"`), the SBO term with its bundled
  * label, the issues on this element (the basic list of F-INSPECT; the full issues panel is C2),
@@ -26,6 +28,7 @@ import { sboLabel } from '../lib/sbo';
 import { renderStatement } from '../lib/annotations';
 import { markIssueLines, type IssueLineMark } from '../lib/issueLines';
 import { severityIcon } from '../lib/issues';
+import { MathFieldView } from '../math/MathFieldView';
 import type { HashRoute } from '../lib/hashRoute';
 import type { ManifestClass } from '../lib/manifest';
 import type { Issue, ObjectAttribute, ObjectResult, OutlineResult } from '../protocol/messages';
@@ -385,7 +388,10 @@ function ObjectDetails({
 
       {data.mathFields.length > 0 ? (
         <section aria-label="Mathematical fields">
-          <h3 className={styles.sectionTitle}>Mathematical fields</h3>
+          <div className={styles.sectionHeader}>
+            <h3 className={styles.sectionTitle}>Mathematical fields</h3>
+            <LabelModeToggle />
+          </div>
           {data.mathFields.map((field) => (
             <details
               key={field.field}
@@ -395,11 +401,11 @@ function ObjectDetails({
               <summary>
                 <span className={styles.mono}>{field.field}</span>
               </summary>
-              <p className={styles.inspectorHint}>
-                The typeset rendering of MathML lands with task C3 (F-MATH); this is the stored
-                source, read-only.
-              </p>
-              <pre className={styles.xmlBlock}>{field.xml}</pre>
+              {/* Task C3 (spec section 8 F-MATH, display half): the field renders typeset from
+                  the `read.math` formula tree, with the raw-XML view and the not-representable
+                  fallback; the infix control is the documented C5 placeholder. A failure here
+                  breaks only this field — the form above comes from `read.object`. */}
+              <MathFieldView field={field.field} path={data.path} fallbackXml={field.xml} />
             </details>
           ))}
         </section>
@@ -661,4 +667,43 @@ function TypedValue({
     case 'absent':
       return <span className={styles.emDash}>—</span>;
   }
+}
+
+/** The identifier label-mode toggle of the maths section (spec section 7.2: "Names are preferred
+ *  in labels when present, with the id as secondary text, and the user can switch this"; the
+ *  formula renderer reads the setting for `ci` labels — spec section 8 F-MATH). The setting lives
+ *  in the store and persists locally (decision D19); the full settings view is task C9's. */
+function LabelModeToggle() {
+  const labelMode = useWorkbench((state) => state.labelMode);
+  const setLabelMode = useWorkbench((state) => state.setLabelMode);
+  return (
+    <span role="group" aria-label="Identifier labels in formulas" data-testid="label-mode-toggle">
+      <button
+        type="button"
+        className={
+          labelMode === 'name'
+            ? `${styles.labelToggle} ${styles.labelToggleActive}`
+            : styles.labelToggle
+        }
+        aria-pressed={labelMode === 'name'}
+        title="Show identifiers by the model object's name when it has one"
+        onClick={() => setLabelMode('name')}
+      >
+        names
+      </button>
+      <button
+        type="button"
+        className={
+          labelMode === 'id'
+            ? `${styles.labelToggle} ${styles.labelToggleActive}`
+            : styles.labelToggle
+        }
+        aria-pressed={labelMode === 'id'}
+        title="Show identifiers by their SBML id"
+        onClick={() => setLabelMode('id')}
+      >
+        ids
+      </button>
+    </span>
+  );
 }
