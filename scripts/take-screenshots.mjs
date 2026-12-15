@@ -41,6 +41,21 @@
  *                                 currency list and clearing local data;
  *   restore-prompt-light/dark   — the F-PERSIST restore offer over a seeded autosave record
  *                                 (the real fixture text, so name/size/date are genuine).
+ *
+ * The M3 milestone shots (task GM3 — the showcase milestone, SPEC §9.4), light and dark. These
+ * fill the coverage gaps the C9 refresh left (its set predated the C7/C8 views' dedicated shots;
+ * `network-state-*` stays as the historical pre-C7 record referenced by the M1/M2 reports):
+ *
+ *   network-light/dark          — the F-NET reaction network (C7) over the library's
+ *                                 layout_example fixture copy, with "Use model layout" on
+ *                                 (all 12 nodes at their stored glyph positions — the
+ *                                 deterministic placement; the plain fcose path drifts across
+ *                                 runs despite its seed, measured at GM3);
+ *   layout-light/dark           — the F-PKG layout drawing (C7) over the library's
+ *                                 layout_example fixture copy (the faithful stored-glyph render);
+ *   packageview-light/dark      — the F-PKG qual dedicated view (C8 part 1) over the library's
+ *                                 basic qual fixture (the regulatory graph, the levels and the
+ *                                 math-rendered function terms).
  */
 
 import { spawn } from 'node:child_process';
@@ -131,6 +146,28 @@ async function setTheme(page, name) {
   throw new Error(`could not pin the theme to ${name}`);
 }
 
+/** Waits until the automatic validation of the OPEN document has landed (the store resets
+ *  `issues` to null on open, so the settled text can only come from THIS document's results).
+ *  Without it the navigator/table issue badges race the 400 ms-debounced validation and the
+ *  shots of badge-bearing views are not reproducible across runs (observed on table-light at
+ *  task GM3 — the deterministic fix of the drift). */
+async function waitValidationSettled(page) {
+  await page.waitForFunction(
+    () => {
+      const summary = document.querySelector('[data-testid="status-issue-summary"]');
+      if (summary === null) {
+        return false;
+      }
+      return (
+        document.querySelector('[data-testid="status-issue-count"]') !== null ||
+        /No issues found/.test(summary.textContent ?? '')
+      );
+    },
+    undefined,
+    { timeout: 60_000 },
+  );
+}
+
 /** M2 shot: the inspector of cholesterol's reaction_1 with the C5 formula editor open — the
  *  same driving pattern as `e2e/formulaEditing.spec.ts` test 3 (the object route, the closed
  *  `<details>`, the Infix button), stopping at the fully-open editor: the stored text loaded,
@@ -215,18 +252,41 @@ async function shootExportMenu(page, name) {
   await page.waitForSelector('[aria-label="Export menu"]', { state: 'detached', timeout: 10_000 });
 }
 
+/** Takes a screenshot, retrying until two consecutive captures are pixel-identical (bounded).
+ *  The app has a few sub-pixel-varying surfaces (font antialiasing at a couple of pixels, the
+ *  CodeMirror caret blink); a single capture is not reproducible across runs without this wait —
+ *  measured and fixed at task GM3 (the M2 shots drifted by 2-7 pixels before it). The network
+ *  view uses its own longer-stability variant (fcose placement). */
 async function shoot(page, name) {
-  await page.screenshot({ path: resolve(SHOTS, `${name}.png`), fullPage: false });
-  console.log(`  ${name}.png`);
+  let previous = await page.screenshot({ fullPage: false });
+  for (let round = 0; round < 12; round += 1) {
+    await page.waitForTimeout(350);
+    const current = await page.screenshot({ fullPage: false });
+    if (current.equals(previous)) {
+      const { writeFileSync } = await import('node:fs');
+      writeFileSync(resolve(SHOTS, `${name}.png`), current);
+      console.log(`  ${name}.png`);
+      return;
+    }
+    previous = current;
+  }
+  // Bounded: write the last capture and say so rather than fail the whole set over a flicker.
+  const { writeFileSync } = await import('node:fs');
+  writeFileSync(resolve(SHOTS, `${name}.png`), previous);
+  console.log(`  ${name}.png (NOT pixel-stable after 12 rounds — written anyway)`);
 }
 
 /** C9 shot helper: seeds the autosave record with the REAL fixture text (the same record shape
- *  the app's facade writes), so the restore prompt offers a realistic snapshot — name, date and
- *  size all come from genuine data. */
+ *  the app's facade writes), so the restore prompt offers a realistic snapshot — name and size
+ *  come from genuine data. `savedAt` is a FIXED timestamp (the dialog renders
+ *  `new Date(savedAt).toLocaleString()`, so a `Date.now()` seed made the shot's date text — and
+ *  its pixels — differ on every run; observed at task GM3 and pinned here). */
+const SEEDED_SAVED_AT = Date.UTC(2026, 11, 15, 9, 30, 0);
+
 async function seedAutosave(page) {
   const snapshot = readFileSync(INSPECTOR_FIXTURE, 'utf8');
   await page.evaluate(
-    (text) =>
+    ({ text, savedAt }) =>
       new Promise((resolvePromise, rejectPromise) => {
         const request = indexedDB.open('sbml-workbench', 1);
         request.onsuccess = () => {
@@ -237,7 +297,7 @@ async function seedAutosave(page) {
             value: {
               snapshot: text,
               fileName: 'inspector_notes_math_selfauthored.xml',
-              savedAt: Date.now(),
+              savedAt,
             },
           });
           transaction.oncomplete = () => {
@@ -248,7 +308,7 @@ async function seedAutosave(page) {
         };
         request.onerror = () => rejectPromise(request.error);
       }),
-    snapshot,
+    { text: snapshot, savedAt: SEEDED_SAVED_AT },
   );
 }
 
@@ -268,6 +328,7 @@ try {
   // Overview (cholesterol — the model the whole M1 record is built on).
   await openExample(page, 'cholesterol_metabolism_and_atherosclerosis.xml');
   await page.waitForSelector('[data-testid="overview-count-species"]', { timeout: 20_000 });
+  await waitValidationSettled(page); // the badges must be final before the shot (GM3 determinism)
   await page.waitForTimeout(300); // let the fonts and the notes settle
   await shoot(page, 'overview-light');
 
@@ -304,6 +365,7 @@ try {
 
   await openExample(page, 'cholesterol_metabolism_and_atherosclerosis.xml');
   await page.waitForSelector('[data-testid="overview-count-species"]', { timeout: 20_000 });
+  await waitValidationSettled(page);
   await page.waitForTimeout(300);
   await shoot(page, 'overview-dark');
 
@@ -459,6 +521,90 @@ try {
   await page.waitForSelector('[data-testid="walkthrough-go-20517"]', { timeout: 30_000 });
   await page.waitForTimeout(300);
   await shoot(page, 'walkthrough-dark');
+
+  // --- M3 milestone shots (task GM3): the network view, the layout drawing and a dedicated
+  // package view — the three main-view pairs the C9 refresh left uncovered. All three are driven
+  // by NAVIGATOR clicks (the store's `navigate()` is the only route writer, so there is no
+  // hash-assignment race with a document-open's route reset — the GM2 lesson), each on the
+  // fixture its own e2e suite uses.
+  const QUAL_FIXTURE = resolve(WEB, 'e2e/fixtures/qual_basic_example_library.xml');
+  const LAYOUT_FIXTURE = resolve(WEB, 'e2e/fixtures/layout_example_library.xml');
+
+  /** The F-NET view on the library's layout fixture, switched to **"Use model layout"**: every
+   *  species and reaction node carries a glyph, so all 12 nodes land at their STORED coordinates
+   *  — a deterministic placement. (The plain fcose path is NOT pixel-stable across runs despite
+   *  its `seed: 42` — measured at task GM3, ~18k pixels of placement drift — and the metabolite
+   *  fixture has no layout to place from; the model-layout shot doubles as evidence of the
+   *  F-NET feature the spec asks for.) The stability loop still guards the canvas paint. */
+  async function shootNetworkView(page, name) {
+    await openFileFromDisk(page, LAYOUT_FIXTURE);
+    await page.getByTestId('nav-network').click();
+    await page.waitForSelector('[data-testid="network-summary"]', { timeout: 30_000 });
+    await page.waitForFunction(() => window.sbmlNetworkGraph !== undefined, { timeout: 30_000 });
+    await page.getByTestId('layout-model').click();
+    await page.waitForSelector('[data-testid="layout-model"][aria-pressed="true"]', {
+      timeout: 10_000,
+    });
+    await page.waitForFunction(
+      () =>
+        /placed at their stored glyph positions/.test(
+          document.querySelector('[data-testid="network-summary"]')?.textContent ?? '',
+        ),
+      undefined,
+      { timeout: 30_000 },
+    );
+    let previous = await page.screenshot({ fullPage: false });
+    for (let round = 0; round < 10; round += 1) {
+      await page.waitForTimeout(600);
+      const current = await page.screenshot({ fullPage: false });
+      if (current.equals(previous)) {
+        const { writeFileSync } = await import('node:fs');
+        writeFileSync(resolve(SHOTS, `${name}.png`), current);
+        console.log(`  ${name}.png`);
+        return;
+      }
+      previous = current;
+    }
+    throw new Error(`${name}: the network view never reached a stable render`);
+  }
+
+  /** The F-PKG layout drawing: the plain-SVG faithful render of the stored glyphs (D37). */
+  async function shootLayoutView(page, name) {
+    await openFileFromDisk(page, LAYOUT_FIXTURE);
+    await page.getByTestId('nav-layout').click();
+    await page.waitForSelector('[data-testid="layout-view"]', { timeout: 30_000 });
+    await page.waitForSelector(
+      '[data-testid="layout-svg-host"] [data-glyph-kind="speciesGlyph"]',
+      { timeout: 30_000 },
+    );
+    await page.waitForTimeout(300);
+    await shoot(page, name);
+  }
+
+  /** The F-PKG qual dedicated view: the regulatory graph (plain SVG, D39) + the levels + the
+   *  math-rendered function terms. */
+  async function shootPackageView(page, name) {
+    await openFileFromDisk(page, QUAL_FIXTURE);
+    await page.getByTestId('nav-qual-view').click();
+    await page.waitForSelector('[data-testid="qual-view"]', { timeout: 30_000 });
+    await page.waitForSelector('[data-testid="qual-graph"] [data-testid="qual-edge"]', {
+      timeout: 30_000,
+    });
+    await page.waitForTimeout(300);
+    await shoot(page, name);
+  }
+
+  // Light phase first (the walkthrough block left the theme on dark).
+  await setTheme(page, 'light');
+  await shootNetworkView(page, 'network-light');
+  await shootLayoutView(page, 'layout-light');
+  await shootPackageView(page, 'packageview-light');
+
+  await setTheme(page, 'dark');
+  await page.waitForTimeout(200);
+  await shootNetworkView(page, 'network-dark');
+  await shootLayoutView(page, 'layout-dark');
+  await shootPackageView(page, 'packageview-dark');
 
   await browser.close();
   console.log(`screenshots written to ${SHOTS}`);
