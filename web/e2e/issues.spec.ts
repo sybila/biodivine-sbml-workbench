@@ -138,11 +138,12 @@ test.describe('F-VALIDATE: the issues panel, badges, navigation and export (spec
       `${RECORDED_CHOLESTEROL_RULE_COUNTS['20623']} issues`,
     );
 
-    // Grouping by package: core (150) and not (150).
+    // Grouping by package: core (150) and lint (150) — the library's lints report the package
+    // "lint": the rule table states no package for a lint, and the binding buckets it there.
     await page.getByTestId('issue-grouping').selectOption('package');
     await expect(groups).toHaveCount(2);
     await expect(panel.getByTestId('issue-group').nth(0)).toHaveAttribute('data-group-key', 'core');
-    await expect(panel.getByTestId('issue-group').nth(1)).toHaveAttribute('data-group-key', 'not');
+    await expect(panel.getByTestId('issue-group').nth(1)).toHaveAttribute('data-group-key', 'lint');
 
     // Filtering by severity: uncheck error → only the 150 info issues remain.
     await page.getByTestId('issue-grouping').selectOption('severity');
@@ -165,8 +166,8 @@ test.describe('F-VALIDATE: the issues panel, badges, navigation and export (spec
     await page.getByTestId('clear-issue-filters').click();
     await expect(panel.getByTestId('issue-row')).toHaveCount(RECORDED.total);
 
-    // Filtering by package: the library's own lint lives in package 'not'.
-    await page.getByTestId('package-filter').selectOption('not');
+    // Filtering by package: the library's own lints live in package 'lint'.
+    await page.getByTestId('package-filter').selectOption('lint');
     await expect(panel.getByTestId('issue-row')).toHaveCount(RECORDED.bySeverity.info);
     await page.getByTestId('clear-issue-filters').click();
 

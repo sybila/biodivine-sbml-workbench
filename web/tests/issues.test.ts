@@ -75,8 +75,8 @@ describe('filterIssues (spec section 8 F-VALIDATE: "filter by any of them")', ()
   const issues = [
     issue(),
     issue({ severity: 'warning', rule: '21110', rulePackage: 'core' }),
-    issue({ severity: 'info', rule: 'not-validated', rulePackage: 'not', notValidated: true }),
-    issue({ severity: 'info', rule: 'unmodelled-package', rulePackage: 'unmodelled' }),
+    issue({ severity: 'info', rule: 'not-validated', rulePackage: 'lint', notValidated: true }),
+    issue({ severity: 'info', rule: 'unmodelled-package', rulePackage: 'lint' }),
   ];
 
   it('keeps everything with no filters', () => {
@@ -107,18 +107,20 @@ describe('filterIssues (spec section 8 F-VALIDATE: "filter by any of them")', ()
     const filters: IssueFilters = {
       severities: { error: true, warning: true, info: true },
       rule: null,
-      pkg: 'unmodelled',
+      pkg: 'lint',
     };
     const filtered = filterIssues(issues, filters);
-    expect(filtered).toHaveLength(1);
-    expect(filtered[0]?.rule).toBe('unmodelled-package');
+    // Both library lints report the package "lint" (the rule table states no package for a lint,
+    // and the binding layer buckets it there) — the filter keeps both and nothing else.
+    expect(filtered).toHaveLength(2);
+    expect(filtered.map((issue) => issue.rule)).toEqual(['not-validated', 'unmodelled-package']);
   });
 
   it('combines all three axes', () => {
     const filters: IssueFilters = {
       severities: { error: false, warning: false, info: true },
       rule: 'not-validated',
-      pkg: 'not',
+      pkg: 'lint',
     };
     expect(filterIssues(issues, filters)).toHaveLength(1);
     const none: IssueFilters = {
@@ -132,7 +134,7 @@ describe('filterIssues (spec section 8 F-VALIDATE: "filter by any of them")', ()
 
 describe('groupIssues (spec section 8 F-VALIDATE: "group by severity, by rule or by package")', () => {
   const issues = [
-    issue({ severity: 'info', rule: 'not-validated', rulePackage: 'not' }),
+    issue({ severity: 'info', rule: 'not-validated', rulePackage: 'lint' }),
     issue({ severity: 'error', rule: '21116', rulePackage: 'core' }),
     issue({ severity: 'error', rule: '20623', rulePackage: 'core' }),
   ];
@@ -151,7 +153,7 @@ describe('groupIssues (spec section 8 F-VALIDATE: "group by severity, by rule or
 
   it('groups by package', () => {
     const groups = groupIssues(issues, 'package');
-    expect(groups.map((group) => group.key)).toEqual(['core', 'not']);
+    expect(groups.map((group) => group.key)).toEqual(['core', 'lint']);
     expect(groups[0]?.label).toBe('core package');
   });
 });
@@ -174,7 +176,7 @@ describe('severityCounts', () => {
 
 describe('visibleIssuesInDisplayOrder (the exported content)', () => {
   const issues = [
-    issue({ severity: 'info', rule: 'not-validated', rulePackage: 'not' }),
+    issue({ severity: 'info', rule: 'not-validated', rulePackage: 'lint' }),
     issue({ severity: 'error', rule: '21116', rulePackage: 'core' }),
     issue({ severity: 'error', rule: '20623', rulePackage: 'core' }),
   ];
