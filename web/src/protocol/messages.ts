@@ -1059,6 +1059,21 @@ export const readReferencesSchema = z.object({
 });
 export const readManifestSchema = z.object({ requestId, type: z.literal('read.manifest') });
 export const readRulesSchema = z.object({ requestId, type: z.literal('read.rules') });
+/** The compiled-in library identity (task C9 part 2, spec section 8 F-SHOWCASE: the About page
+ *  states "the version compiled into the app … from the build, not hardcoded"). The worker reads
+ *  it from the wasm module, whose `build.rs` baked the version out of `Cargo.lock` — cargo's own
+ *  resolved metadata for this build. */
+export const readLibraryInfoSchema = z.object({
+  requestId,
+  type: z.literal('read.libraryInfo'),
+});
+/** The result of `read.libraryInfo`: the version of `biodivine-lib-sbml` compiled into the wasm
+ *  module (the About page's test compares it against `wasm/Cargo.lock`, never a hardcoded
+ *  string). */
+export const libraryInfoResultSchema = z.object({
+  libraryVersion: z.string(),
+});
+export type LibraryInfoResult = z.infer<typeof libraryInfoResultSchema>;
 /** The autocomplete scope of the infix editor (task C5): the identifiers in scope for a formula
  *  at `handle`/`path` — the model's species, parameters, compartments, reactions and function
  *  definitions (from the object index, never hardcoded), plus the kinetic law's own local
@@ -1394,6 +1409,7 @@ export const workerRequestSchema = z.discriminatedUnion('type', [
   readReferencesSchema,
   readManifestSchema,
   readRulesSchema,
+  readLibraryInfoSchema,
   readMathScopeSchema,
   readLayoutSchema,
   readQualSchema,
@@ -1479,6 +1495,7 @@ export const resultSchemaByType: Partial<Record<WorkerRequest['type'], z.ZodType
   'read.summary': summaryResultSchema,
   'read.manifest': manifestResultSchema,
   'read.rules': rulesResultSchema,
+  'read.libraryInfo': libraryInfoResultSchema,
   'read.mathScope': mathScopeResultSchema,
   'read.layout': layoutResultSchema,
   'read.qual': qualResultSchema,
@@ -1520,6 +1537,7 @@ export interface ResultTypeMap {
   'read.summary': z.infer<typeof summaryResultSchema>;
   'read.manifest': z.infer<typeof manifestResultSchema>;
   'read.rules': z.infer<typeof rulesResultSchema>;
+  'read.libraryInfo': LibraryInfoResult;
   'read.mathScope': MathScopeResult;
   'read.layout': LayoutResult;
   'read.qual': QualResult;

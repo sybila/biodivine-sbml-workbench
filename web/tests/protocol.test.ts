@@ -54,6 +54,7 @@ describe('workerRequestSchema', () => {
       'read.unmodelledPackage': { pkg: 'render' },
       'read.manifest': {},
       'read.rules': {},
+      'read.libraryInfo': {},
       'read.mathScope': {},
       'read.layout': {},
       'read.qual': {},

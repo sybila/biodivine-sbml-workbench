@@ -127,6 +127,8 @@ async function dispatch(request: WorkerRequest): Promise<unknown> {
       return { manifest: await session.manifest() };
     case 'read.rules':
       return { rules: await session.rules() };
+    case 'read.libraryInfo':
+      return { libraryVersion: await session.libraryVersion() };
     case 'read.outline':
       return await session.outline();
     case 'read.list':

@@ -412,6 +412,14 @@ export class DocumentSession {
     return sbml.sbmlManifest() as unknown[];
   }
 
+  /** The version of `biodivine-lib-sbml` compiled into this wasm module (task C9 part 2, spec
+   *  section 8 F-SHOWCASE). The module's `build.rs` baked it out of `Cargo.lock` — cargo's own
+   *  resolved metadata — so the About page never hardcodes it. */
+  async libraryVersion(): Promise<string> {
+    await ensureWasm();
+    return sbml.libraryVersion();
+  }
+
   /** The rule table (spec section 5.3). `rules()` answers `RuleInfo` class instances, so each is
    *  converted to the protocol's plain shape and freed (read, convert to JSON, drop). */
   async rules(): Promise<RuleInfo[]> {
