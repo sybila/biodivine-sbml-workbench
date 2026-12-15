@@ -38,7 +38,9 @@ import {
 } from '../lib/networkGraph';
 import { modelLayoutPositions } from '../lib/modelLayout';
 import { issueCountsByRowPath } from '../lib/issues';
-import type { LayoutResult, ListRow } from '../protocol/messages';
+import { declaredPackagesOf } from '../lib/packages';
+import { getGraphExporter } from '../lib/graphExport';
+import type { LayoutResult, ListRow, SaveLayoutNodePosition } from '../protocol/messages';
 import type { HashRoute } from '../lib/hashRoute';
 
 /** The graph is built from the FULL lists (spec section 4.4's bulk-read allowance): one request
@@ -86,6 +88,8 @@ export function NetworkView(): React.ReactElement {
   const currencyMetabolites = useWorkbench((state) => state.currencyMetabolites);
   const setCurrencyMetabolites = useWorkbench((state) => state.setCurrencyMetabolites);
   const resetCurrencyMetabolites = useWorkbench((state) => state.resetCurrencyMetabolites);
+  const outline = useWorkbench((state) => state.outline);
+  const saveLayoutPositions = useWorkbench((state) => state.saveLayoutPositions);
   const graphSelection = useWorkbench((state) => state.graphSelection);
   const setGraphSelection = useWorkbench((state) => state.setGraphSelection);
   const navigate = useWorkbench((state) => state.navigate);
@@ -105,6 +109,12 @@ export function NetworkView(): React.ReactElement {
   const [search, setSearch] = useState('');
   const [layoutMode, setLayoutMode] = useState<'fcose' | 'model'>('fcose');
   const [currencyDraft, setCurrencyDraft] = useState<string | null>(null);
+  // The "Save positions…" flow (task C10.2.1, spec section 8 F-NET P2): the dialog, its in-flight
+  // flag and the honest outcome line.
+  const [savePositionsOpen, setSavePositionsOpen] = useState(false);
+  const [savePositionsBusy, setSavePositionsBusy] = useState(false);
+  const [savePositionsError, setSavePositionsError] = useState<string | null>(null);
+  const [savePositionsStatus, setSavePositionsStatus] = useState<string | null>(null);
 
   // The filter and view state reset when a DIFFERENT document opens (decision D38: the toggles
   // are view-local; an edit within the same document keeps them — the graph data reloads without
@@ -116,6 +126,9 @@ export function NetworkView(): React.ReactElement {
     setSearch('');
     setLayoutMode('fcose');
     setCurrencyDraft(null);
+    setSavePositionsOpen(false);
+    setSavePositionsError(null);
+    setSavePositionsStatus(null);
   }, [documentKey]);
 
   // The graph data: one request per group, built with the pure builder. Stale answers (the
@@ -305,6 +318,86 @@ export function NetworkView(): React.ReactElement {
     }
   };
 
+  // --- The "Save positions…" flow (task C10.2.1; spec section 8 F-NET P2). The positions are
+  // read from the MOUNTED graph — exactly what is on screen (decision D61: no layout is re-run at
+  // save time; fcose's seed-42 determinism is not pixel stability). ONE transaction: the helper
+  // enables the layout package when the document does not declare it and writes/updates the glyphs
+  // in the same call, so one undo restores the document exactly.
+  const layoutPackageDeclared =
+    outline !== null && declaredPackagesOf(outline.declarations).has('layout');
+  // A document can also declare a layout-package namespace the published table does not list
+  // (the bundled Mukandavire2020 example binds an unpublished URL — decision D61): the scan of
+  // the root's declarations catches it, and the dialog's honest text names the canonical URL the
+  // content will live under.
+  const layoutNamespaceDeclared =
+    layoutPackageDeclared ||
+    (outline?.declarations.some((decl) => decl.url.includes('layout')) ?? false);
+  const layoutState: 'has-content' | 'declared-empty' | 'absent' =
+    layoutResult !== null && layoutResult.present
+      ? 'has-content'
+      : layoutNamespaceDeclared
+        ? 'declared-empty'
+        : 'absent';
+
+  const onSavePositions = async (): Promise<void> => {
+    const exporter = getGraphExporter();
+    if (exporter === null) {
+      setSavePositionsError(
+        'The graph is not mounted right now — reopen the network view and try again.',
+      );
+      return;
+    }
+    const positions = exporter.nodePositions();
+    const nodes: SaveLayoutNodePosition[] = [];
+    for (const position of positions) {
+      // The graph node ids are `<kind>:<refId>` (the §4h convention; an SId can never contain a
+      // colon, so the FIRST colon splits).
+      const colon = position.id.indexOf(':');
+      if (colon <= 0) {
+        continue;
+      }
+      const kind = position.id.slice(0, colon);
+      if (kind !== 'species' && kind !== 'reaction' && kind !== 'compartment') {
+        continue;
+      }
+      nodes.push({
+        kind,
+        refId: position.id.slice(colon + 1),
+        x: position.x,
+        y: position.y,
+      });
+    }
+    if (nodes.length === 0) {
+      setSavePositionsError('The graph shows no nodes whose positions could be saved.');
+      return;
+    }
+    setSavePositionsBusy(true);
+    setSavePositionsError(null);
+    const outcome = await saveLayoutPositions(nodes);
+    setSavePositionsBusy(false);
+    if (outcome === null) {
+      // Crash or timeout: the supervisor recorded the incident and rolled back.
+      setSavePositionsError(
+        'The save did not complete (the worker reported an incident and rolled back).',
+      );
+      return;
+    }
+    if (!outcome.ok) {
+      setSavePositionsError(outcome.message);
+      return;
+    }
+    setSavePositionsOpen(false);
+    setSavePositionsStatus(
+      `Saved the on-screen positions of ${nodes.length} node(s) into the layout package` +
+        (layoutState === 'absent' ? ' (the package was enabled as part of the same step)' : '') +
+        '. Undo (Ctrl/Cmd+Z) restores the document exactly.',
+    );
+    // Show the stored positions: after the edit the document stores what the screen showed, so
+    // switching to the model layout makes the save immediately visible (the toggle only becomes
+    // available once the refetched layout answers — the store's revision moved).
+    setLayoutMode('model');
+  };
+
   if (revision === null) {
     return (
       <div className={styles.views} data-testid="network-view-empty">
@@ -428,6 +521,17 @@ export function NetworkView(): React.ReactElement {
           >
             Use model layout
           </button>
+          <button
+            type="button"
+            data-testid="layout-save-positions"
+            onClick={() => {
+              setSavePositionsError(null);
+              setSavePositionsOpen(true);
+            }}
+            title="Store the on-screen node positions into the layout package (one undoable step)"
+          >
+            Save positions…
+          </button>
         </div>
         <div className={styles.networkExport}>
           <button type="button" data-testid="network-export-svg" onClick={exportGraphSvg}>
@@ -465,6 +569,12 @@ export function NetworkView(): React.ReactElement {
           ? ` — ${modelPositions.placedSpecies} of ${totalSummary.species} species and ${modelPositions.placedReactions} of ${totalSummary.reactions} reactions placed at their stored glyph positions; the rest keep the automatic layout`
           : ''}
       </p>
+
+      {savePositionsStatus !== null ? (
+        <p className={styles.networkSummary} role="status" data-testid="layout-save-status">
+          {savePositionsStatus}
+        </p>
+      ) : null}
 
       <div className={styles.networkBody}>
         <div className={styles.graphPane}>
@@ -505,6 +615,116 @@ export function NetworkView(): React.ReactElement {
             onOpen={onNodeActivate}
             testId="reaction"
           />
+        </div>
+      </div>
+
+      {savePositionsOpen ? (
+        <SavePositionsDialog
+          layoutState={layoutState}
+          speciesCount={visibleSpeciesNodes.length}
+          reactionCount={visibleReactionNodes.length}
+          compartmentCount={summary.compartments}
+          busy={savePositionsBusy}
+          error={savePositionsError}
+          onConfirm={() => void onSavePositions()}
+          onCancel={() => setSavePositionsOpen(false)}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+/** The "Save positions…" confirmation (task C10.2.1; spec section 8 F-NET P2). It states
+ *  EXACTLY what the save does — the on-screen positions, no layout re-run (D61) — which document
+ *  state it meets (the layout package absent / declared without content / carrying content), what
+ *  it will NOT touch (text glyphs, curves) and that it is ONE undoable step. Accessibility: the
+ *  ConfirmDialog pattern — a labelled dialog, focus on the safe choice, Escape cancels. */
+function SavePositionsDialog({
+  layoutState,
+  speciesCount,
+  reactionCount,
+  compartmentCount,
+  busy,
+  error,
+  onConfirm,
+  onCancel,
+}: {
+  layoutState: 'has-content' | 'declared-empty' | 'absent';
+  speciesCount: number;
+  reactionCount: number;
+  compartmentCount: number;
+  busy: boolean;
+  error: string | null;
+  onConfirm: () => void;
+  onCancel: () => void;
+}): React.ReactElement {
+  const cancelRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    cancelRef.current?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.stopPropagation();
+        if (!busy) {
+          onCancel();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [onCancel, busy]);
+
+  const stateNote =
+    layoutState === 'has-content'
+      ? 'The document stores a layout: the glyphs of the nodes you see will be UPDATED to the positions on screen, and glyphs will be CREATED for the nodes that have none. Text glyphs and curves are not moved.'
+      : layoutState === 'declared-empty'
+        ? 'The document declares a layout-package namespace but stores no layout content yet: the save will create the layout under the canonical layout namespace (the one this library validates against), with a glyph per node you see.'
+        : 'The document does not declare the layout package: the save will ENABLE it (required="false") and create the layout in the SAME undoable step.';
+
+  return (
+    <div className={styles.dialogBackdrop} data-testid="save-positions-backdrop">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="save-positions-title"
+        className={styles.dialog}
+        data-testid="save-positions-dialog"
+      >
+        <h2 id="save-positions-title" className={styles.dialogTitle}>
+          Save on-screen positions to the layout
+        </h2>
+        <p data-testid="save-positions-counts">
+          {speciesCount} species, {reactionCount} reaction(s) and {compartmentCount} compartment(s){' '}
+          would be stored at the positions the graph shows right now.
+        </p>
+        <p>{stateNote}</p>
+        <p>
+          The saved positions are EXACTLY the on-screen ones — no layout is re-run at save time.
+          This is one undoable change: undo (Ctrl/Cmd+Z) restores the document exactly.
+        </p>
+        {error !== null ? (
+          <p role="alert" data-testid="save-positions-error">
+            {error}
+          </p>
+        ) : null}
+        <div className={styles.confirmActions}>
+          <button
+            type="button"
+            ref={cancelRef}
+            data-testid="save-positions-cancel"
+            disabled={busy}
+            onClick={onCancel}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            data-testid="save-positions-confirm"
+            disabled={busy}
+            onClick={onConfirm}
+          >
+            {busy ? 'Saving…' : 'Save positions'}
+          </button>
         </div>
       </div>
     </div>

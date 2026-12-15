@@ -109,7 +109,7 @@ import { formatRuleFormula, ruleFormulaLhs } from '../lib/ruleFormula';
 import { queryEntries } from '../lib/listQuery';
 import { HandleNotFound, InvalidRequest, NoDocument, rethrowEditError } from './errors';
 import { SnapshotHistory, type HistoryLimits } from './history';
-import type { EditCreateItem, EditResult } from '../protocol/messages';
+import type { EditCreateItem, EditResult, SaveLayoutNodePosition } from '../protocol/messages';
 
 /** The address of a `read.object` request: handle, structural path or identifier (spec section
  *  4.3; the path form addresses the id-less rules, API-FINDINGS C1-4). */
@@ -1896,6 +1896,17 @@ export class DocumentSession {
       return this.noopHistoryResult();
     }
     return this.commitEditedState(envelope.xml, {});
+  }
+
+  /** Saves the network view's on-screen node positions into the layout package (task C10.2.1;
+   *  workbench spec section 8 F-NET P2). ONE transaction, one history entry: the helper enables
+   *  the layout package when the document does not declare it and writes/updates the glyphs in
+   *  the SAME `editApply` call — so the enable-and-create of an undeclared document is ONE undo
+   *  (decision D61; the escape-valve rationale is recorded there too). Saving the positions a
+   *  document already stores is a clean no-transaction (the helper's output is byte-identical —
+   *  the `applyEditTransaction` no-change rule). */
+  async saveLayoutPositions(nodes: readonly SaveLayoutNodePosition[]): Promise<EditResult> {
+    return this.applyEditTransaction({ op: 'saveLayoutPositions', nodes });
   }
 
   /** Undo (spec section 4.6): re-parses the previous snapshot. A clean no-op (the current state,

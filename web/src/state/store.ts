@@ -75,6 +75,7 @@ import type {
   OutlineResult,
   ParseResult,
   ReadListOptions,
+  SaveLayoutNodePosition,
   SearchMatch,
   Summary,
   WorkerError,
@@ -353,6 +354,12 @@ interface WorkbenchState {
    *  navigator's package sections and the tables' column gating follow the document's
    *  declarations). */
   enablePackage(pkg: string, required?: boolean): Promise<EditOutcome>;
+  /** Saves the network view's ON-SCREEN node positions into the layout package (task C10.2.1;
+   *  spec section 8 F-NET P2): ONE transaction — the helper enables the package when the document
+   *  does not declare it and writes/updates the glyphs in the same call (decision D61), so one
+   *  undo restores the document exactly. A save of the positions the document already stores is a
+   *  clean no-op (no history entry). */
+  saveLayoutPositions(nodes: readonly SaveLayoutNodePosition[]): Promise<EditOutcome>;
   /** Exports the MOUNTED network graph as SVG (task C7, F-NET). A no-op with an honest notice
    *  when no graph is mounted — the menu entry is disabled in that case too (the C4 part 2
    *  rule: never promise what the app cannot do). */
@@ -838,6 +845,7 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
           | 'edit.setNotes'
           | 'edit.renameSid'
           | 'edit.enablePackage'
+          | 'edit.saveLayoutPositions'
           | 'history.undo'
           | 'history.redo';
       }
@@ -1443,6 +1451,14 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
         type: 'edit.enablePackage',
         pkg,
         ...(required === undefined ? {} : { required }),
+      });
+    },
+
+    async saveLayoutPositions(nodes) {
+      return editRequest({
+        requestId: '',
+        type: 'edit.saveLayoutPositions',
+        nodes: [...nodes],
       });
     },
 

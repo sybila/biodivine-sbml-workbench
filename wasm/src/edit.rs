@@ -431,6 +431,9 @@ enum EditRequest {
         package: String,
         required: Option<bool>,
     },
+    SaveLayoutPositions {
+        nodes: Vec<LayoutNodePosition>,
+    },
 }
 
 fn parse_request(value: &Value) -> Result<EditRequest, EditError> {
@@ -507,10 +510,84 @@ fn parse_request(value: &Value) -> Result<EditRequest, EditError> {
                 required,
             })
         }
+        "saveLayoutPositions" => {
+            let Some(Value::Array(entries)) = value.get("nodes") else {
+                return Err(EditError::invalid(
+                    "the saveLayoutPositions request's \"nodes\" must be an array",
+                ));
+            };
+            let mut nodes: Vec<LayoutNodePosition> = Vec::new();
+            for (index, entry) in entries.iter().enumerate() {
+                if !entry.is_object() {
+                    return Err(EditError::invalid(format!(
+                        "saveLayoutPositions: node #{index} is not an object"
+                    )));
+                }
+                let kind = match string_field(entry, "kind")?.as_str() {
+                    "species" => LayoutNodeKind::Species,
+                    "reaction" => LayoutNodeKind::Reaction,
+                    "compartment" => LayoutNodeKind::Compartment,
+                    other => {
+                        return Err(EditError::invalid(format!(
+                            "saveLayoutPositions: node #{index} has the unknown kind \"{other}\" \
+                             (the kinds are species, reaction and compartment)"
+                        )))
+                    }
+                };
+                let ref_id = string_field(entry, "refId")?;
+                if !is_sid(&ref_id) {
+                    return Err(EditError::value(format!(
+                        "saveLayoutPositions: node #{index} references \"{ref_id}\", which is \
+                         not a valid SId"
+                    )));
+                }
+                let coordinate = |field: &str| -> Result<f64, EditError> {
+                    match entry.get(field) {
+                        Some(Value::Number(number)) => number
+                            .as_f64()
+                            .filter(|value| value.is_finite())
+                            .ok_or_else(|| {
+                                EditError::invalid(format!(
+                                    "saveLayoutPositions: node #{index}'s \"{field}\" must be a \
+                                     finite number"
+                                ))
+                            }),
+                        _ => Err(EditError::invalid(format!(
+                            "saveLayoutPositions: node #{index} has no finite number \"{field}\""
+                        ))),
+                    }
+                };
+                let position = LayoutNodePosition {
+                    kind,
+                    ref_id,
+                    x: coordinate("x")?,
+                    y: coordinate("y")?,
+                };
+                // A repeated (kind, refId) keeps its LAST entry: the payload is the graph's final
+                // positions, and a duplicated node id can only come from a caller bug — the last
+                // write wins and nothing is silently dropped.
+                match nodes
+                    .iter_mut()
+                    .find(|node| node.kind == kind && node.ref_id == position.ref_id)
+                {
+                    Some(existing) => {
+                        existing.x = position.x;
+                        existing.y = position.y;
+                    }
+                    None => nodes.push(position),
+                }
+            }
+            if nodes.is_empty() {
+                return Err(EditError::invalid(
+                    "the saveLayoutPositions request carries no node positions",
+                ));
+            }
+            Ok(EditRequest::SaveLayoutPositions { nodes })
+        }
         other => Err(EditError::invalid(format!(
             "unknown edit operation \"{other}\" (the operations are setAttribute, \
-             clearAttribute, create, remove, duplicate, move, setMath, setNotes and \
-             enablePackage)"
+             clearAttribute, create, remove, duplicate, move, setMath, setNotes, enablePackage \
+             and saveLayoutPositions)"
         ))),
     }
 }
@@ -1326,6 +1403,519 @@ fn op_enable_package(
 }
 
 /* -------------------------------------------------------------------------------------------- */
+/* The layout position saving (task C10.2.1; workbench spec section 8 F-NET P2 "Saving positions  */
+/* back into the layout package is P2: create or update `Layout` glyphs")                        */
+/* -------------------------------------------------------------------------------------------- */
+
+/** The kind of a graph node whose position is saved: the three node kinds the network view draws
+ *  (species ellipses, reaction rectangles, compartment compounds — the ARCHITECTURE §4h counting
+ *  convention). */
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LayoutNodeKind {
+    Species,
+    Reaction,
+    Compartment,
+}
+
+impl LayoutNodeKind {
+    /** The glyph's list container, the glyph's element name and the local name of the attribute
+     *  that references the model object (the layout package's `layout:species`, `layout:reaction`,
+     *  `layout:compartment`). */
+    fn glyph_shape(self) -> (&'static str, &'static str, &'static str) {
+        match self {
+            LayoutNodeKind::Species => ("listOfSpeciesGlyphs", "speciesGlyph", "species"),
+            LayoutNodeKind::Reaction => ("listOfReactionGlyphs", "reactionGlyph", "reaction"),
+            LayoutNodeKind::Compartment => {
+                ("listOfCompartmentGlyphs", "compartmentGlyph", "compartment")
+            }
+        }
+    }
+
+    /** The prefix of the generated glyph ids (`sg_…`, `rg_…`, `cg_…`). */
+    fn id_prefix(self) -> &'static str {
+        match self {
+            LayoutNodeKind::Species => "sg",
+            LayoutNodeKind::Reaction => "rg",
+            LayoutNodeKind::Compartment => "cg",
+        }
+    }
+
+    /** The default bounding-box size of a CREATED glyph (the fixture's convention for species and
+     *  reaction glyphs; a compartment glyph gets a roomier default — recorded in DECISIONS.md,
+     *  D61). Existing glyphs keep THEIR stored dimensions: only the position is written. */
+    fn default_size(self) -> (f64, f64) {
+        match self {
+            LayoutNodeKind::Species => (40.0, 20.0),
+            LayoutNodeKind::Reaction => (60.0, 20.0),
+            LayoutNodeKind::Compartment => (120.0, 80.0),
+        }
+    }
+}
+
+/** One node's on-screen position to store: the graph node's identity (kind + referenced SId) and
+ *  the position of its CENTRE in the graph's coordinate space. The mapping to glyph coordinates
+ *  (centre minus half the stored width/height, no flip — D37's convention read backwards, D61) is
+ *  the operation's; the caller supplies exactly what is on screen. */
+struct LayoutNodePosition {
+    kind: LayoutNodeKind,
+    ref_id: String,
+    x: f64,
+    y: f64,
+}
+
+/** Formats one layout coordinate: rounded to two decimals (the stored form stays readable and
+ *  the centre mapping is exact to the cent — the e2e's tolerance), zero without its sign. */
+fn format_layout_number(value: f64) -> String {
+    let rounded = (value * 100.0).round() / 100.0;
+    if rounded == 0.0 {
+        "0".to_string()
+    } else {
+        format!("{rounded}")
+    }
+}
+
+/** Whether an element carries the layout-package local name `local`: the canonical URL, no
+ *  namespace at all, or ANY namespace whose URL contains "layout" (the same leniency as the
+ *  read side's `lib/layoutWalk.ts` — documents bind the layout package under URLs the published
+ *  table does not list, e.g. the bundled Mukandavire2020 example; D61 records the finding). */
+fn is_layout_element(element: &XmlElement, local: &str) -> bool {
+    let url = element.namespace_url();
+    element.tag_name() == local && (url.is_empty() || url.contains("layout"))
+}
+
+/** Reads one attribute of `element` by its LOCAL name, accepting the canonical layout namespace,
+ *  no namespace and any "layout"-containing URL (the walk's leniency, the write side's mirror).
+ *  Answers the attribute's qualified name together with its value — the qualified name is what a
+ *  later write must reuse so an update replaces the stored attribute instead of adding a second
+ *  one under a different expanded name. */
+fn layout_attribute(
+    element: &XmlElement,
+    local: &str,
+) -> Option<(biodivine_lib_xml_dom::QualifiedName, String)> {
+    let uri = biodivine_lib_sbml::NS_LAYOUT.1;
+    element
+        .element()
+        .attributes_with_local_name(local)
+        .into_iter()
+        .find(|(name, _value)| {
+            name.namespace().is_none_or(|namespace| {
+                let url = namespace.uri();
+                url == uri || url.contains("layout")
+            })
+        })
+        .map(|(name, value)| (name, value.as_str().to_string()))
+}
+
+/** Finds the child element with the layout local name `local` (the lenient {@link
+ *  is_layout_element} match). */
+fn layout_child(parent: &XmlElement, local: &str) -> Option<XmlElement> {
+    parent
+        .child_elements()
+        .into_iter()
+        .find(|child| is_layout_element(child, local))
+}
+
+/** The document's `<listOfLayouts>`: a child of the ROOT or of the `<model>` (the read walk's
+ *  `findListOfLayouts`, the same two places — the library fixture stores it inside the model and
+ *  rule layout-20201 speaks of the Model object). */
+fn find_list_of_layouts(root: &XmlElement) -> Option<XmlElement> {
+    for child in root.child_elements() {
+        if is_layout_element(&child, "listOfLayouts") {
+            return Some(child);
+        }
+    }
+    let model = root
+        .child_elements()
+        .into_iter()
+        .find(|child| child.tag_name() == "model")?;
+    model
+        .child_elements()
+        .into_iter()
+        .find(|child| is_layout_element(child, "listOfLayouts"))
+}
+
+/** Creates a layout element (local name in the canonical layout namespace, resolved against the
+ *  scope like every element the helper creates) and attaches it to `parent`. */
+fn create_layout_child(parent: &XmlElement, local: &str) -> Result<XmlElement, EditError> {
+    let uri = biodivine_lib_sbml::NS_LAYOUT.1;
+    let element = create_element(parent.element(), local, Some(uri))?;
+    parent.element().node().append_child(element.node());
+    Ok(XmlElement::new(element))
+}
+
+/** Sets (or creates) the `<position>` child's `x`/`y` of a glyph's bounding box. The bounding box
+ *  and the position are created when the stored glyph lacks them (a glyph without geometry is
+ *  exactly what this operation repairs). The write REUSES an existing attribute's qualified name
+ *  when the stored one carries a different layout URL than the canonical one — replacing beats
+ *  adding a second `x` under another expanded name. */
+fn set_glyph_position(glyph: &XmlElement, x: f64, y: f64) -> Result<(), EditError> {
+    let bounding_box = match layout_child(glyph, "boundingBox") {
+        Some(existing) => existing,
+        None => create_layout_child(glyph, "boundingBox")?,
+    };
+    let position = match layout_child(&bounding_box, "position") {
+        Some(existing) => existing,
+        None => create_layout_child(&bounding_box, "position")?,
+    };
+    for (local, value) in [("x", x), ("y", y)] {
+        let name = match layout_attribute(&position, local) {
+            Some((existing_name, _)) => existing_name,
+            None => attribute_qname(
+                position.element(),
+                local,
+                Some(biodivine_lib_sbml::NS_LAYOUT.1),
+            )?,
+        };
+        position
+            .element()
+            .set_attribute_checked(name, format_layout_number(value))
+            .map_err(|error| {
+                EditError::internal(format!("the layout position could not be written: {error}"))
+            })?;
+    }
+    Ok(())
+}
+
+/** The `<dimensions>` child of a glyph's bounding box, as (width, height) when both parse. */
+fn glyph_size(glyph: &XmlElement) -> Option<(f64, f64)> {
+    let bounding_box = layout_child(glyph, "boundingBox")?;
+    let dimensions = layout_child(&bounding_box, "dimensions")?;
+    let width = layout_attribute(&dimensions, "width")?
+        .1
+        .parse::<f64>()
+        .ok()?;
+    let height = layout_attribute(&dimensions, "height")?
+        .1
+        .parse::<f64>()
+        .ok()?;
+    Some((width, height))
+}
+
+/** Every `layout:id` value in the document (the generated glyph ids must not collide with any). */
+fn used_layout_ids(root: &XmlElement) -> HashSet<String> {
+    let mut used = HashSet::new();
+    for element in root.recursive_child_elements() {
+        if let Some((_, value)) = layout_attribute(&element, "id") {
+            used.insert(value);
+        }
+    }
+    used
+}
+
+/** A fresh glyph id: `<prefix>_<refId>` when free, else the same with `_2`, `_3`, … (the refId is
+ *  an SId, so the result is a valid XML name). */
+fn fresh_glyph_id(prefix: &str, ref_id: &str, used: &mut HashSet<String>) -> String {
+    let base = format!("{prefix}_{ref_id}");
+    if used.insert(base.clone()) {
+        return base;
+    }
+    for counter in 2.. {
+        let candidate = format!("{base}_{counter}");
+        if used.insert(candidate.clone()) {
+            return candidate;
+        }
+    }
+    unreachable!("the counter always finds a free id")
+}
+
+/** The layout position saving (the operation behind the network view's "Save positions…"; task
+ *  C10.2.1). ONE call, ONE transaction: it enables the layout package when the document does not
+ *  declare it (the C8B `op_enable_package` sequence — the layout policy allows either `required`
+ *  value and the operation stores `"false"`, the `activate_package` default), finds or creates
+ *  `<listOfLayouts>` → `<layout>` → `<dimensions>` + the glyph lists, then UPDATES the glyph of
+ *  every node that has one and CREATES the glyphs of the nodes that do not.
+ *
+ *  The stored position is the graph's centre minus half the glyph's stored (or default) extent —
+ *  the exact inverse of the read side's `boxCenter` mapping (`lib/modelLayout.ts`, D37's
+ *  convention), so re-reading the document places every saved node exactly where it is on screen
+ *  (D61 records the rationale: the on-screen positions are saved AS SHOWN, never re-computed by a
+ *  layout run — fcose's seed-42 determinism is not pixel stability across runs).
+ *
+ *  The library's content model is STRICT (its `REQUIRED_CHILDREN` table): a `<layout>` must carry
+ *  exactly one `<dimensions>` with width and height; every glyph must carry a `<boundingBox>`
+ *  with a `<position>` (x, y) and `<dimensions>` (width, height); a `<reactionGlyph>` must carry
+ *  a `<listOfSpeciesReferenceGlyphs>` with at least one `<speciesReferenceGlyph>`, which itself
+ *  requires `layout:id` and `layout:speciesGlyph` naming an existing species glyph. A reaction
+ *  glyph whose document has NO species glyph to reference is an honest refusal (the transaction
+ *  writes nothing). */
+fn op_save_layout_positions(
+    document: &Sbml,
+    root: &XmlElement,
+    nodes: &[LayoutNodePosition],
+) -> Result<Value, EditError> {
+    let uri = biodivine_lib_sbml::NS_LAYOUT.1;
+
+    // 1. The package declaration: the canonical URL bound in scope, else the C8B enable sequence.
+    let declared = root
+        .element()
+        .namespaces_in_scope()
+        .into_iter()
+        .any(|(_, binding)| binding.is_some_and(|binding| binding.uri() == uri));
+    let mut package_enabled = false;
+    if !declared {
+        op_enable_package(document, "layout", Some(false))?;
+        package_enabled = true;
+        // A document that bound a NON-canonical "layout"-containing URL (the bundled
+        // Mukandavire2020 example binds an unpublished one) had its prefix rebound by
+        // `activate_package` — the library's own documented behaviour — and may now carry a
+        // `required` attribute under the OLD expanded name next to the canonical one, which
+        // serialises as a duplicate attribute. The stale one is removed: it is not expressible
+        // under the document's bindings any more, and keeping it would write invalid XML (D61
+        // records the finding).
+        let canonical_required = attribute_qname(root.element(), "required", Some(uri))?;
+        for name in root
+            .element()
+            .attributes()
+            .keys()
+            .cloned()
+            .collect::<Vec<_>>()
+        {
+            let is_stale_layout_required = name.local_name_str() == "required"
+                && name != canonical_required
+                && name.namespace().is_some_and(|namespace| {
+                    let url = namespace.uri();
+                    url == uri || url.contains("layout")
+                });
+            if is_stale_layout_required {
+                root.element().remove_attribute(&name);
+            }
+        }
+    }
+
+    // 2. The containers: listOfLayouts → layout → dimensions. (The generated ids are collected
+    //    BEFORE anything is created, so a fresh id never collides with an existing one.)
+    let mut used_ids = used_layout_ids(root);
+    let list_of_layouts = match find_list_of_layouts(root) {
+        Some(existing) => existing,
+        None => {
+            let model = root
+                .child_elements()
+                .into_iter()
+                .find(|child| child.tag_name() == "model")
+                .ok_or_else(|| {
+                    EditError::invalid(
+                        "the document has no <model> element to carry the layout content",
+                    )
+                })?;
+            create_layout_child(&model, "listOfLayouts")?
+        }
+    };
+    let layout = match layout_child(&list_of_layouts, "layout") {
+        Some(existing) => existing,
+        None => {
+            let created = create_layout_child(&list_of_layouts, "layout")?;
+            // Rule layout-20305: a Layout carries the required attribute layout:id.
+            let id = fresh_glyph_id("layout", "saved", &mut used_ids);
+            let id_name = attribute_qname(created.element(), "id", Some(uri))?;
+            created
+                .element()
+                .set_attribute_checked(id_name, id)
+                .map_err(|error| {
+                    EditError::internal(format!("the layout id could not be written: {error}"))
+                })?;
+            created
+        }
+    };
+    let dimensions = match layout_child(&layout, "dimensions") {
+        Some(existing) => existing,
+        None => create_layout_child(&layout, "dimensions")?,
+    };
+
+    // 3. The glyphs. Two passes: species and compartment glyphs FIRST (a reaction glyph's
+    //    required species-reference glyph must name a species glyph that exists by then), then
+    //    the reactions.
+    let mut glyphs_updated = 0usize;
+    let mut glyphs_created = 0usize;
+    let mut reference_glyphs_created = 0usize;
+    let mut species_glyph_id: Option<String> = None;
+
+    // An existing species glyph of the document (for a reaction glyph's required reference when
+    // the payload itself brings no species).
+    if let Some(list_of_species) = layout_child(&layout, "listOfSpeciesGlyphs") {
+        if let Some(existing) = list_of_species
+            .child_elements()
+            .into_iter()
+            .find(|glyph| is_layout_element(glyph, "speciesGlyph"))
+        {
+            species_glyph_id = layout_attribute(&existing, "id").map(|(_, value)| value);
+        }
+    }
+
+    for kind in [
+        LayoutNodeKind::Species,
+        LayoutNodeKind::Compartment,
+        LayoutNodeKind::Reaction,
+    ] {
+        for node in nodes.iter().filter(|node| node.kind == kind) {
+            let (list_name, glyph_name, ref_attribute) = kind.glyph_shape();
+            let container = ensure_list_container(&layout, list_name, Some(uri))?;
+            let existing = container.child_elements().into_iter().find(|glyph| {
+                is_layout_element(glyph, glyph_name)
+                    && layout_attribute(glyph, ref_attribute)
+                        .is_some_and(|(_, value)| value == node.ref_id)
+            });
+            match existing {
+                Some(glyph) => {
+                    // UPDATE: the stored extent stays; only the position is written.
+                    let (width, height) = glyph_size(&glyph).unwrap_or(kind.default_size());
+                    set_glyph_position(&glyph, node.x - width / 2.0, node.y - height / 2.0)?;
+                    glyphs_updated += 1;
+                    if kind == LayoutNodeKind::Species && species_glyph_id.is_none() {
+                        species_glyph_id = layout_attribute(&glyph, "id").map(|(_, value)| value);
+                    }
+                }
+                None => {
+                    // CREATE: a fresh id, the default extent, the position as centre minus
+                    // half the extent.
+                    let id = fresh_glyph_id(kind.id_prefix(), &node.ref_id, &mut used_ids);
+                    let (width, height) = kind.default_size();
+                    let glyph = create_layout_child(&container, glyph_name)?;
+                    let id_name = attribute_qname(glyph.element(), "id", Some(uri))?;
+                    glyph
+                        .element()
+                        .set_attribute_checked(id_name, id.clone())
+                        .map_err(|error| {
+                            EditError::internal(format!(
+                                "the glyph id could not be written: {error}"
+                            ))
+                        })?;
+                    let ref_name = attribute_qname(glyph.element(), ref_attribute, Some(uri))?;
+                    glyph
+                        .element()
+                        .set_attribute_checked(ref_name, &node.ref_id)
+                        .map_err(|error| {
+                            EditError::internal(format!(
+                                "the glyph reference could not be written: {error}"
+                            ))
+                        })?;
+                    set_glyph_position(&glyph, node.x - width / 2.0, node.y - height / 2.0)?;
+                    let bounding_box = layout_child(&glyph, "boundingBox").ok_or_else(|| {
+                        EditError::internal("the fresh glyph lost its bounding box")
+                    })?;
+                    let dims = create_layout_child(&bounding_box, "dimensions")?;
+                    let width_name = attribute_qname(dims.element(), "width", Some(uri))?;
+                    let height_name = attribute_qname(dims.element(), "height", Some(uri))?;
+                    for (name, value) in [(width_name, width), (height_name, height)] {
+                        dims.element()
+                            .set_attribute_checked(name, format_layout_number(value))
+                            .map_err(|error| {
+                                EditError::internal(format!(
+                                    "the glyph dimensions could not be written: {error}"
+                                ))
+                            })?;
+                    }
+                    glyphs_created += 1;
+                    if kind == LayoutNodeKind::Species {
+                        species_glyph_id.get_or_insert(id);
+                    }
+                    if kind == LayoutNodeKind::Reaction {
+                        // The library's content model REQUIRES a species-reference glyph list
+                        // on a reaction glyph (its REQUIRED_CHILDREN table — recorded in
+                        // API-FINDINGS.md, C10-2), and a species-reference glyph requires
+                        // `layout:speciesGlyph` naming an existing species glyph.
+                        let Some(reference_target) = species_glyph_id.clone() else {
+                            return Err(EditError::value(
+                                "the layout package's content model requires every reaction \
+                                     glyph to carry a species-reference glyph naming an existing \
+                                     species glyph, and this model has no species to reference — \
+                                     the reaction positions cannot be stored",
+                            ));
+                        };
+                        let srg_list = ensure_list_container(
+                            &glyph,
+                            "listOfSpeciesReferenceGlyphs",
+                            Some(uri),
+                        )?;
+                        let srg_id = fresh_glyph_id("srg", &node.ref_id, &mut used_ids);
+                        let srg = create_layout_child(&srg_list, "speciesReferenceGlyph")?;
+                        let srg_id_name = attribute_qname(srg.element(), "id", Some(uri))?;
+                        let species_glyph_name =
+                            attribute_qname(srg.element(), "speciesGlyph", Some(uri))?;
+                        for (name, value) in [
+                            (srg_id_name, srg_id),
+                            (species_glyph_name, reference_target),
+                        ] {
+                            srg.element()
+                                .set_attribute_checked(name, &value)
+                                .map_err(|error| {
+                                    EditError::internal(format!(
+                                        "the species-reference glyph could not be written: \
+                                             {error}"
+                                    ))
+                                })?;
+                        }
+                        reference_glyphs_created += 1;
+                    }
+                }
+            }
+        }
+    }
+
+    // 4. The layout's `<dimensions>`: the extent of every glyph box in the layout, padded — the
+    //    rule layout-20315 wants exactly one Dimensions and the required-attribute table wants
+    //    width and height on it; covering the glyphs keeps the stored canvas honest about what it
+    //    holds.
+    let mut min_x = f64::INFINITY;
+    let mut min_y = f64::INFINITY;
+    let mut max_x = f64::NEG_INFINITY;
+    let mut max_y = f64::NEG_INFINITY;
+    for glyph_kind in [
+        LayoutNodeKind::Species,
+        LayoutNodeKind::Reaction,
+        LayoutNodeKind::Compartment,
+    ] {
+        let (list_name, _, _) = glyph_kind.glyph_shape();
+        if let Some(container) = layout_child(&layout, list_name) {
+            for glyph in container.child_elements() {
+                let Some((x, y)) = layout_child(&glyph, "boundingBox")
+                    .and_then(|box_element| layout_child(&box_element, "position"))
+                    .and_then(|position| {
+                        let x = layout_attribute(&position, "x")?.1.parse::<f64>().ok()?;
+                        let y = layout_attribute(&position, "y")?.1.parse::<f64>().ok()?;
+                        Some((x, y))
+                    })
+                else {
+                    continue;
+                };
+                let (width, height) = glyph_size(&glyph).unwrap_or((0.0, 0.0));
+                min_x = min_x.min(x);
+                min_y = min_y.min(y);
+                max_x = max_x.max(x + width);
+                max_y = max_y.max(y + height);
+            }
+        }
+    }
+    if max_x > min_x && max_y > min_y {
+        let padding = 40.0;
+        let width = ((max_x - min_x) + 2.0 * padding).ceil();
+        let height = ((max_y - min_y) + 2.0 * padding).ceil();
+        for local in ["width", "height"] {
+            let value = if local == "width" { width } else { height };
+            let name = match layout_attribute(&dimensions, local) {
+                Some((existing_name, _)) => existing_name,
+                None => attribute_qname(dimensions.element(), local, Some(uri))?,
+            };
+            dimensions
+                .element()
+                .set_attribute_checked(name, format_layout_number(value))
+                .map_err(|error| {
+                    EditError::internal(format!(
+                        "the layout dimensions could not be written: {error}"
+                    ))
+                })?;
+        }
+    }
+
+    Ok(json!({
+        "kind": "done",
+        "packageEnabled": package_enabled,
+        "glyphsUpdated": glyphs_updated,
+        "glyphsCreated": glyphs_created,
+        "speciesReferenceGlyphsCreated": reference_glyphs_created,
+    }))
+}
+
+/* -------------------------------------------------------------------------------------------- */
 
 /** The core of `editApply`, without any wasm type in its signature (so the worker's Node tests
  *  and any future host-side use share one code path). Applies ONE operation to the document text
@@ -1387,6 +1977,9 @@ pub fn apply_edit(text: &str, request_json: &str) -> Result<String, EditError> {
         }
         EditRequest::EnablePackage { package, required } => {
             op_enable_package(&document, &package, required)?
+        }
+        EditRequest::SaveLayoutPositions { nodes } => {
+            op_save_layout_positions(&document, &root, &nodes)?
         }
     };
     let xml = document.to_xml_string().map_err(|error| {

@@ -75,6 +75,7 @@ describe('workerRequestSchema', () => {
       'edit.setNotes': { handle: HANDLE, xhtml: '<p/>' },
       'edit.renameSid': { old: 'a', new: 'b' },
       'edit.enablePackage': { pkg: 'qual' },
+      'edit.saveLayoutPositions': { nodes: [{ kind: 'species', refId: 'a', x: 0, y: 0 }] },
       'history.undo': {},
       'history.redo': {},
       'history.state': {},

@@ -17,6 +17,12 @@ export interface GraphExporter {
   exportPng(): Promise<Blob>;
   /** The honest summary the export file names and the menu tooltip shows. */
   summary(): { nodes: number; edges: number };
+  /** The CURRENT on-screen position of every mounted graph node, in the graph's model coordinate
+   *  space (compound-aware: a child of a compartment compound reports the ABSOLUTE position, the
+   *  same space the stored glyph boxes live in — task C10.2.1, decision D61). The "Save
+   *  positions…" flow reads this: it stores EXACTLY what the canvas shows, never a re-run layout
+   *  (D61's rationale). */
+  nodePositions(): Array<{ id: string; x: number; y: number }>;
 }
 
 let current: GraphExporter | null = null;
