@@ -22,6 +22,10 @@
     "src/lib/structuralPath.ts",
     "src/lib/sbmlError.ts",
     "src/lib/outline.ts",
-    "src/lib/layoutWalk.ts"
+    "src/lib/layoutWalk.ts",
+    "src/lib/qualWalk.ts",
+    "src/lib/fbcWalk.ts",
+    "src/lib/groupsWalk.ts",
+    "src/lib/geneAssociations.ts"
   ]
 }

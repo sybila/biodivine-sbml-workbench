@@ -127,17 +127,53 @@ export function availableColumns(
   });
 }
 
+/** The per-class default columns a DECLARED package adds (task C8, spec section 8 F-PKG fbc:
+ *  "species charge and chemical-formula columns in the species table when fbc is declared").
+ *  The manifest already offers the columns (its per-member package provenance); this is only the
+ *  default-set extension, gated on the declaration scan. */
+const PACKAGE_DEFAULT_COLUMNS: ReadonlyArray<{
+  packageName: string;
+  itemKind: string;
+  columns: readonly string[];
+}> = [{ packageName: 'fbc', itemKind: 'species', columns: ['charge', 'chemicalFormula'] }];
+
 /** The default visible column keys of one item kind: the hand-picked set, filtered to what the
  *  group actually offers; an unknown kind falls back to `id`, `name` and the first core
- *  attributes (the generic view of spec section 8 F-PKG). */
-export function defaultVisibleColumns(itemKind: string, columns: readonly TableColumn[]): string[] {
+ *  attributes (the generic view of spec section 8 F-PKG). When the document declares a package
+ *  that extends the class's defaults (`PACKAGE_DEFAULT_COLUMNS`), those columns join the set. */
+export function defaultVisibleColumns(
+  itemKind: string,
+  columns: readonly TableColumn[],
+  declaredPackages?: ReadonlySet<string>,
+): string[] {
   const available = new Set(columns.map((column) => column.key));
   const picked = DEFAULT_TABLE_COLUMNS[itemKind];
+  let visible: string[] | null = null;
   if (picked !== undefined) {
-    const visible = picked.filter((key) => available.has(key));
-    if (visible.length > 0) {
-      return visible;
+    const filtered = picked.filter((key) => available.has(key));
+    if (filtered.length > 0) {
+      visible = filtered;
     }
+  }
+  if (declaredPackages !== undefined) {
+    for (const extension of PACKAGE_DEFAULT_COLUMNS) {
+      if (extension.itemKind !== itemKind || !declaredPackages.has(extension.packageName)) {
+        continue;
+      }
+      const additions = extension.columns.filter((key) => available.has(key));
+      if (additions.length === 0) {
+        continue;
+      }
+      visible = visible ?? [];
+      for (const key of additions) {
+        if (!visible.includes(key)) {
+          visible.push(key);
+        }
+      }
+    }
+  }
+  if (visible !== null) {
+    return visible;
   }
   const fallback = ['id', 'name'];
   for (const column of columns) {

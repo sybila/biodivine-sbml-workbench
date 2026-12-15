@@ -367,3 +367,44 @@ test('no serious or critical axe violations in the network and layout-drawing st
     JSON.stringify(layoutSerious),
   ).toEqual([]);
 });
+
+test('no serious or critical axe violations in the dedicated package views (task C8)', async ({
+  page,
+}) => {
+  const analyze = async (): Promise<string[]> => {
+    const state = await new AxeBuilder({ page }).analyze();
+    return state.violations
+      .filter((violation) => violation.impact === 'serious' || violation.impact === 'critical')
+      .map((violation) => violation.id);
+  };
+
+  // The qual view: the plain-SVG regulatory graph (role="img" with a label), the species table
+  // and the transition tables with their math fields.
+  await page.goto('/');
+  await page
+    .getByTestId('file-input')
+    .setInputFiles(new URL('./fixtures/qual_basic_example_library.xml', import.meta.url).pathname);
+  await expect(page.getByTestId('summary-level')).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId('nav-qual-view').click();
+  await expect(page.getByTestId('qual-view')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('math-rendered').first()).toBeVisible({ timeout: 20_000 });
+  expect(await analyze(), 'qual view').toEqual([]);
+
+  // The fbc view: the bounds/objective/gene-product tables and the association expressions.
+  await page
+    .getByTestId('file-input')
+    .setInputFiles(new URL('./fixtures/fbc_example_library.xml', import.meta.url).pathname);
+  await expect(page.getByTestId('summary-level')).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId('nav-fbc-view').click();
+  await expect(page.getByTestId('fbc-view')).toBeVisible({ timeout: 20_000 });
+  expect(await analyze(), 'fbc view').toEqual([]);
+
+  // The groups view: the group cards with their member tables and links.
+  await page
+    .getByTestId('file-input')
+    .setInputFiles(new URL('./fixtures/groups_example1_library.xml', import.meta.url).pathname);
+  await expect(page.getByTestId('summary-level')).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId('nav-groups-view').click();
+  await expect(page.getByTestId('groups-view')).toBeVisible({ timeout: 20_000 });
+  expect(await analyze(), 'groups view').toEqual([]);
+});

@@ -800,3 +800,90 @@ allow free text with a warning") are derived, never enumerated by hand:
   sweep test's derived counts and the e2e's 9-edge pin cover it. Recorded here because it changes
   the equation column's output on documents with modifiers (for the better — the spec's own
   example).
+
+## D39 — the dedicated package views read structural walks (`read.qual`/`read.fbc`/`read.groups`); the qual regulatory graph is plain SVG
+
+**Date:** 2026-12-15 (task C8 part 1, GC8A). **Status:** taken.
+
+- **The package reads are structural walks** (`lib/qualWalk.ts`, `lib/fbcWalk.ts`,
+  `lib/groupsWalk.ts`), extending decision D36's rationale for `read.layout`: the sys crate DOES
+  bind the typed qual/fbc/groups classes, but (a) a walk answers for every document the library
+  reads — including the malformed ones the views must survive (the "read a broken document"
+  showcase, spec §1); (b) package-qualified attributes (`qual:id`, `fbc:charge`, `groups:kind`)
+  are read by LOCAL name with a namespace-tolerance scan, the `identifierOf`/layout-walk pattern
+  (API-FINDINGS C1B), so the walk never depends on the prefix a document chose; and (c) the walk
+  answers in ONE request per view, where the typed route would need a request per nested list
+  (a transition's inputs/outputs/terms, an association's and/or tree).
+- **EVERY value crosses as the STORED TEXT** (`null` when absent) — the malformed-value
+  resilience is structural, not per-field: the views parse what they can display (numbers, the
+  package's `INF` keywords, booleans) and show what they cannot raw with a ⚠ marker and the parse
+  complaint (the C1B pattern). One broken attribute breaks one cell, never the view. The fbc
+  view's malformed-fixture test (the self-authored materialisation of the library's
+  `unreadable_attributes` shapes) is the first-class proof.
+- **The qual regulatory graph is PLAIN SVG** (`lib/qualGraph.ts`, the pure builder + the view's
+  JSX), NOT Cytoscape — the D37 layout-drawing precedent, and the task brief's budget constraint
+  made explicit: the initial-JS headroom is ~48 KB and Cytoscape must never enter it (D34's gate
+  catches a stray import). The qual graph is small (a handful of species and transitions), needs
+  no graph computation, no canvas interaction and no export; a deterministic circle layout with
+  quadratic-Bézier edges (parallel edges fan out; self-loops bulge away from the centre) is
+  honest and testable. The heads carry the `sign`: `positive` → arrowhead marker, `negative` →
+  bar (T-head) marker, `dual`/`unknown`/absent → a dashed edge with a `?` legend entry (the
+  package's enum is open; an unknown sign degrades instead of guessing). Every edge also carries a
+  `<title>` — colour and marker shape are never the only carriers (§10.3).
+- **The counting convention extension** (ARCHITECTURE §4h): the qual graph draws one edge per
+  RESOLVED (transition input × transition output) pair; an input or output naming no qualitative
+  species of the document is COUNTED as unresolved and never drawn (the network graph's honesty
+  rule). The species table and the transition table count every list item in document order —
+  the same items the library's typed lists hold, which `tests/packageViews.test.ts` derives
+  independently through `read.list` (never hardcoded).
+- **The fbc flux bounds resolve worker-side** (sid → the parameter's stored `value`): the walk
+  collects the model's parameters once and resolves each bound. A bound whose sid names no
+  parameter crosses `resolved: false` with the sid kept ("⚠ unresolved" in the view); a bound
+  parameter with a MALFORMED value still resolves — the raw text crosses and the view marks it
+  (the sid matched; the value is the document's problem to fix).
+- **The gene-product associations parse worker-side into a small AST**
+  (`lib/geneAssociations.ts`, pure): the printer's one parenthesis rule — a child is
+  parenthesised when its kind DIFFERS from its parent's — produces the spec's readable form
+  (`b3916 or (b1723 and b0001)`); a root-level `and` prints flat (`b3670 and b0078`). An
+  association the grammar does not allow (unknown child, empty `and`/`or`, ref without its
+  attribute, a container with ≠ 1 expression) parses to `null` and the view shows the stored XML
+  — never a crash, never a wrong expression. The display names are the gene LABELS when the
+  product carries one, the id otherwise.
+- **The groups member resolution runs worker-side against the object index** (an `idRef` matches
+  any indexed object `id`, a `metaIdRef` any indexed `metaid`): a resolved member is a clickable
+  route — the D8 sid form, or the D15 `@path` form for the id-less rules (the
+  `groups_rule_example` fixture's members reference rule metaids). A member referencing a
+  `groups:id`-carrying `listOfMembers` container (legal — the nested fixture does it) resolves
+  but stays unclickable (no object route); the walk collects those container ids itself. An
+  unresolved member shows raw with a marker.
+
+## D40 — the dedicated views' visibility is the declaration scan; the route stays total; the table extensions are declaration-gated
+
+**Date:** 2026-12-15 (task C8 part 1, GC8A). **Status:** taken.
+
+- **Visibility**: the navigator offers a dedicated view's entry ONLY for a package the document
+  DECLARES, read from the outline's namespace-declaration scan (`read.outline`'s `declarations`,
+  classified against the manifest — NOT `packages()`, which lists only typed packages at known
+  URLs; API-FINDINGS C1-2). The shared helper is `lib/packages.ts::declaredPackagesOf` (the
+  navigator, the tables' column gating and the view gate all read the same set).
+- **The route stays total**: `#/package/<qual|fbc|groups>` always PARSES (the hash router's
+  contract), but the view answers an undeclared package with the honest not-declared state — the
+  same honesty rule as the views' empty states (`present: false`). A typed URL for a package the
+  document lacks is a fact the app states, not a crash or a silent redirect. The hidden-state
+  e2e runs on cholesterol (verified: its only namespaces are the core, MathML, XHTML and the
+  annotation vocabularies).
+- **The views are ONE lazy chunk** (`PackageView`), with the three views inside it: they stay out
+  of the initial-JS budget (D34's accounting; the measured growth is ~3 KB of the ~48 KB headroom,
+  recorded in the GC8A TASK-LOG block). The qual graph, the walks and the association parser ride
+  with the views or the worker — never the entry chunk.
+- **The table extensions are declaration-gated, per class**: the species table's `charge` and
+  `chemicalFormula` columns join the DEFAULT visible set only when the document declares fbc
+  (`lib/tableColumns.ts::PACKAGE_DEFAULT_COLUMNS`); the membership-badge column (`groups`) is
+  offered in every table only when the document declares groups, and joins the default set with
+  the issues column. The per-kind column memory is keyed by kind PLUS the declaration set, so a
+  column choice cannot leak across documents (the C7 `visibleByKind` memory extended, not
+  replaced). Both extensions read the manifest's per-member package provenance (A2) — the columns
+  exist in every document's column picker; only the DEFAULTS are gated.
+- **The CSV export stays WYSIWYG** (the C4 part 2 rule): the `groups` column is excluded from the
+  typed-column request (`valueColumnKeysOf`) and rendered from the same `read.groups` walk the
+  badges use — the file and the screen cannot disagree.

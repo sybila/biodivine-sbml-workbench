@@ -32,3 +32,19 @@ export const SBML_PACKAGE_NAMES: ReadonlySet<string> = new Set([
 export function isGatedPackage(packageName: string): boolean {
   return SBML_PACKAGE_NAMES.has(packageName);
 }
+
+/** The set of packages the open document DECLARES, from the outline's namespace-declaration
+ *  scan (API-FINDINGS C1-2 — `packages()` is not the declaration source: it lists only typed
+ *  packages at known URLs). Shared by the navigator's package sections, the tables' column
+ *  gating (task C1B) and the dedicated package views' visibility (task C8, decision D40). */
+export function declaredPackagesOf(
+  declarations: ReadonlyArray<{ classification: { kind: string; packageName: string | null } }>,
+): Set<string> {
+  const declared = new Set<string>();
+  for (const decl of declarations) {
+    if (decl.classification.kind === 'typed' && decl.classification.packageName !== null) {
+      declared.add(decl.classification.packageName);
+    }
+  }
+  return declared;
+}

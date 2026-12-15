@@ -79,3 +79,42 @@ another source, so no third-party licence chain applies:
   acceptance criteria name: 8 species glyphs, 3 reaction glyphs (each with a stored curve), 1
   compartment glyph, 8 text glyphs, 1 general glyph, and the `__s0` species that a reaction also
   references.
+- `qual_basic_example_library.xml` (task C8) — a COPY of the library checkout's
+  `test-inputs/test-qual/basic_example.xml` (byte-identical; SHA-256
+  `2eab4d1c04936ad34fc12493fc0e56499d5697ed8395668e2e446b8552c2d1a4`). Provenance, honestly:
+  the library's `test-inputs/README.md` records NO third-party provenance for `test-qual/` — its
+  files are variants of the specification's own example
+  (`sbml-level-3/version-1/qual/spec/Examples/phage_lambda.sbml`) with the published example's
+  formula typos corrected to the declared spellings (`s_Cl`, `s_Cll`); the model id is
+  `phage_lambda`. It is the clean qual fixture the F-PKG qual acceptance criteria name: 4
+  qualitative species, 4 transitions, 5 function terms.
+- `fbc_example_library.xml` (task C8) — a COPY of the library checkout's
+  `test-inputs/test-fbc/example_fbc.xml` (byte-identical; SHA-256
+  `b816ea95ae9d7fe63b51995e696558e735a67190fa74e8cbba7d15a63b73bb82`). Provenance, honestly:
+  the library's `test-inputs/README.md` records NO third-party provenance for `test-fbc/` — its
+  files are hand-written minimal documents authored within this same project (the Keating2019
+  "tiny example" the document's own notes name). It carries the fbc content the F-PKG fbc
+  acceptance criteria exercise: resolved flux bounds, an active objective, 5 gene products and
+  4 gene-product associations (a single ref, an `and`, an `or` and a nested `or(and,and)`).
+- `fbc_strict_library.xml` (task C8) — a COPY of the library checkout's
+  `test-inputs/test-fbc/strict_model.xml` (byte-identical; SHA-256
+  `5a3277f45e17f6f5151b48bbf0db37a510dd7ab850e5052fe9d1d6239b2b231c`). It is the SOURCE the
+  library's `unreadable_attributes` test
+  (`src/constraint/validation/tests/unreadable_attributes.rs`) synthesises its malformed
+  variants from at test time; the copy itself is well-formed.
+- `groups_example1_library.xml` and `groups_nested_library.xml` (task C8) — COPYs of the
+  library checkout's `test-inputs/groups/groups_example1.xml` (SHA-256
+  `001010f8528ee91a8be9d56c6f742a121bc37dac42166634e281aba7ba16f5cd`) and
+  `test-inputs/groups/groups-nested-example.xml` (SHA-256
+  `1406e3a40b0f96988d7b19d489ee8698411fa70d3f8a73446563dd1050698055`). Provenance: the
+  library's `test-inputs/README.md` records both as copies of the Groups package examples that
+  ship with the RelaxNG schema distribution of the specification repository
+  (`RelaxNG/test-data/groups/`), with their hashes recorded there.
+- `fbc_malformed_selfauthored.xml` (task C8) — SELF-AUTHORED, labelled per the D4/D11
+  precedent: no third-party source, no licence chain. It materialises the MALFORMED-VARIANT
+  shapes of the library's `unreadable_attributes` test (`fbc:strict` and `fbc:coefficient` set
+  to `1 bad` — "neither an identifier nor a number nor a keyword") on top of the fbc view's
+  other raw-value cases: a malformed `fbc:charge`, a flux-bound parameter with a malformed
+  `value`, a bound naming no parameter, and two gene-product associations outside the printer's
+  grammar (an unknown child element; a ref without its `geneProduct` attribute). Well-formed XML
+  throughout; the library reads it (it reports issues — the fixture is deliberately not clean).

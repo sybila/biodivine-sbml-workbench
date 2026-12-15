@@ -14,8 +14,16 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import styles from './components.module.css';
 import { useWorkbench } from '../state/store';
 import { groupListNameOfPath } from '../lib/issues';
-import type { HashRoute } from '../lib/hashRoute';
+import { PACKAGE_VIEW_NAMES, type HashRoute, type PackageViewName } from '../lib/hashRoute';
 import type { Issue, OutlineGroup, SearchMatch } from '../protocol/messages';
+
+/** The navigator labels of the dedicated package views (task C8; spec section 8 F-PKG). The set
+ *  is `PACKAGE_VIEW_NAMES` (the route's); C8B extends both together. */
+const PACKAGE_VIEW_LABELS: Record<PackageViewName, string> = {
+  qual: 'Regulatory graph & transitions',
+  fbc: 'Constraint-based analysis',
+  groups: 'Groups overview',
+};
 
 interface NavigatorProps {
   onNavigate: (route: HashRoute) => void;
@@ -285,6 +293,15 @@ function Outline({
       {declaredPackages.map((decl) => {
         const name = decl.classification.packageName ?? decl.url;
         const groups = outline.groups.filter((group) => group.packageName === name);
+        // The dedicated package view of task C8 (spec section 8 F-PKG): offered ONLY for a
+        // package the document declares (the declaration scan — API-FINDINGS C1-2) and only for
+        // the three this task builds (C8B extends the set). Decision D40.
+        const viewName: PackageViewName | null = (PACKAGE_VIEW_NAMES as readonly string[]).includes(
+          name,
+        )
+          ? (name as PackageViewName)
+          : null;
+        const dedicatedView = viewName === null ? undefined : PACKAGE_VIEW_LABELS[viewName];
         return (
           <section
             key={decl.url}
@@ -294,6 +311,27 @@ function Outline({
             <h3 className={styles.outlineSection}>
               {name} <span className={styles.badgeTyped}>typed</span>
             </h3>
+            {dedicatedView !== undefined ? (
+              <ul className={styles.outlineList}>
+                <li>
+                  <button
+                    type="button"
+                    aria-current={
+                      route.view === 'package' && route.name === name ? 'true' : undefined
+                    }
+                    className={styles.outlineItem}
+                    data-testid={`nav-${name}-view`}
+                    onClick={() => {
+                      if (viewName !== null) {
+                        onNavigate({ view: 'package', name: viewName });
+                      }
+                    }}
+                  >
+                    <span className={styles.outlineLabel}>{dedicatedView}</span>
+                  </button>
+                </li>
+              </ul>
+            ) : null}
             {groups.length === 0 ? (
               <p className={styles.navigatorEmpty}>declared; no objects of this package found</p>
             ) : (

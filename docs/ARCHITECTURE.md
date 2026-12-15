@@ -105,8 +105,23 @@ biodivine-sbml-workbench/
 │   │   │   │                      the Export menu + the toolbar read it
 │   │   │   ├── layoutWalk.ts      the C7 worker-side layout walk (§4h, D36): listOfLayouts →
 │   │   │   │                      plain JSON (also in tsconfig.worker.json's include list)
-│   │   │   └── layoutDrawing.ts   the C7 layout-drawing builder (§4h, D37): faithful SVG,
+│   │   │   ├── layoutDrawing.ts   the C7 layout-drawing builder (§4h, D37): faithful SVG,
 │   │   │                          DOM-built, with the degraded/unplaced accounting
+│   │   │   ├── qualWalk.ts        the C8 worker-side qual walk (§4i, D39): qualitative species,
+│   │   │   │                      transitions, inputs/outputs, function terms — every value as
+│   │   │   │                      the stored text (tsconfig.worker.json include list)
+│   │   │   ├── fbcWalk.ts         the C8 worker-side fbc walk (§4i, D39): strict, flux bounds
+│   │   │   │                      (parameters resolved), objectives, gene products, parsed
+│   │   │   │                      associations (tsconfig.worker.json include list)
+│   │   │   ├── groupsWalk.ts      the C8 worker-side groups walk (§4i, D39): groups, members
+│   │   │   │                      resolved against the object index + the membership map the
+│   │   │   │                      table badges read (tsconfig.worker.json include list)
+│   │   │   ├── geneAssociations.ts the C8 fbc association parser/printer (§4i, D39): the XML
+│   │   │   │                      tree → AST → the readable boolean expression (the one
+│   │   │   │                      parenthesis rule); unreadable forms answer null (raw fallback)
+│   │   │   └── qualGraph.ts       the C8 qual regulatory-graph builder (§4i, D39): the pure
+│   │   │                          circle layout + the edge geometry (D37 precedent: plain SVG,
+│   │   │                          never Cytoscape)
 │   │   ├── components/            TopBar, WorkerStatusChip, ExamplesGallery, ErrorBanner,
 │   │   │                          GroupTableView, Navigator, StatusBar + IssuesPanel (C2),
 │   │   │                          EditableAttribute (the inspector's editable form field,
@@ -776,6 +791,63 @@ importer of `cytoscape`). `web/src/views/NetworkView.tsx`, `web/src/views/Layout
 (both lazy). `web/src/types/cytoscape-fcose.d.ts` (the fcose package ships no types). Deps:
 `cytoscape`, `cytoscape-fcose` (project-local, no CDN — §10.3). `vite.config.ts` carries
 `build.manifest: true` (the budget gate reads it, D34).
+
+## 4i. The dedicated package views (SPEC §8 F-PKG qual/fbc/groups — as built at C8 part 1)
+
+Decisions D39/D40 record the design; this section records the shape as built.
+
+**The protocol additions.** Three new read messages — `read.qual`, `read.fbc`, `read.groups` —
+each answered by `DocumentSession.qual()/fbc()/groups()` running a PURE structural walk
+(`lib/qualWalk.ts`, `lib/fbcWalk.ts`, `lib/groupsWalk.ts`; the D36 rationale extended: a walk
+answers for every document the library reads, including the malformed ones). Every value crosses
+as the STORED TEXT (`null` when absent): the views parse what they can display and show what they
+cannot raw with a ⚠ marker (the C1B malformed-value pattern, made structural). `present: false`
+is a fact (the view's honest absent state), never an error. The groups walk's member resolution
+runs worker-side against the per-revision object index (an `idRef` matches any indexed object
+`id`, a `metaIdRef` any indexed `metaid`; the D15 `@path` form covers the id-less rules; a
+`groups:id`-carrying `listOfMembers` container resolves unclickably).
+
+**The qual view (`#/package/qual`).** The regulatory graph is PLAIN SVG from the pure
+`lib/qualGraph.ts` builder (D39; the D37 precedent — no Cytoscape, ever, outside the D34 lazy
+boundary): species on a deterministic circle, one edge per RESOLVED (input × output) pair (§4h's
+counting convention extended), `sign` as arrowhead (positive) / bar (negative) / dashed-`?`
+(dual/unknown/absent) with a `<title>` on every edge (colour never the only carrier). The species
+table shows the initial/maximum levels (the package's defaults stated); the transition tables
+render each `functionTerm`'s formula through the C3 pipeline (`read.math` at the term's path,
+field `math`).
+
+**The fbc view (`#/package/fbc`).** The flux-bounds table RESOLVES each bound's parameter sid to
+its stored value worker-side (an unresolved sid is shown as stored with a marker; a malformed
+value still resolves — raw text + marker). The objectives table shows the `fbc:activeObjective`
+match and the flux objectives with their coefficients. The gene-product associations print as
+readable boolean expressions through the pure `lib/geneAssociations.ts` parser/printer (the one
+parenthesis rule: a child is parenthesised when its kind differs from its parent's — the spec's
+`b3916 or (b1723 and b0001)` shape; a root-level `and` prints flat); an association the grammar
+does not allow falls back to the stored XML, never a crash. The species charge/formula columns
+also live in the COMPONENT SPECIES TABLE (below).
+
+**The groups view (`#/package/groups`).** One card per group: `groups:kind` verbatim, the member
+table with each `idRef`/`metaIdRef` resolved to a clickable route (or an honest unresolved/list
+marker).
+
+**The table extensions (declaration-gated, D40).** `lib/tableColumns.ts` gains
+`PACKAGE_DEFAULT_COLUMNS` (the species `charge`/`chemicalFormula` defaults join only for a
+document declaring fbc) and `declaredPackagesOf` (`lib/packages.ts` — the shared declaration-set
+helper). `GroupTableView` gains the `groups` membership-badge column (offered + defaulted only
+when the document declares groups; the badges read the same `read.groups` walk via
+`groupMemberships`). The per-kind column memory is keyed by kind PLUS the declaration set. The
+CSV export excludes `groups` from the typed-column request and renders it from the same walk
+(WYSIWYG, the C4 part 2 rule).
+
+**Visibility (D40).** The navigator offers a dedicated view's entry ONLY for a declared package
+(the outline's declaration scan — API-FINDINGS C1-2); the route `#/package/<name>` always parses,
+and an undeclared package answered with the honest not-declared state. The three views are ONE
+lazy chunk (`PackageView`), out of the initial-JS budget (D34).
+
+**The module map additions.** `web/src/lib/`: `qualWalk.ts`, `fbcWalk.ts`, `groupsWalk.ts` (all
+three in `tsconfig.worker.json`'s include list), `geneAssociations.ts`, `qualGraph.ts`.
+`web/src/views/`: `PackageView.tsx`, `QualView.tsx`, `FbcView.tsx`, `GroupsView.tsx` (one lazy
+boundary), `packageViews.module.css`.
 
 ## 5. Build and gates
 

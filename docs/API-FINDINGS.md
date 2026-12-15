@@ -628,3 +628,27 @@ guess "units" for `listOfUnitDefinitions` is wrong.
 — both agree, and the picker derives its fetches from the manifest mapping, never from a guess.
 **Proposed change:** none — recorded because the C6 tests initially guessed `units` and the
 manifest corrected it; the derivation is the contract. Priority: none.
+
+## Findings from task C8 part 1 (the dedicated package views — F-PKG qual/fbc/groups, GC8A)
+
+### C8-1. The manifest's list `js` names and `listJsName` DIVERGE for the qual lists (`qualSpecies` vs `qualitativeSpecies`)
+
+**What the app needed:** a group's item count and page through `read.list`, addressed by the
+name the navigator shows. The C6-4 lesson said "derive from the manifest's `lists[].js`, never
+guess" — but for the qual lists the two naming sources disagree.
+
+**What exists:** the manifest's `lists[].js` for `listOfQualitativeSpecies` is `qualSpecies`
+(the A2 generator's mapping), while `lib/outline.ts`'s `listJsName` derives
+`qualitativeSpecies` (strip `listOf`, lower-case the first letter) — and `read.list` matches
+only the XML name or `listJsName`, NOT the manifest's `js`. So `read.list('qualSpecies')` throws
+`no component group named "qualSpecies"` on a document that HAS the list, while the navigator's
+own route (`#/group/qualitativeSpecies`, from `outline.groups[].js`) works because `GroupView`
+fetches by the XML `listName`.
+
+**The workbench's handling:** the C8 tests and the views address groups by the XML name
+(`listOfQualitativeSpecies`) or by the outline's `js` — never by the manifest's `js` for these
+lists. **Proposed change (low):** either `read.list` also matches the manifest's `lists[].js`
+(worker-side, one more lookup in the group finder), or the A2 generator's `js` mapping for the
+qual lists is reconciled with `listJsName`. Priority: low (no UI surface hits it today — but the
+C6-4 "derive from the manifest" contract is actively misleading for these two lists until the
+divergence is reconciled; a future task that trusts C6-4 literally will hit the throw).

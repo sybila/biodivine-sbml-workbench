@@ -28,6 +28,7 @@ import {
   RATE_LAW_COLUMN,
   type TableColumn,
 } from '../lib/tableColumns';
+import { groupMemberships } from '../lib/groupsWalk';
 import { issueCountsByRowPath } from '../lib/issues';
 import { valueColumnKeysOf } from '../lib/tableExport';
 import { formatReactionEquation } from '../lib/reactionEquation';
@@ -67,7 +68,18 @@ function formatTypedValue(value: string | number | boolean | null): string {
   return String(value);
 }
 
-const UNSORTABLE_KEYS = new Set([EQUATION_COLUMN, RATE_LAW_COLUMN, MATH_XML_COLUMN, 'issues']);
+/** The membership-badge column of task C8 (spec section 8 F-PKG groups): shown in every table
+ *  when the document declares the groups package; its badges come from the `read.groups` walk
+ *  (`groupMemberships`), the same map the groups view and the CSV export read. */
+export const GROUPS_COLUMN = 'groups';
+
+const UNSORTABLE_KEYS = new Set([
+  EQUATION_COLUMN,
+  RATE_LAW_COLUMN,
+  MATH_XML_COLUMN,
+  'issues',
+  GROUPS_COLUMN,
+]);
 
 /** One cell's content. A malformed value is shown raw with a red marker AND the parse error
  *  (title + accessible name): colour is never the only carrier (spec section 10.3), and one
@@ -76,10 +88,14 @@ function CellContent({
   row,
   column,
   issueCounts,
+  memberships,
 }: {
   row: ListRow;
   column: TableColumn;
   issueCounts: Map<string, number>;
+  /** The groups-membership map (task C8): object id → group ids. Empty when the document
+   *  declares no groups package (the column is not offered then anyway). */
+  memberships: Map<string, string[]>;
 }): React.ReactElement {
   if (column.key === 'issues') {
     const count = issueCounts.get(row.path) ?? 0;
@@ -96,6 +112,29 @@ function CellContent({
         title={`${count} issue${count === 1 ? '' : 's'} on this element or inside it — open the issues panel (status bar) to see and filter them`}
       >
         ⚠ {count}
+      </span>
+    );
+  }
+  if (column.key === GROUPS_COLUMN) {
+    const groups = row.id === null ? [] : (memberships.get(row.id) ?? []);
+    if (groups.length === 0) {
+      return (
+        <span className={styles.emDash} aria-label="not a member of any group">
+          —
+        </span>
+      );
+    }
+    return (
+      <span data-testid="membership-badges">
+        {groups.map((groupKey) => (
+          <span
+            key={groupKey}
+            className={styles.groupBadge}
+            title={`member of the group “${groupKey}” — open the Groups view (navigator) for its members`}
+          >
+            {groupKey}
+          </span>
+        ))}
       </span>
     );
   }
@@ -172,6 +211,8 @@ function gridTemplate(columns: readonly TableColumn[]): string {
           return 'minmax(150px, 1.6fr)';
         case 'issues':
           return '84px';
+        case GROUPS_COLUMN:
+          return 'minmax(90px, 1fr)';
         default:
           return 'minmax(100px, 1fr)';
       }
@@ -239,6 +280,36 @@ export function GroupTableView({
     return declared;
   }, [outline]);
 
+  /** The groups-membership map (task C8): fetched when the document declares the groups package,
+   *  re-fetched per revision. A fetch failure leaves the badges empty (the supervisor recorded
+   *  the incident) — the table itself never depends on it. */
+  const fetchGroups = useWorkbench((state) => state.fetchGroups);
+  const [memberships, setMemberships] = useState<Map<string, string[]>>(() => new Map());
+  useEffect(() => {
+    if (!declaredPackages.has('groups')) {
+      setMemberships(new Map());
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      try {
+        const response = await fetchGroups();
+        if (
+          !cancelled &&
+          response.ok &&
+          response.result.revision === (useWorkbench.getState().document?.revision ?? -2)
+        ) {
+          setMemberships(groupMemberships(response.result));
+        }
+      } catch {
+        // A crash or timeout: the supervisor recorded the incident; the badges stay empty.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [revision, declaredPackages, fetchGroups]);
+
   const classIndex: ClassIndex | null = useMemo(
     () => (manifest === null ? null : buildClassIndex(manifest)),
     [manifest],
@@ -248,26 +319,45 @@ export function GroupTableView({
       return [];
     }
     const base = availableColumns(group.itemKind, classesForElement(classIndex, group.itemKind));
-    return [...base, { key: 'issues', label: 'issues', origin: 'special', typed: false }];
-  }, [classIndex, group.itemKind]);
+    const special: TableColumn[] = [];
+    // The membership badges of task C8 (spec section 8 F-PKG groups): offered in EVERY table
+    // when the document declares the groups package (the declaration scan — API-FINDINGS
+    // C1-2; decision D40).
+    if (declaredPackages.has('groups')) {
+      special.push({ key: GROUPS_COLUMN, label: 'groups', origin: 'special', typed: false });
+    }
+    special.push({ key: 'issues', label: 'issues', origin: 'special', typed: false });
+    return [...base, ...special];
+  }, [classIndex, group.itemKind, declaredPackages]);
+
+  // The per-kind memory key: the item kind PLUS the declaration set — the fbc species columns
+  // (task C8) join the defaults only for a document that declares fbc, and the memory must not
+  // leak that across documents.
+  const kindKey = `${group.itemKind}|${[...declaredPackages].sort().join(',')}`;
 
   // The visible set: on the first render for a group, the per-kind memory or the hand-picked
   // default set of `lib/tableColumns.ts`; switching groups re-picks it.
   useEffect(() => {
-    if (columns.length === 0 || visibleKind === group.itemKind) {
+    if (columns.length === 0 || visibleKind === kindKey) {
       return;
     }
-    const stored = visibleByKind.get(group.itemKind);
-    const defaults = stored ?? defaultVisibleColumns(group.itemKind, columns);
+    const stored = visibleByKind.get(kindKey);
+    const defaults = stored ?? defaultVisibleColumns(group.itemKind, columns, declaredPackages);
     // The issues column is always on (the picker shows it checked AND disabled): spec section 8
     // F-VALIDATE wants "issue badges in the tables", so it is part of every default column set.
     const withIssues =
       columns.some((column) => column.key === 'issues') && !defaults.includes('issues')
         ? [...defaults, 'issues']
         : defaults;
-    setVisible(new Set(withIssues.filter((key) => columns.some((column) => column.key === key))));
-    setVisibleKind(group.itemKind);
-  }, [columns, group.itemKind, visibleKind]);
+    // The groups-membership column (task C8) joins the issues column in every default set: it
+    // is offered whenever the document declares the groups package (the columns memo adds it).
+    const withGroups =
+      columns.some((column) => column.key === GROUPS_COLUMN) && !withIssues.includes(GROUPS_COLUMN)
+        ? [...withIssues, GROUPS_COLUMN]
+        : withIssues;
+    setVisible(new Set(withGroups.filter((key) => columns.some((column) => column.key === key))));
+    setVisibleKind(kindKey);
+  }, [columns, group.itemKind, visibleKind, declaredPackages, kindKey]);
 
   const visibleColumns = useMemo(
     () => columns.filter((column) => visible.has(column.key)),
@@ -349,11 +439,11 @@ export function GroupTableView({
     if (manifest === null && manifestError === null) {
       return; // the manifest is still loading; the effect re-runs when it lands
     }
-    if (visibleKind !== group.itemKind) {
+    if (visibleKind !== kindKey) {
       return; // the columns are not picked yet; picking them re-runs this effect — one fetch
     }
     void fetchPage(0, false);
-  }, [fetchPage, manifest, manifestError, visibleKind, group.itemKind]);
+  }, [fetchPage, manifest, manifestError, visibleKind, kindKey]);
 
   const issueCounts = useIssueCounts();
 
@@ -417,10 +507,15 @@ export function GroupTableView({
         header: column.label,
         columns: [],
         cell: ({ row }) => (
-          <CellContent row={row.original} column={column} issueCounts={issueCounts} />
+          <CellContent
+            row={row.original}
+            column={column}
+            issueCounts={issueCounts}
+            memberships={memberships}
+          />
         ),
       })),
-    [columns, issueCounts],
+    [columns, issueCounts, memberships],
   );
   const table = useReactTable({
     data: rows,
@@ -721,7 +816,12 @@ export function GroupTableView({
               >
                 {visibleColumns.map((column) => (
                   <div key={column.key} className={styles.tableCell} role="gridcell">
-                    <CellContent row={row} column={column} issueCounts={issueCounts} />
+                    <CellContent
+                      row={row}
+                      column={column}
+                      issueCounts={issueCounts}
+                      memberships={memberships}
+                    />
                   </div>
                 ))}
               </div>

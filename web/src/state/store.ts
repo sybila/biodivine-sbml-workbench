@@ -32,6 +32,7 @@ import {
   saveDocumentXml,
   saveFileNameFor,
 } from '../lib/saveFile';
+import { groupMemberships } from '../lib/groupsWalk';
 import {
   collectTableRows,
   tableRowsToCsv,
@@ -230,6 +231,18 @@ interface WorkbenchState {
    *  model layout" and the layout-drawing view read it. A document without layout content answers
    *  `present: false` — a fact, never an error. */
   fetchLayout(): Promise<ParseResult<'read.layout'>>;
+  /** The qual-package content of the open document (task C8, `read.qual`, spec section 8 F-PKG
+   *  qual): the regulatory graph and the transition table read it. A document without qual
+   *  content answers `present: false` — a fact, never an error. */
+  fetchQual(): Promise<ParseResult<'read.qual'>>;
+  /** The fbc-package content of the open document (task C8, `read.fbc`, spec section 8 F-PKG
+   *  fbc): flux bounds (parameters resolved), objectives, gene products and the parsed
+   *  gene-product associations. */
+  fetchFbc(): Promise<ParseResult<'read.fbc'>>;
+  /** The groups-package content of the open document (task C8, `read.groups`, spec section 8
+   *  F-PKG groups): every group with its members resolved against the object index. The
+   *  component tables read it too (the membership badges). */
+  fetchGroups(): Promise<ParseResult<'read.groups'>>;
   /** Exports the MOUNTED network graph as SVG (task C7, F-NET). A no-op with an honest notice
    *  when no graph is mounted — the menu entry is disabled in that case too (the C4 part 2
    *  rule: never promise what the app cannot do). */
@@ -998,6 +1011,18 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
       return supervisor.request({ requestId: '', type: 'read.layout' });
     },
 
+    async fetchQual() {
+      return supervisor.request({ requestId: '', type: 'read.qual' });
+    },
+
+    async fetchFbc() {
+      return supervisor.request({ requestId: '', type: 'read.fbc' });
+    },
+
+    async fetchGroups() {
+      return supervisor.request({ requestId: '', type: 'read.groups' });
+    },
+
     exportGraphSvg() {
       const exporter = getGraphExporter();
       if (exporter === null) {
@@ -1327,11 +1352,23 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
       }
       // WYSIWYG: the CSV carries exactly the table's visible columns, in its display order —
       // including the issues column, whose counts come from the same shared helper the badges
-      // use (lib/issues.ts), so the file and the screen cannot disagree.
+      // use (lib/issues.ts), so the file and the screen cannot disagree. The groups-membership
+      // column (task C8) reads the same `read.groups` walk the badges do.
+      let memberships: Map<string, string[]> | undefined;
+      if (view.columns.includes('groups')) {
+        const groupsResponse = await supervisor.request({
+          requestId: '',
+          type: 'read.groups',
+        });
+        if (groupsResponse.ok) {
+          memberships = groupMemberships(groupsResponse.result);
+        }
+      }
       const csv = tableRowsToCsv(
         view.columns,
         outcome.rows,
         issueCountsByRowPath(get().issues ?? []),
+        memberships,
       );
       const base = `${safeDocumentBaseName(document.fileName)}-${view.itemKind}-rev${revision}`;
       downloadTextFile(`${base}.csv`, csv, 'text/csv;charset=utf-8');
