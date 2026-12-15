@@ -23,8 +23,11 @@
  * the `read.mathScope` autocomplete source, and the A3 verdict (`infix`) on `read.math`.
  * Task C6 (GC6) implemented the references bridge family: `read.references` (the A4 bridge's
  * `referencesTo` sites, each with the workbench's `owner` addition) and `edit.renameSid` (ONE
- * transaction; its result carries the `renameSites` the rename acted on). The remaining
- * `notImplemented` stubs are `edit.setNotes` (C4 part 2's P1) and `edit.enablePackage` (C8).
+ * transaction; its result carries the `renameSites` the rename acted on). Task C8 (GC8A) added
+ * the dedicated package views' reads: `read.qual`/`read.fbc`/`read.groups` (structural walks,
+ * decision D39; every value crosses as the stored text). The remaining `notImplemented` stubs
+ * are `edit.setNotes` (C4 part 2's P1) and `edit.enablePackage` (C8B; the GB3 TASK-LOG block
+ * records the working sequence).
  */
 
 import { z } from 'zod';
@@ -638,6 +641,206 @@ export const layoutResultSchema = z.object({
 });
 export type LayoutResult = z.infer<typeof layoutResultSchema>;
 
+/* -------------------------------------------------------------------------------------------- */
+/* The package reads (task C8; spec section 8 F-PKG's dedicated views: qual, fbc, groups).      */
+/* Each is a structural walk (decision D39, extending D36 — `lib/qualWalk.ts`,                 */
+/* `lib/fbcWalk.ts`, `lib/groupsWalk.ts`), answered as plain JSON. EVERY value crosses as the   */
+/* STORED TEXT (`null` when absent): the views parse what they can display and show what they   */
+/* cannot raw with a marker (the C1B malformed-value pattern), so a malformed document renders  */
+/* the view with the broken value visible instead of breaking it (spec §1).                     */
+/* -------------------------------------------------------------------------------------------- */
+
+/** One `<qual:qualitativeSpecies>` — `maxLevel`/`initialLevel`/`constant` cross as stored text. */
+export const qualSpeciesSchema = z.object({
+  id: z.string().nullable(),
+  name: z.string().nullable(),
+  compartment: z.string().nullable(),
+  maxLevel: z.string().nullable(),
+  initialLevel: z.string().nullable(),
+  constant: z.string().nullable(),
+  path: z.string(),
+});
+export type QualSpeciesData = z.infer<typeof qualSpeciesSchema>;
+
+/** One `<qual:input>` of a transition; `sign` is the package's enum verbatim. */
+export const qualInputSchema = z.object({
+  id: z.string().nullable(),
+  qualitativeSpecies: z.string().nullable(),
+  sign: z.string().nullable(),
+  thresholdLevel: z.string().nullable(),
+  transitionEffect: z.string().nullable(),
+  path: z.string(),
+});
+export type QualInputData = z.infer<typeof qualInputSchema>;
+
+/** One `<qual:output>` of a transition. */
+export const qualOutputSchema = z.object({
+  id: z.string().nullable(),
+  qualitativeSpecies: z.string().nullable(),
+  outputLevel: z.string().nullable(),
+  transitionEffect: z.string().nullable(),
+  path: z.string(),
+});
+export type QualOutputData = z.infer<typeof qualOutputSchema>;
+
+/** One term of a transition's `listOfFunctionTerms`; the view fetches a `functionTerm`'s formula
+ *  with `read.math` at this term's `path` and the field `math`. An unknown term element crosses
+ *  verbatim as its local name. */
+export const qualTermSchema = z.object({
+  kind: z.string(),
+  resultLevel: z.string().nullable(),
+  path: z.string(),
+});
+export type QualTermData = z.infer<typeof qualTermSchema>;
+
+/** One `<qual:transition>` with its inputs, outputs and terms. */
+export const qualTransitionSchema = z.object({
+  id: z.string().nullable(),
+  name: z.string().nullable(),
+  path: z.string(),
+  inputs: z.array(qualInputSchema),
+  outputs: z.array(qualOutputSchema),
+  terms: z.array(qualTermSchema),
+});
+export type QualTransitionData = z.infer<typeof qualTransitionSchema>;
+
+/** The result of `read.qual` (task C8): the qual content of the document's model. `present` is
+ *  `false` when the model carries no qual lists at all (an honest fact, never an error). */
+export const qualResultSchema = z.object({
+  revision: z.number().int().nonnegative(),
+  present: z.boolean(),
+  species: z.array(qualSpeciesSchema),
+  transitions: z.array(qualTransitionSchema),
+});
+export type QualResult = z.infer<typeof qualResultSchema>;
+
+/** One flux bound: the referenced parameter sid, its resolved VALUE (stored text, malformed or
+ *  not) and whether the sid resolved to a parameter. */
+export const fluxBoundSchema = z.object({
+  sid: z.string().nullable(),
+  value: z.string().nullable(),
+  resolved: z.boolean(),
+});
+export type FluxBoundData = z.infer<typeof fluxBoundSchema>;
+
+/** The gene-product association AST (recursive): a boolean combination or a single gene ref. The
+ *  parser is `lib/geneAssociations.ts` (worker-side, pure); `null` is the raw fallback — an
+ *  association the grammar does not allow shows its stored XML, never a wrong expression. */
+export type GeneAssociationJson =
+  { kind: 'and' | 'or'; children: GeneAssociationJson[] } | { kind: 'ref'; geneProduct: string };
+
+export const geneAssociationSchema: z.ZodType<GeneAssociationJson> = z.lazy(() =>
+  z.union([
+    z.object({ kind: z.literal('and'), children: z.array(geneAssociationSchema) }),
+    z.object({ kind: z.literal('or'), children: z.array(geneAssociationSchema) }),
+    z.object({ kind: z.literal('ref'), geneProduct: z.string() }),
+  ]),
+);
+
+/** One reaction's fbc face: flux bounds + the parsed gene-product association. */
+export const fbcReactionSchema = z.object({
+  id: z.string().nullable(),
+  name: z.string().nullable(),
+  path: z.string(),
+  lower: fluxBoundSchema,
+  upper: fluxBoundSchema,
+  association: geneAssociationSchema.nullable(),
+  associationXml: z.string().nullable(),
+  associationId: z.string().nullable(),
+});
+export type FbcReactionData = z.infer<typeof fbcReactionSchema>;
+
+/** One `<fbc:objective>` with its flux objectives; `active` is the `fbc:activeObjective` match. */
+export const fbcObjectiveSchema = z.object({
+  id: z.string().nullable(),
+  name: z.string().nullable(),
+  boundType: z.string().nullable(),
+  active: z.boolean(),
+  path: z.string(),
+  fluxObjectives: z.array(
+    z.object({
+      reaction: z.string().nullable(),
+      coefficient: z.string().nullable(),
+      path: z.string(),
+    }),
+  ),
+});
+export type FbcObjectiveData = z.infer<typeof fbcObjectiveSchema>;
+
+/** One `<fbc:geneProduct>`. */
+export const geneProductSchema = z.object({
+  id: z.string().nullable(),
+  label: z.string().nullable(),
+  name: z.string().nullable(),
+  associatedSpecies: z.string().nullable(),
+  path: z.string(),
+});
+export type GeneProductData = z.infer<typeof geneProductSchema>;
+
+/** One species' fbc extension (the charge/formula columns the species table shows when fbc is
+ *  declared). */
+export const fbcSpeciesSchema = z.object({
+  id: z.string().nullable(),
+  charge: z.string().nullable(),
+  formula: z.string().nullable(),
+});
+export type FbcSpeciesData = z.infer<typeof fbcSpeciesSchema>;
+
+/** The result of `read.fbc` (task C8): the fbc content of the document's model. `present` is
+ *  `false` when the model carries no fbc content at all. */
+export const fbcResultSchema = z.object({
+  revision: z.number().int().nonnegative(),
+  present: z.boolean(),
+  strict: z.string().nullable(),
+  parameters: z.array(z.object({ id: z.string().nullable(), value: z.string().nullable() })),
+  species: z.array(fbcSpeciesSchema),
+  reactions: z.array(fbcReactionSchema),
+  objectives: z.array(fbcObjectiveSchema),
+  geneProducts: z.array(geneProductSchema),
+});
+export type FbcResult = z.infer<typeof fbcResultSchema>;
+
+/** What a member reference resolved to: `clickable` is `false` for a resolved-but-not-an-object
+ *  target (a `groups:id`-carrying `listOfMembers` has no object route). */
+export const groupsResolvedRefSchema = z.object({
+  /** The target's `id`; `null` for an id-less object (the rules — the D15 `@path` form). */
+  id: z.string().nullable(),
+  kind: z.string().nullable(),
+  path: z.string().nullable(),
+  clickable: z.boolean(),
+});
+export type GroupsResolvedRef = z.infer<typeof groupsResolvedRefSchema>;
+
+/** One `<groups:member>`, with its reference resolved against the object index. */
+export const groupsMemberSchema = z.object({
+  id: z.string().nullable(),
+  idRef: z.string().nullable(),
+  metaIdRef: z.string().nullable(),
+  name: z.string().nullable(),
+  path: z.string(),
+  resolved: groupsResolvedRefSchema.nullable(),
+});
+export type GroupsMemberData = z.infer<typeof groupsMemberSchema>;
+
+/** One `<groups:group>` with its members. */
+export const groupsGroupSchema = z.object({
+  id: z.string().nullable(),
+  name: z.string().nullable(),
+  kind: z.string().nullable(),
+  path: z.string(),
+  members: z.array(groupsMemberSchema),
+});
+export type GroupsGroupData = z.infer<typeof groupsGroupSchema>;
+
+/** The result of `read.groups` (task C8): every `<groups:group>` of the model. `present` is
+ *  `false` when the model carries no `listOfGroups` at all. */
+export const groupsResultSchema = z.object({
+  revision: z.number().int().nonnegative(),
+  present: z.boolean(),
+  groups: z.array(groupsGroupSchema),
+});
+export type GroupsResult = z.infer<typeof groupsResultSchema>;
+
 /** The result of `history.state`: the history's state plus the revision it belongs to (task C4
  *  part 1; the C0 stub carried no revision). */
 export const historyStateResultSchema = z.object({
@@ -777,6 +980,13 @@ export const readMathScopeSchema = z.object({
  *  boxes, reference glyphs and curves, as plain JSON. The network view reads it to place nodes at
  *  the stored glyph positions; the layout-drawing view renders it faithfully. */
 export const readLayoutSchema = z.object({ requestId, type: z.literal('read.layout') });
+
+/** The package reads of task C8 (spec section 8 F-PKG's dedicated views). Each is a structural
+ *  walk answered as plain JSON (decision D39); `read.groups`' member resolution runs worker-side
+ *  against the object index, so the UI never re-derives it. */
+export const readQualSchema = z.object({ requestId, type: z.literal('read.qual') });
+export const readFbcSchema = z.object({ requestId, type: z.literal('read.fbc') });
+export const readGroupsSchema = z.object({ requestId, type: z.literal('read.groups') });
 
 /** The navigator reads (task C1): the document outline, and the identifier search. */
 export const readOutlineSchema = z.object({ requestId, type: z.literal('read.outline') });
@@ -1051,6 +1261,9 @@ export const workerRequestSchema = z.discriminatedUnion('type', [
   readRulesSchema,
   readMathScopeSchema,
   readLayoutSchema,
+  readQualSchema,
+  readFbcSchema,
+  readGroupsSchema,
   readOutlineSchema,
   readSearchSchema,
   validateSchema,
@@ -1130,6 +1343,9 @@ export const resultSchemaByType: Partial<Record<WorkerRequest['type'], z.ZodType
   'read.rules': rulesResultSchema,
   'read.mathScope': mathScopeResultSchema,
   'read.layout': layoutResultSchema,
+  'read.qual': qualResultSchema,
+  'read.fbc': fbcResultSchema,
+  'read.groups': groupsResultSchema,
   'read.outline': outlineResultSchema,
   'read.list': listResultSchema,
   'read.search': searchResultSchema,
@@ -1164,6 +1380,9 @@ export interface ResultTypeMap {
   'read.rules': z.infer<typeof rulesResultSchema>;
   'read.mathScope': MathScopeResult;
   'read.layout': LayoutResult;
+  'read.qual': QualResult;
+  'read.fbc': FbcResult;
+  'read.groups': GroupsResult;
   'read.outline': OutlineResult;
   'read.list': ListResult;
   'read.search': SearchResult;

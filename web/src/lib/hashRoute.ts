@@ -17,6 +17,11 @@
  * browser's back and forward buttons walk the session's navigation history.
  */
 
+/** The dedicated package views of task C8 (spec section 8 F-PKG). C8B adds the remaining
+ *  showcase packages (comp, layout's dedicated drawing already lives at `#/layout`, multi). */
+export const PACKAGE_VIEW_NAMES = ['qual', 'fbc', 'groups'] as const;
+export type PackageViewName = (typeof PACKAGE_VIEW_NAMES)[number];
+
 /** What the hash points at. */
 export type HashRoute =
   | { view: 'welcome' }
@@ -25,7 +30,12 @@ export type HashRoute =
   | { view: 'object'; kind: string; id: string }
   | { view: 'objectByPath'; kind: string; path: string }
   | { view: 'network' }
-  | { view: 'layout' };
+  | { view: 'layout' }
+  /** A dedicated package view (task C8, spec section 8 F-PKG): `#/package/qual`,
+   *  `#/package/fbc`, `#/package/groups`. The route always parses; the VIEW gates on the
+   *  document's declaration scan (a route for an undeclared package shows the honest
+   *  not-declared state — decision D40). */
+  | { view: 'package'; name: PackageViewName };
 
 /** Parses a `location.hash` into a route. An unparseable hash is the welcome route (the caller
  *  decides whether an open document promotes it to `#/overview`). */
@@ -45,6 +55,12 @@ export function parseHash(hash: string): HashRoute {
   }
   if (parts[0] === 'layout' && parts.length === 1) {
     return { view: 'layout' };
+  }
+  if (parts[0] === 'package' && parts.length === 2 && parts[1] !== undefined) {
+    const name = safeDecode(parts[1]);
+    if ((PACKAGE_VIEW_NAMES as readonly string[]).includes(name)) {
+      return { view: 'package', name: name as PackageViewName };
+    }
   }
   if (parts[0] === 'group' && parts.length === 2 && parts[1] !== undefined) {
     return { view: 'group', js: safeDecode(parts[1]) };
@@ -93,6 +109,8 @@ export function formatHash(route: HashRoute): string {
       return '#/network';
     case 'layout':
       return '#/layout';
+    case 'package':
+      return `#/package/${route.name}`;
   }
 }
 

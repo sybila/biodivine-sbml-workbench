@@ -152,6 +152,20 @@ async function dispatch(request: WorkerRequest): Promise<unknown> {
       // plain JSON (lib/layoutWalk.ts, decision D36). A document without layout content answers
       // `present: false` — the absence is a fact, never an error.
       return session.layout();
+    case 'read.qual':
+    case 'read.fbc':
+    case 'read.groups':
+      // The dedicated package views of task C8 (spec section 8 F-PKG): structural walks answered
+      // as plain JSON (lib/qualWalk.ts / fbcWalk.ts / groupsWalk.ts, decision D39). Every value
+      // crosses as the stored text; a document without the package content answers
+      // `present: false` — a fact, never an error.
+      if (request.type === 'read.qual') {
+        return session.qual();
+      }
+      if (request.type === 'read.fbc') {
+        return session.fbc();
+      }
+      return session.groups();
     case 'read.search':
       return await session.search(request.query, request.limit ?? 100);
     case 'read.math': {

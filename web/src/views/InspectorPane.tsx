@@ -105,9 +105,15 @@ function InspectorBody({
     );
   }
 
-  // The overview and the two view routes of task C7 (F-NET, the layout drawing) select no
-  // object: the inspector says so (the views carry their own selection surfaces).
-  if (route.view === 'overview' || route.view === 'network' || route.view === 'layout') {
+  // The overview and the view routes (task C7's F-NET and layout drawing, task C8's dedicated
+  // package views) select no object: the inspector says so (the views carry their own selection
+  // surfaces).
+  if (
+    route.view === 'overview' ||
+    route.view === 'network' ||
+    route.view === 'layout' ||
+    route.view === 'package'
+  ) {
     return (
       <div className={styles.inspectorEmpty} data-testid="inspector">
         <p className={styles.inspectorHint}>

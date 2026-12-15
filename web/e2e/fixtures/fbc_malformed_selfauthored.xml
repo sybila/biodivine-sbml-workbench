@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  SELF-AUTHORED fixture (task C8), labelled per the D4/D11 precedent: no third-party source, no
+  licence chain. It materialises the MALFORMED-VARIANT documents of the library's own
+  `unreadable_attributes` test (biodivine-lib-sbml, src/constraint/validation/tests/
+  unreadable_attributes.rs), which synthesises them from `test-inputs/test-fbc/strict_model.xml`
+  at test time: `fbc:strict` and `fbc:coefficient` each get one occurrence removed or set to a
+  value that is "neither an identifier nor a number nor a keyword" (`1 bad`). On top of those two
+  the fixture carries the fbc view's other raw-value cases: a malformed `fbc:charge`, a
+  flux-bound parameter with a malformed `value`, a bound naming no parameter, and two
+  gene-product associations outside the printer's grammar (an unknown child element; a ref
+  without its `geneProduct` attribute) — each must render RAW, never crash, never silently
+  drop. The well-formed parts (the resolved bounds, the boolean association, the objective)
+  prove the view stays usable next to the broken values. Well-formed XML throughout; the
+  library reads and validates it (it reports issues — the fixture is deliberately not clean).
+-->
+<sbml xmlns="http://www.sbml.org/sbml/level3/version2/core"
+      xmlns:fbc="http://www.sbml.org/sbml/level3/version1/fbc/version2"
+      level="3" version="2"
+      fbc:required="true">
+
+    <model id="malformed_bounds_model" name="Malformed fbc values (self-authored)" fbc:strict="1 bad">
+
+        <listOfCompartments>
+            <compartment id="c" constant="true"/>
+        </listOfCompartments>
+
+        <listOfSpecies>
+            <species id="A" compartment="c" initialAmount="0" boundaryCondition="false" hasOnlySubstanceUnits="false" constant="false"
+                     fbc:charge="zero" fbc:chemicalFormula="C6H12O6"/>
+            <species id="B" compartment="c" initialAmount="0" boundaryCondition="false" hasOnlySubstanceUnits="false" constant="false"
+                     fbc:charge="-1"/>
+        </listOfSpecies>
+
+        <listOfParameters>
+            <parameter id="LB_R1" constant="true" value="12 x"/>
+            <parameter id="UB_R1" constant="true" value="1000"/>
+        </listOfParameters>
+
+        <listOfGeneProducts>
+            <fbc:geneProduct fbc:id="g1" fbc:label="geneA"/>
+            <fbc:geneProduct fbc:id="g2" fbc:label="geneB"/>
+            <fbc:geneProduct fbc:id="g3" fbc:label="geneC"/>
+        </listOfGeneProducts>
+
+        <listOfReactions>
+            <reaction id="R1" compartment="c" reversible="false" fbc:lowerFluxBound="LB_R1" fbc:upperFluxBound="UB_R1">
+                <fbc:geneProductAssociation fbc:id="goodGPR">
+                    <fbc:or>
+                        <fbc:geneProductRef fbc:geneProduct="g1"/>
+                        <fbc:and>
+                            <fbc:geneProductRef fbc:geneProduct="g2"/>
+                            <fbc:geneProductRef fbc:geneProduct="g3"/>
+                        </fbc:and>
+                    </fbc:or>
+                </fbc:geneProductAssociation>
+                <listOfReactants>
+                    <speciesReference species="A" constant="true" stoichiometry="1"/>
+                </listOfReactants>
+                <listOfProducts>
+                    <speciesReference species="B" constant="true" stoichiometry="1"/>
+                </listOfProducts>
+            </reaction>
+            <reaction id="R2" compartment="c" reversible="false" fbc:lowerFluxBound="no_such_parameter" fbc:upperFluxBound="UB_R1">
+                <fbc:geneProductAssociation fbc:id="unknownChildGPR">
+                    <fbc:and>
+                        <fbc:mysteryElement/>
+                    </fbc:and>
+                </fbc:geneProductAssociation>
+                <listOfReactants>
+                    <speciesReference species="B" constant="true" stoichiometry="1"/>
+                </listOfReactants>
+            </reaction>
+            <reaction id="R3" compartment="c" reversible="false" fbc:upperFluxBound="UB_R1">
+                <fbc:geneProductAssociation fbc:id="attributelessRefGPR">
+                    <fbc:geneProductRef/>
+                </fbc:geneProductAssociation>
+                <listOfReactants>
+                    <speciesReference species="A" constant="true" stoichiometry="1"/>
+                </listOfReactants>
+            </reaction>
+        </listOfReactions>
+
+        <fbc:listOfObjectives fbc:activeObjective="obj">
+            <fbc:objective fbc:id="obj" fbc:type="maximize">
+                <fbc:listOfFluxObjectives>
+                    <fbc:fluxObjective fbc:reaction="R1" fbc:coefficient="1 bad"/>
+                </fbc:listOfFluxObjectives>
+            </fbc:objective>
+        </fbc:listOfObjectives>
+
+    </model>
+</sbml>

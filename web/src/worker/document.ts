@@ -39,10 +39,16 @@ import type {
   SearchMatch,
   SearchResult,
   Summary,
+  QualResult,
+  FbcResult,
+  GroupsResult,
 } from '../protocol/messages';
 import { parsePath, resolveSegments } from '../lib/structuralPath';
 import type { OutlineElement } from '../lib/outline';
 import { walkLayouts } from '../lib/layoutWalk';
+import { walkQual } from '../lib/qualWalk';
+import { walkFbc } from '../lib/fbcWalk';
+import { walkGroups } from '../lib/groupsWalk';
 import {
   referenceSiteSchema,
   renameSiteSchema,
@@ -779,6 +785,60 @@ export class DocumentSession {
   layout(): LayoutResult {
     const doc = this.requireDoc();
     return { revision: this.revision, ...walkLayouts(doc.root()) };
+  }
+
+  /** The qual-package content of the document (task C8; spec section 8 F-PKG qual): a structural
+   *  walk (`lib/qualWalk.ts`, decision D39) answered as plain JSON — every value the STORED text,
+   *  so a malformed value renders raw instead of breaking the view. */
+  qual(): QualResult {
+    const doc = this.requireDoc();
+    return { revision: this.revision, ...walkQual(doc.root()) };
+  }
+
+  /** The fbc-package content of the document (task C8; spec section 8 F-PKG fbc): a structural
+   *  walk (`lib/fbcWalk.ts`, decision D39) — flux bounds resolved against the model's parameters,
+   *  gene-product associations parsed into the boolean AST with the raw-XML fallback. */
+  fbc(): FbcResult {
+    const doc = this.requireDoc();
+    return { revision: this.revision, ...walkFbc(doc.root()) };
+  }
+
+  /** The groups-package content of the document (task C8; spec section 8 F-PKG groups): a
+   *  structural walk (`lib/groupsWalk.ts`, decision D39); member references resolved against the
+   *  per-revision object index (an `idRef` matches any indexed object `id`, a `metaIdRef` any
+   *  indexed `metaid`), so the UI renders the members as clickable routes without re-deriving
+   *  anything. */
+  groups(): GroupsResult {
+    const doc = this.requireDoc();
+    const index = this.objectIndex();
+    const byId = new Map<string, ObjectIndexEntry>();
+    const byMetaid = new Map<string, ObjectIndexEntry>();
+    for (const entry of index) {
+      if (entry.id !== null && !byId.has(entry.id)) {
+        byId.set(entry.id, entry);
+      }
+      if (entry.metaid !== null && !byMetaid.has(entry.metaid)) {
+        byMetaid.set(entry.metaid, entry);
+      }
+    }
+    const resolve = ({ idRef, metaIdRef }: { idRef: string | null; metaIdRef: string | null }) => {
+      const entry =
+        (idRef !== null ? byId.get(idRef) : undefined) ??
+        (metaIdRef !== null ? byMetaid.get(metaIdRef) : undefined);
+      if (entry === undefined) {
+        return null;
+      }
+      // The route the resolved target opens: the D8 sid form when the object carries an id, the
+      // D15 `@path` form when it does not (the rules, API-FINDINGS C1-4).
+      const routable = entry.id !== null || entry.listName !== null;
+      return {
+        id: entry.id,
+        kind: routable ? entry.kind : null,
+        path: entry.path,
+        clickable: routable,
+      };
+    };
+    return { revision: this.revision, ...walkGroups(doc.root(), resolve) };
   }
 
   /** One MathML field as a formula tree (task C3, spec section 8 F-MATH): the worker walks the

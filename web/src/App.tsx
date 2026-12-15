@@ -36,6 +36,12 @@ const LayoutDrawingView = lazy(() =>
     default: module.LayoutDrawingView,
   })),
 );
+// The dedicated package views of task C8 (F-PKG qual/fbc/groups) are one lazy boundary too:
+// they stay out of the initial bundle (the D34 accounting; the initial-JS headroom belongs to
+// C9). The route always parses; the view gates on the declaration scan (decision D40).
+const PackageView = lazy(() =>
+  import('./views/PackageView').then((module) => ({ default: module.PackageView })),
+);
 
 /** The three panes of the desktop layout; below 900 px the user picks one at a time (tab bar). */
 type PaneTab = 'navigator' | 'main' | 'inspector';
@@ -358,6 +364,12 @@ export function App() {
             // The stored-layout drawing (task C7, F-PKG layout item): faithful SVG, read-only.
             <Suspense fallback={<p>Loading the stored layout…</p>}>
               <LayoutDrawingView />
+            </Suspense>
+          ) : effectiveRoute.view === 'package' ? (
+            // The dedicated package views (task C8, F-PKG): qual, fbc, groups. Lazy for the
+            // budget (D34); the view itself answers the not-declared case honestly.
+            <Suspense fallback={<p>Loading the package view…</p>}>
+              <PackageView name={effectiveRoute.name} />
             </Suspense>
           ) : effectiveRoute.view === 'group' ? (
             // The group route renders the component table (task C1B, F-TABLES); the overview

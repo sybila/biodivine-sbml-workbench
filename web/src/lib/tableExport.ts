@@ -42,6 +42,9 @@ export const EQUATION_KEY = 'equation';
 export const RATE_LAW_KEY = 'rateLaw';
 export const MATH_XML_KEY = 'mathXml';
 const ISSUES_KEY = 'issues';
+/** The groups-membership column of task C8 (spec section 8 F-PKG groups): a UI-side special —
+ *  its badges come from the `read.groups` walk, never from a `read.list` typed column. */
+const GROUPS_KEY = 'groups';
 
 /** The attribute columns a `read.list` request must name to carry the typed values for the given
  *  visible column keys: identity columns, the equation and rate-law specials and the issues badge
@@ -50,7 +53,11 @@ const ISSUES_KEY = 'issues';
 export function valueColumnKeysOf(visibleKeys: readonly string[]): string[] {
   return visibleKeys.filter(
     (key) =>
-      !IDENTITY_KEYS.has(key) && key !== EQUATION_KEY && key !== RATE_LAW_KEY && key !== ISSUES_KEY,
+      !IDENTITY_KEYS.has(key) &&
+      key !== EQUATION_KEY &&
+      key !== RATE_LAW_KEY &&
+      key !== ISSUES_KEY &&
+      key !== GROUPS_KEY,
   );
 }
 
@@ -67,9 +74,18 @@ export function tableCellText(
   row: ListRow,
   columnKey: string,
   issueCounts: ReadonlyMap<string, number>,
+  memberships?: ReadonlyMap<string, readonly string[]>,
 ): string {
   if (columnKey === ISSUES_KEY) {
     return String(issueCounts.get(row.path) ?? 0);
+  }
+  if (columnKey === GROUPS_KEY) {
+    // The membership badges, as their joined group ids (task C8). Empty when the document
+    // declares no groups (the column is not offered then anyway) or the row has no id.
+    if (row.id === null || memberships === undefined) {
+      return '';
+    }
+    return (memberships.get(row.id) ?? []).join('; ');
   }
   if (IDENTITY_KEYS.has(columnKey)) {
     const value = row[columnKey as 'id' | 'name' | 'metaid'];
@@ -103,10 +119,13 @@ export function tableRowsToCsv(
   columns: readonly string[],
   rows: readonly ListRow[],
   issueCounts: ReadonlyMap<string, number>,
+  memberships?: ReadonlyMap<string, readonly string[]>,
 ): string {
   const lines: string[] = [columns.join(',')];
   for (const row of rows) {
-    lines.push(columns.map((key) => csvField(tableCellText(row, key, issueCounts))).join(','));
+    lines.push(
+      columns.map((key) => csvField(tableCellText(row, key, issueCounts, memberships))).join(','),
+    );
   }
   return lines.join('\r\n') + '\r\n';
 }

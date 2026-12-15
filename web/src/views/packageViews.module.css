@@ -1,0 +1,165 @@
+/* The dedicated package views (task C8; spec section 8 F-PKG qual/fbc/groups). Shared by
+ * QualView, FbcView, GroupsView and the PackageView gate. */
+
+.view {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1rem;
+  overflow-y: auto;
+}
+
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.title {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.subtitle {
+  margin: 0;
+  opacity: 0.8;
+  font-size: 0.9rem;
+}
+
+.section {
+  border: 1px solid var(--border, #d0d0d0);
+  border-radius: 8px;
+  padding: 0.75rem 1rem;
+}
+
+.sectionTitle {
+  margin: 0 0 0.5rem 0;
+  font-size: 1rem;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.table th,
+.table td {
+  text-align: left;
+  padding: 0.3rem 0.6rem;
+  border-bottom: 1px solid var(--border, #d0d0d0);
+  vertical-align: top;
+}
+
+.table th {
+  font-weight: 600;
+}
+
+.mono {
+  font-family: var(--mono, monospace);
+  font-size: 0.85em;
+}
+
+/* The malformed-value marker (the C1B pattern): colour is never the only carrier — the icon and
+ * the raw text carry it too. */
+.malformed {
+  color: var(--error, #b00020);
+  font-weight: 600;
+}
+
+.malformedText {
+  font-family: var(--mono, monospace);
+}
+
+.rawXml {
+  font-family: var(--mono, monospace);
+  font-size: 0.8rem;
+  white-space: pre-wrap;
+  word-break: break-all;
+  background: var(--bg-sunken, rgba(127, 127, 127, 0.12));
+  padding: 0.4rem 0.6rem;
+  border-radius: 6px;
+  overflow-x: auto;
+}
+
+.badge {
+  display: inline-block;
+  border: 1px solid var(--border, #d0d0d0);
+  border-radius: 999px;
+  padding: 0 0.5rem;
+  font-size: 0.75rem;
+  margin-right: 0.25rem;
+  white-space: nowrap;
+}
+
+.badgeActive {
+  border-color: var(--accent, #2266cc);
+  color: var(--accent, #2266cc);
+  font-weight: 600;
+}
+
+.empty {
+  opacity: 0.8;
+  font-style: italic;
+}
+
+/* The regulatory graph (plain SVG, decision D39). */
+.graph {
+  width: 100%;
+  max-width: 680px;
+  height: auto;
+  border: 1px solid var(--border, #d0d0d0);
+  border-radius: 8px;
+  background: var(--bg-sunken, rgba(127, 127, 127, 0.06));
+}
+
+.graphNode circle {
+  fill: var(--bg-raised, #ffffff);
+  stroke: var(--accent, #2266cc);
+  stroke-width: 1.5;
+}
+
+.graphNode text {
+  font-size: 12px;
+  fill: var(--text, #1a1a1a);
+}
+
+.graphEdge {
+  fill: none;
+  stroke: var(--text-muted, #555555);
+  stroke-width: 1.5;
+}
+
+.graphEdgeUnknown {
+  stroke-dasharray: 5 4;
+}
+
+.graphLegend {
+  display: flex;
+  gap: 1.25rem;
+  flex-wrap: wrap;
+  font-size: 0.8rem;
+  opacity: 0.85;
+}
+
+.link {
+  color: var(--accent, #2266cc);
+}
+
+.countLine {
+  font-size: 0.85rem;
+  opacity: 0.85;
+}
+.plainList {
+  margin: 0;
+  padding-left: 1.1rem;
+}
+
+.linkButton {
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
