@@ -805,3 +805,72 @@ page documents the subset). (2) Workbench-side, the C3 walk could treat a `<math
 node WITH a non-empty text payload and no element children as not-representable (the fallback
 then shows the stored XML instead of empty math) — a small `MathFieldView`/worker-walk change for
 a later task; recorded here so it is not lost.
+
+## Findings from task C10.2.1 (the layout position saving — F-NET P2, GC10.2.1)
+
+### C10-1. No typed accessor was missing — the layout WRITE path is a workbench helper by choice, not by gap
+
+**What the app needed:** create or update `<layout>` glyphs (species/reaction/compartment
+bounding boxes) from the network view, including enabling the layout package first, in ONE
+undoable transaction.
+
+**What exists:** the sys crate binds the typed layout classes (D36 checked — `Layout`, the glyph
+classes, `XmlList<T>` all present), and the C7 read path (`lib/layoutWalk.ts`) answers the stored
+layout for every document. Nothing was missing for reading; no raw-element fallback was needed.
+
+**The workbench's handling:** the write is the workbench bulk helper `wasm/src/edit.rs`'s
+`saveLayoutPositions` op (the GC8B `enablePackage` text→text pattern). The typed binding path
+would have needed a JS-side sequence (enable → create → create …), which `applyEditResult` would
+turn into SEVERAL history entries — the spec's "one undoable transaction" (and the advisor's
+case-(c) condition: one undo removes both the declaration and the glyphs) is only clean with one
+op. The helper also keeps the library's strict content-model knowledge (C10-2) in one place.
+Recorded in DECISIONS.md D61. **Proposed change:** none — this is the sanctioned escape valve,
+used as designed.
+
+### C10-2. The library REQUIRES `listOfSpeciesReferenceGlyphs` on a `reactionGlyph` — stricter than the published layout specification
+
+**What the app needed:** store a position for a reaction whose glyph does not exist yet.
+
+**What exists:** the library's `REQUIRED_CHILDREN` table (`src/constants/element.rs`) lists
+`"reactionGlyph" => &["listOfSpeciesReferenceGlyphs"]` — a `reactionGlyph` WITHOUT the list is an
+error in this library's validation, although the published SBML Level 3 Layout specification
+treats the list as optional (the library's own `test-inputs/test-layout/layout_example.xml`
+carries the list on every reaction glyph, so the corpus never contradicts the table). A
+`speciesReferenceGlyph` in turn requires `layout:id` and `layout:speciesGlyph` naming an existing
+species glyph (rule layout-21010 family), and `layout-20304` forbids an EMPTY list.
+
+**The workbench's handling:** a created reaction glyph carries a list with one species-reference
+glyph pointing at the first species glyph available (created by the same save or already stored);
+a document with no species glyph at all gets an honest refusal (the transaction writes nothing).
+The saved documents validate with no new issues (pinned by `tests/layoutSave.test.ts` — and the
+validator is provably watching: a test's deliberately wrong compartment reference reported
+layout-20508). **Proposed change (low):** the library could relax the table row to the published
+specification's optionality — or document the strictness as deliberate. Either way, the table is
+the library's own statement, and the workbench honours it; recorded so the next agent does not
+"fix" the helper by dropping the list.
+
+### C10-3. Layout content validates only under the CANONICAL layout URL; `activate_package` rebinds a non-canonical prefix and leaves a duplicate `required` attribute
+
+**What the app needed:** store layout positions on a document that already DECLARES the layout
+package under an unpublished URL (the bundled Mukandavire2020 example binds
+`http://www.sbml.org/sbml/level3/version2/layout/version1`; the library's `NS_LAYOUT` is the
+published `…/version1/layout/version1`).
+
+**What exists (probed, 2026-12-15):** the library validates layout content ONLY under the
+canonical URL — an invalid glyph (missing `layout:id`, unknown species reference) under the
+version2 URL reports NO issues, the same glyph under the canonical URL reports layout-20305 /
+layout-20604. `activate_package(NS_LAYOUT)` on such a document REBINDS the `layout` prefix to the
+canonical URL (its documented behaviour: "replaces the existing attribute … the declared prefix is
+exactly the one used by every name the library writes") — after which the OLD `layout:required`
+attribute (keyed by the old expanded name) serialises as a DUPLICATE of the canonical one, and the
+document no longer re-parses ("duplicate attribute" XML error).
+
+**The workbench's handling:** the helper always writes under the canonical URL (so the library's
+own rules guard the content) and, right after the activation, removes a stale non-canonical
+`required` attribute — it is not expressible under the document's bindings any more, and keeping
+it would write invalid XML. The saved Mukandavire document validates with no new issues (its four
+pre-existing issues stay four). The read walk (`lib/layoutWalk.ts`) stays URL-lenient, so the C7
+views keep rendering documents like this one. **Proposed change (low):** the library could
+document (or lint) the non-canonical-URL case — a document binding a package URL outside the
+published table gets no package rules at all, which is a silent coverage hole for any consumer,
+not just this one.
