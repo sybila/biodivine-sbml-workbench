@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Self-authored for this repository (task C7, e2e/fixtures/README.md): a small metabolic model
+  whose species include two of the spec's default currency metabolites (H2O, ATP), so the
+  network view's currency-metabolite filter has something honest to hide. Five species
+  (A, B, C, H2O, ATP — C sits in a second compartment), three reactions, seven species
+  references in total: r1 A -> B; r2 B + ATP -> C, modifier H2O; r3 C + H2O -> A.
+  Level 3 Version 2; validates with 0 issues under the library's checks (pinned by the e2e's
+  open + validate cycle).
+-->
+<sbml xmlns="http://www.sbml.org/sbml/level3/version2/core" level="3" version="2">
+  <model id="networkMetabolites" name="Network filter fixture">
+    <listOfCompartments>
+      <compartment id="cyto" name="Cytoplasm" constant="true" size="1.0" spatialDimensions="3"/>
+      <compartment id="mito" name="Mitochondrion" constant="true" size="1.0" spatialDimensions="3"/>
+    </listOfCompartments>
+    <listOfSpecies>
+      <species id="A" name="Substrate A" compartment="cyto" hasOnlySubstanceUnits="false" boundaryCondition="false" constant="false"/>
+      <species id="B" name="Product B" compartment="cyto" hasOnlySubstanceUnits="false" boundaryCondition="false" constant="false"/>
+      <species id="C" name="Product C" compartment="mito" hasOnlySubstanceUnits="false" boundaryCondition="false" constant="false"/>
+      <species id="H2O" name="Water" compartment="cyto" hasOnlySubstanceUnits="false" boundaryCondition="false" constant="false"/>
+      <species id="ATP" name="Adenosine triphosphate" compartment="cyto" hasOnlySubstanceUnits="false" boundaryCondition="false" constant="false"/>
+    </listOfSpecies>
+    <listOfReactions>
+      <reaction id="r1" name="Convert A to B" reversible="false">
+        <listOfReactants>
+          <speciesReference species="A" constant="false"/>
+        </listOfReactants>
+        <listOfProducts>
+          <speciesReference species="B" constant="false"/>
+        </listOfProducts>
+      </reaction>
+      <reaction id="r2" name="Phosphorylate B to C" reversible="false">
+        <listOfReactants>
+          <speciesReference species="B" constant="false"/>
+          <speciesReference species="ATP" constant="false"/>
+        </listOfReactants>
+        <listOfProducts>
+          <speciesReference species="C" constant="false"/>
+        </listOfProducts>
+        <listOfModifiers>
+          <modifierSpeciesReference species="H2O"/>
+        </listOfModifiers>
+      </reaction>
+      <reaction id="r3" name="Hydrolyse C back to A" reversible="true">
+        <listOfReactants>
+          <speciesReference species="C" constant="false"/>
+          <speciesReference species="H2O" constant="false"/>
+        </listOfReactants>
+        <listOfProducts>
+          <speciesReference species="A" constant="false"/>
+        </listOfProducts>
+      </reaction>
+    </listOfReactions>
+  </model>
+</sbml>

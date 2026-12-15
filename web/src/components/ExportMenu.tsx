@@ -9,8 +9,11 @@
  *  - "Current table… CSV" exports the table on screen with its CURRENT FILTER and sort (the
  *    store's `activeTable`, published by GroupTableView), paged through `read.list` up to the row
  *    cap; a truncated export is reported honestly (decision D28);
- *  - the graph entries are DISABLED with a tooltip naming task C7 (F-NET) — the network view they
- *    export does not exist yet, and the menu must not promise what the app cannot do.
+ *  - the graph entries (task C7, F-NET) export the network graph on screen: SVG (the same graph
+ *    model, the same positions, serialised by `lib/networkSvg.ts`) and PNG (the same SVG,
+ *    rasterised — decision D38). They are enabled while a network graph is mounted (the
+ *    `lib/graphExport.ts` registry) and DISABLED with an honest tooltip otherwise — the menu must
+ *    not promise what the app cannot do.
  *
  * The menu semantics (role=menu / menuitem, Escape and outside-click dismissal) mirror the File
  * menu in TopBar.
@@ -21,9 +24,12 @@ import styles from './components.module.css';
 import { useWorkbench } from '../state/store';
 import { exportIssueList } from '../lib/issueExport';
 import { visibleIndexedIssues } from '../lib/issues';
+import { getGraphExporter, subscribeGraphExporter } from '../lib/graphExport';
 
+/** The tooltip while no network graph is mounted: the entry stays honest (the C4 part 2 rule —
+ *  the menu never promises what the app cannot do); task C7 wired the entries themselves. */
 const GRAPH_TOOLTIP =
-  'The network view and its SVG/PNG export land with task C7 (F-NET) — this entry is disabled until then';
+  'Open the Reaction network view (navigator → Views) first — the export serialises the graph on screen';
 
 export function ExportMenu(): React.ReactElement {
   const issues = useWorkbench((state) => state.issues);
@@ -33,9 +39,26 @@ export function ExportMenu(): React.ReactElement {
   const fileName = useWorkbench((state) => state.document?.fileName ?? null);
   const activeTable = useWorkbench((state) => state.activeTable);
   const exportTableCsv = useWorkbench((state) => state.exportTableCsv);
+  const exportGraphSvg = useWorkbench((state) => state.exportGraphSvg);
+  const exportGraphPng = useWorkbench((state) => state.exportGraphPng);
 
   const [open, setOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+
+  // The graph exporter registry (task C7): the entries are enabled while a network graph is
+  // mounted, and the menu re-renders when the registry changes (subscribe — the menu may be open
+  // when the graph mounts or unmounts).
+  const [graphMounted, setGraphMounted] = useState(getGraphExporter() !== null);
+  const [graphSummary, setGraphSummary] = useState({ nodes: 0, edges: 0 });
+  useEffect(
+    () =>
+      subscribeGraphExporter(() => {
+        const exporter = getGraphExporter();
+        setGraphMounted(exporter !== null);
+        setGraphSummary(exporter === null ? { nodes: 0, edges: 0 } : exporter.summary());
+      }),
+    [],
+  );
 
   // The menu closes on Escape and on a click outside (the File menu's pattern, TopBar).
   useEffect(() => {
@@ -147,20 +170,42 @@ export function ExportMenu(): React.ReactElement {
           <button
             type="button"
             role="menuitem"
-            disabled
+            disabled={!graphMounted}
             data-testid="export-graph-svg"
-            title={GRAPH_TOOLTIP}
+            title={
+              graphMounted
+                ? 'Download the reaction network on screen as SVG (the same graph, the same positions)'
+                : GRAPH_TOOLTIP
+            }
+            onClick={() => {
+              setOpen(false);
+              exportGraphSvg();
+            }}
           >
-            Network graph… <span className={styles.menuHint}>SVG · C7</span>
+            Network graph…{' '}
+            <span className={styles.menuHint}>
+              {graphMounted ? `SVG · ${graphSummary.nodes} nodes` : 'open the network view'}
+            </span>
           </button>
           <button
             type="button"
             role="menuitem"
-            disabled
+            disabled={!graphMounted}
             data-testid="export-graph-png"
-            title={GRAPH_TOOLTIP}
+            title={
+              graphMounted
+                ? 'Download the reaction network on screen as PNG (the SVG export, rasterised)'
+                : GRAPH_TOOLTIP
+            }
+            onClick={() => {
+              setOpen(false);
+              void exportGraphPng();
+            }}
           >
-            Network graph… <span className={styles.menuHint}>PNG · C7</span>
+            Network graph…{' '}
+            <span className={styles.menuHint}>
+              {graphMounted ? `PNG · ${graphSummary.nodes} nodes` : 'open the network view'}
+            </span>
           </button>
         </div>
       ) : null}

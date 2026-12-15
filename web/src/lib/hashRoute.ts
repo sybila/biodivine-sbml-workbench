@@ -23,7 +23,9 @@ export type HashRoute =
   | { view: 'overview' }
   | { view: 'group'; js: string }
   | { view: 'object'; kind: string; id: string }
-  | { view: 'objectByPath'; kind: string; path: string };
+  | { view: 'objectByPath'; kind: string; path: string }
+  | { view: 'network' }
+  | { view: 'layout' };
 
 /** Parses a `location.hash` into a route. An unparseable hash is the welcome route (the caller
  *  decides whether an open document promotes it to `#/overview`). */
@@ -35,6 +37,14 @@ export function parseHash(hash: string): HashRoute {
   const parts = raw.split('/').filter((part) => part.length > 0);
   if (parts[0] !== undefined && parts[0] === 'overview' && parts.length === 1) {
     return { view: 'overview' };
+  }
+  // The two view routes of task C7 (F-NET and the F-PKG layout drawing): `#/network` and
+  // `#/layout`. Neither takes a payload — the views read the open document themselves.
+  if (parts[0] === 'network' && parts.length === 1) {
+    return { view: 'network' };
+  }
+  if (parts[0] === 'layout' && parts.length === 1) {
+    return { view: 'layout' };
   }
   if (parts[0] === 'group' && parts.length === 2 && parts[1] !== undefined) {
     return { view: 'group', js: safeDecode(parts[1]) };
@@ -79,6 +89,10 @@ export function formatHash(route: HashRoute): string {
     case 'objectByPath':
       // The `@` marker survives encoding (unreserved character); the path's slashes do not.
       return `#/object/${encodeURIComponent(route.kind)}/@${encodeURIComponent(route.path)}`;
+    case 'network':
+      return '#/network';
+    case 'layout':
+      return '#/layout';
   }
 }
 

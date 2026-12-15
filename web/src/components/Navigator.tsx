@@ -253,6 +253,35 @@ function Outline({
         </>
       ) : null}
 
+      {/* The two view routes of task C7 (F-NET and the F-PKG layout drawing). Always offered:
+          a document without reactions or without a layout gets the view's honest empty state —
+          the navigator does not gate on facts the views answer better than the outline can. */}
+      <h3 className={styles.outlineSection}>Views</h3>
+      <ul className={styles.outlineList}>
+        <li>
+          <button
+            type="button"
+            aria-current={route.view === 'network' ? 'true' : undefined}
+            className={styles.outlineItem}
+            data-testid="nav-network"
+            onClick={() => onNavigate({ view: 'network' })}
+          >
+            <span className={styles.outlineLabel}>Reaction network</span>
+          </button>
+        </li>
+        <li>
+          <button
+            type="button"
+            aria-current={route.view === 'layout' ? 'true' : undefined}
+            className={styles.outlineItem}
+            data-testid="nav-layout"
+            onClick={() => onNavigate({ view: 'layout' })}
+          >
+            <span className={styles.outlineLabel}>Layout drawing</span>
+          </button>
+        </li>
+      </ul>
+
       {declaredPackages.map((decl) => {
         const name = decl.classification.packageName ?? decl.url;
         const groups = outline.groups.filter((group) => group.packageName === name);

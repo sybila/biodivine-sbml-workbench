@@ -647,3 +647,156 @@ allow free text with a warning") are derived, never enumerated by hand:
   prefixed elements, so the premise "package objects are not selectable by `@path` until the
   parser is extended" did not hold on the current build — the extension is kept as robustness and
   the package-object route form is tested end to end regardless.
+
+## D34 — the bundle-size budget gate measures the INITIAL JS (spec §10.3's wording); the lazy chunks are reported
+
+**Date:** 2026-12-15 (task C7, GC7). **Status:** taken.
+
+- **The spec's budget is the INITIAL JavaScript.** Section 10.3: "initial JS under 400 KB gzipped
+  (excluding wasm)". Task C7 adds the heaviest libraries the app uses — Cytoscape.js and fcose
+  (§4.2's decided graph stack) — behind the React.lazy boundary (D30's pattern): the network view
+  lazy-loads its canvas, and the layout-drawing view is lazy too. The measured lazy chunk is
+  **183.9 KB gz** (NetworkGraphCanvas 177.3 + NetworkView 3.5 + LayoutDrawingView 3.0); gating
+  ALL-JS against 400 KB would fail the build on libraries the spec's own wording does not budget,
+  and the honest fix is the spec's wording, not a weakened gate.
+- **The new accounting** (`scripts/check-budgets.mjs`, reading Vite's build manifest —
+  `build.manifest: true`): **initial** = every emitted `.js` the manifest does not classify as
+  lazy — the entry chunk's static closure PLUS the module-worker chunk (the manifest does not list
+  `new Worker(new URL(...))` chunks, and the supervisor spawns the worker on mount, so it loads
+  during startup: the conservative reading — nothing leaves the budget unless the manifest proves
+  it is lazily imported). **lazy** = the chunks reachable only through dynamic imports — reported,
+  not budgeted. **all-JS** = every emitted `.js` — reported for continuity with the pre-C7 gate
+  record, never gating on its own.
+- **The measured figures at C7** (level-9 gzip, this machine): initial **351.4 KB** of 400
+  (entry 277.0 + worker 74.4); lazy **183.9 KB**; all-JS **535.3 KB**; wasm **772.9 KB** of 900
+  (unchanged — no Rust change in C7). The initial figure's headroom is ~48 KB: C9's settings and
+  persistence work must watch it (the entry chunk grew ~10 KB in C7 from the store actions, the
+  Export menu wiring and the route additions — the view code itself is all lazy).
+- **Never silently weakened**: the gate still fails loudly, still prints every file's figure, and
+  now prints all three numbers (initial / lazy / all-JS) so a reviewer sees exactly what moved.
+
+## D35 — the graph's accessibility story: the canvas is supplementary, the lists carry selection
+
+**Date:** 2026-12-15 (task C7, GC7). **Status:** taken.
+
+- **A canvas graph is not keyboard-reachable by nature, and the app does not claim otherwise.**
+  Section 10.3 requires keyboard reachability everywhere; the network view satisfies it by keeping
+  every selection path OUTSIDE the canvas: the navigator (keyboard list), the view's component
+  list (a real keyboard-focusable list beside the graph — row click highlights, the row's "open"
+  link navigates) and the inspector. The graph is a supplementary view of the same selection.
+- **The affordances**: the canvas container is `aria-hidden` (Cytoscape's canvas carries no
+  accessible content worth exposing); the view's summary line is `role="status"
+  aria-live="polite"` and states what is shown (species/reactions/compartments/connections, the
+  filter truncation, the model-layout coverage) — a screen-reader user hears what the graph shows
+  and operates the lists instead. The axe gate covers the network and layout-drawing states
+  (no serious/critical violations — the `aria-hidden` canvas raises none: Cytoscape does not make
+  the canvas focusable).
+- **The e2e debug handle** (`window.sbmlNetworkGraph`: `nodeScreenPosition`, `panToNode`,
+  `selectedNodeId`, `nodeCount` — D26's `window.sbmlWorkbench` precedent) exists so the e2e can
+  CLICK a node like a user (screen coordinates + a real mouse click through Cytoscape's hit
+  testing) and assert the highlight. Read-only geometry/state queries; never a write path.
+
+## D36 — the layout read is a structural walk (`read.layout`); the network view's routing and selection design
+
+**Date:** 2026-12-15 (task C7, GC7). **Status:** taken.
+
+- **`read.layout` walks the layout structurally; it does not use the typed layout classes.** The
+  sys crate binds them (the generator emitted `layout.rs`; the manifest carries every glyph class),
+  but the walk (`lib/layoutWalk.ts`, run by `DocumentSession.layout()`) was chosen because: (a)
+  like the outline walk (D9), it answers for every document the library reads — including documents
+  whose layout content the typed layer refuses to resolve; (b) the curve segments are
+  `xsi:type`-polymorphic (`LineSegment`, `CubicBezier`, …), which the raw attribute read handles
+  uniformly; (c) the glyph references cross as stored strings — the consumers resolve what they can
+  and report what they cannot, honestly. The walk reads namespaced attributes by local name +
+  namespace (`attributes()` — the `identifierOf` pattern of C1B; `attribute(name)` cannot see
+  `layout:x`). No sys-crate accessor was found missing; this is a design choice, not friction.
+- **The routing**: `#/network` and `#/layout` are new hash routes (the D8 scheme extended; the
+  views read the open document themselves). The navigator offers both under a "Views" section —
+  always, because a document without reactions or without a layout gets the view's honest empty
+  state (the navigator does not gate on facts the views answer better).
+- **Selection sync (the two-way story the F-NET acceptance names)**: a graph-node click navigates
+  to the object route — the inspector follows (the right pane is route-driven) and the central pane
+  shows the object's group table (D16's existing object-route behaviour); the store's
+  `graphSelection` remembers the node, so returning to `#/network` re-highlights it. A component-
+  list row click highlights WITHOUT navigating (the graph is on screen; navigating would unmount
+  it) — the row's "open" link navigates like a graph click. The selection is therefore one state
+  (`graphSelection`) plus the route, both hash-reflected for the object case (§7.2).
+- **The graph data**: one `read.list` request per group at a 100 000-row cap (spec §4.4's bulk-read
+  allowance; the tables stay paged — the graph is built from the full lists, and a document over
+  the cap gets the honest truncation note). The builder (`lib/networkGraph.ts`) is pure; its
+  counting convention is documented in ARCHITECTURE §4h and pinned by the sweep test that derives
+  the expected counts from the same `read.list` data (never hardcoded).
+- **The currency-metabolite list lives in the store** (localStorage key
+  `sbml-workbench:currency-metabolites`, the labelMode persistence pattern — D19), editable from
+  the network toolbar (comma/whitespace-separated, normalised: trimmed, de-blanked, de-duplicated)
+  with a Reset-to-default. The hide-species and hide-currency TOGGLES are view-local (an edit
+  within a document must not lose the user's filters); the LIST persists because it is a user
+  preference. C9's settings view (F-SETTINGS) surfaces both — recorded here so C9 finds the
+  mechanism instead of inventing one. Default matching is exact against species `id`s (SBML ids are
+  case-sensitive; a name match would silently hide objects the user did not mean) — the spec's
+  "NAD(P)(H)" expands to NAD, NADH, NADP, NADPH (`lib/networkGraph.ts`).
+
+## D37 — the layout drawing is plain SVG (not Cytoscape); the coordinate convention; the text-glyph placement rule
+
+**Date:** 2026-12-15 (task C7, GC7). **Status:** taken.
+
+- **Plain SVG, built with `createElementNS`** (`lib/layoutDrawing.ts`), NOT Cytoscape: the F-PKG
+  layout view is a faithful rendering of the STORED geometry — no graph computation, no layout
+  algorithm, no interaction — and a Cytoscape instance would add weight to the lazy chunk for
+  nothing. The builder is DOM-built (the C3 renderer's injection-free invariant: no `innerHTML`
+  with document-sourced strings), so the unit tests run it in jsdom and the e2e queries the real
+  elements. The network view's canvas and this drawing are independent (the spec: "independent of
+  F-NET").
+- **The coordinate convention (the y-flip research, recorded honestly)**: the layout package's
+  values cross EXACTLY AS STORED — a node's position is its glyph's bounding-box CENTRE
+  (`x + width/2`, `y + height/2`), no flip. The task brief anticipated a y-flip for SVG coords;
+  the research trail: the authoritative spec text could not be fetched in this environment
+  (sbml.org serves a JS shell; the Wayback Machine was offline; GitHub raw access blocked), the
+  library's own docs do not state the orientation, and the fixture data is orientation-neutral
+  (the compartment glyph is symmetric). The choice rests on the consumers: the layout package's
+  glyphs are consumed as-is by SVG renderers (the F-PKG view draws them unflipped and the result is
+  a faithful picture of the stored boxes), and Cytoscape's coordinate space is also y-down — so
+  "Use model layout" and the layout drawing agree BY CONSTRUCTION (both place a node at the same
+  stored point). The mapping is ONE pure function (`lib/modelLayout.ts::boxCenter` +
+  `modelLayoutPositions`) with an exact-match unit test on the library's layout fixture — should
+  the maintainer's knowledge contradict the convention, the reversal is a one-line change in
+  `boxCenter` plus the test's expected values, and nothing else in the app moves.
+- **The text-glyph placement rule**: a text glyph is placed at the CENTRE of the glyph it references
+  (`layout:graphicalObject`) when the reference resolves, else at its own box, else unplaced and
+  counted. Provenance: the library's layout fixture stores degenerate placeholder boxes (every text
+  glyph's box is `(0,0,40,20)`) while its references are meaningful; a tool-written file with real
+  boxes renders the same either way (its text boxes sit next to their glyphs). Recorded so the rule
+  is a decision, not an accident.
+- **Faithfulness accounting**: a curve segment whose `xsi:type` is unknown (or carries no Bezier
+  points) degrades to a line between start and end and is COUNTED (`degradedSegments` — the view
+  reports it); a glyph without a usable position is unplaced and counted; reference glyphs carry no
+  geometry of their own (the package stores none), so the drawing does NOT invent edges between
+  them — the curve stored on the reaction glyph is the diagram's connection, and that is what is
+  drawn.
+
+## D38 — the graph exports: the app serialises the SVG itself; the PNG rasterises that same SVG
+
+**Date:** 2026-12-15 (task C7, GC7). **Status:** taken.
+
+- **Cytoscape's core has no SVG export** (its canvas renderer exports PNG/JPEG via `cy.png()`);
+  the F-NET SVG export is therefore the app's own serializer (`lib/networkSvg.ts`): a pure,
+  deterministic function over the SAME graph model and the SAME positions the canvas shows
+  (node groups marked `data-node-id`/`data-node-kind`, edges marked `data-edge-role`, modifier
+  edges dashed, the issue overlay as a red ring AND a `⚠` label suffix — colour is never the only
+  carrier, §10.3). Determinism is what makes the download test's content assertions exact.
+- **The PNG rasterises that same SVG** (`lib/svgRasterize.ts`: a `data:image/svg+xml` URL — the CSP
+  already allows `img-src data:` — decoded by an `Image`, drawn on a 2× canvas, `toBlob`). The two
+  exports cannot drift: same graph, same positions, same file content modulo encoding.
+- **The registry** (`lib/graphExport.ts`): the mounted graph component registers its exporter; the
+  Export menu (C4 part 2's entries — wired now) and the network toolbar's buttons call the store's
+  `exportGraphSvg`/`exportGraphPng`, which download through the existing `lib/download.ts` (the new
+  `downloadBlobFile` for the binary half). With no graph mounted the menu entries are DISABLED with
+  an honest tooltip ("open the network view first") — the C4 part 2 rule kept — and the store's
+  actions raise the `exportNotice` banner as the belt-and-braces path.
+- **The `speciesRefsOf` modifier fix (a C1B bug C7 exposed)**: the worker's reaction equation data
+  read only `<speciesReference>` elements, silently dropping every `<modifierSpeciesReference>` —
+  the F-TABLES `[E]` suffix had never fired on a real document, and the network view's modifier
+  edges would have been missing. Fixed in `lib/elementData.ts` (both element names accepted); the
+  sweep test's derived counts and the e2e's 9-edge pin cover it. Recorded here because it changes
+  the equation column's output on documents with modifiers (for the better — the spec's own
+  example).

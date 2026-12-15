@@ -35,8 +35,9 @@ biodivine-sbml-workbench/
 │                                  list them in docs/ARCHITECTURE.md").
 ├── scripts/
 │   ├── build-wasm.sh              wasm-pack build --target web --release → web/src/wasm-pkg
-│   ├── check-budgets.mjs          the bundle-size budget gate (SPEC §10.3; JS < 400 KB gz,
-│   │                              wasm < 900 KB gz)
+│   ├── check-budgets.mjs          the bundle-size budget gate (SPEC §10.3; INITIAL JS < 400 KB
+│   │                              gz — the entry closure + the worker chunk, the lazy chunks
+│   │                              reported not budgeted, decision D34 — and wasm < 900 KB gz)
 │   └── verify.sh                  every SPEC §11.2 gate, skip-reporting style of the library's
 ├── web/
 │   ├── index.html                 CSP: script-src 'self' 'wasm-unsafe-eval' (SPEC §10.3);
@@ -91,16 +92,35 @@ biodivine-sbml-workbench/
 │   │   │   │                      System Access write path + the download fallback
 │   │   │   ├── issueExport.ts     the shared validation-report export (the panel's buttons and
 │   │   │   │                      the Export menu call this one implementation — no drift)
-│   │   │   └── tableExport.ts     the table CSV export (C4 part 2, §4e, D28): WYSIWYG cell text,
-│   │   │                          the paged collector with the 10 000-row cap + honest truncation
+│   │   │   ├── tableExport.ts     the table CSV export (C4 part 2, §4e, D28): WYSIWYG cell text,
+│   │   │   │                      the paged collector with the 10 000-row cap + honest truncation
+│   │   │   ├── networkGraph.ts    the C7 reaction-network builder (§4h): the pure graph + the
+│   │   │   │                      filters + the search + the currency default (D36)
+│   │   │   ├── modelLayout.ts     the C7 "Use model layout" position mapping (§4h, D37): glyph
+│   │   │   │                      boxes → node centres, the exact-match-tested pure function
+│   │   │   ├── networkSvg.ts      the C7 graph SVG export (§4h, D38): pure, deterministic,
+│   │   │   │                      marked (Cytoscape's core has no SVG export)
+│   │   │   ├── svgRasterize.ts    the C7 PNG path (§4h, D38): the same SVG, rasterised 2×
+│   │   │   ├── graphExport.ts     the C7 exporter registry (§4h): the mounted graph registers;
+│   │   │   │                      the Export menu + the toolbar read it
+│   │   │   ├── layoutWalk.ts      the C7 worker-side layout walk (§4h, D36): listOfLayouts →
+│   │   │   │                      plain JSON (also in tsconfig.worker.json's include list)
+│   │   │   └── layoutDrawing.ts   the C7 layout-drawing builder (§4h, D37): faithful SVG,
+│   │   │                          DOM-built, with the degraded/unplaced accounting
 │   │   ├── components/            TopBar, WorkerStatusChip, ExamplesGallery, ErrorBanner,
 │   │   │                          GroupTableView, Navigator, StatusBar + IssuesPanel (C2),
 │   │   │                          EditableAttribute (the inspector's editable form field,
 │   │   │                          C4 part 1; the reference pickers of C6, §4g),
 │   │   │                          CreateObjectDialog + ConfirmDialog (C4 part 1),
 │   │   │                          RenameDialog (the rename refactoring of C6, §4g),
-│   │   │                          ExportMenu + SaveNoticeDialog (C4 part 2, §4e)
-│   │   ├── views/                 WelcomeView, OverviewView, GroupView, InspectorPane
+│   │   │                          ExportMenu + SaveNoticeDialog (C4 part 2, §4e; the graph
+│   │   │                          entries wired at C7, §4h),
+│   │   │                          NetworkGraphCanvas (the C7 Cytoscape component — the only
+│   │   │                          importer of `cytoscape`, §4h; lazy-loaded, D30/D34)
+│   │   ├── views/                 WelcomeView, OverviewView, GroupView, InspectorPane,
+│   │   │                          NetworkView + LayoutDrawingView (the C7 view routes §4h,
+│   │   │                          both lazy boundaries)
+│   │   ├── types/                 cytoscape-fcose.d.ts (the fcose package ships no types)
 │   │   ├── math/                  the F-MATH display layer (task C3): renderMath.ts (MathNode
 │   │   │                          JSON → presentation MathML, DOM-built — injection-free),
 │   │   │                          operatorTable.ts (the closed operator/constant/csymbol sets
@@ -665,6 +685,97 @@ does not rewrite) and `e2e/fixtures/qual_transition_selfauthored.xml` (the packa
 (pinned by the worker unit test for the comp one); neither copies a third-party document, so no
 licence chain applies (the comp SHAPE mirrors the library's typed-test fixture, whose provenance
 the library records).
+
+## 4h. The network view and the layout drawing (SPEC §8 F-NET / F-PKG layout — as built at C7)
+
+The two view routes of task C7: the reaction network (`#/network`) and the stored-layout drawing
+(`#/layout`), both lazy-loaded boundaries (the network view pulls Cytoscape.js + fcose — §4.2's
+decided stack — in a chunk that stays out of the initial bundle, decisions D30/D34).
+
+**The protocol.** `read.layout` answers `{ revision, present, layouts }`: every `<layout>` of the
+document's `<listOfLayouts>`, as plain JSON — the glyphs (compartment/species/reaction/text/
+general) with their bounding boxes, reference glyphs and curves, the coordinate values crossing
+exactly as stored (decision D37). `present: false` is a fact about the document, never an error.
+The read is a STRUCTURAL WALK (`lib/layoutWalk.ts`, run by `DocumentSession.layout()`, decision
+D36): like the outline walk (D9) it answers for every document the library reads, it handles the
+`xsi:type`-polymorphic curve segments uniformly, and it reads the layout-namespaced attributes by
+local name + namespace URI (`attributes()` — the `identifierOf` pattern; `attribute(name)` cannot
+see `layout:x`). The typed layout classes ARE bound in the sys crate; the walk is a design choice,
+not friction (D36).
+
+**The graph builder and its counting convention** (`lib/networkGraph.ts`, pure — the unit test
+derives the expected counts from the same `read.list` data for every bundled example with
+reactions, never hardcoded; the convention below is the contract C8's package views and the final
+sweep must use):
+
+- one **species node** per species in `listOfSpecies` (an undeclared species gets NO node — a
+  reference to one counts as an unresolved reference, never as a node);
+- one **reaction node** per reaction in `listOfReactions`;
+- one **compartment compound node** per compartment in `listOfCompartments`; a species whose
+  `compartment` names a declared compartment is a child of that compound, otherwise it sits at the
+  graph root;
+- one **edge per `speciesReference`** (and `modifierSpeciesReference`) whose species resolves:
+  reactant→reaction, reaction→product, modifier→reaction (the modifier edges render dashed).
+  Parallel references are parallel edges, never merged;
+- a reference whose species is absent or undeclared is counted (`unresolvedReferences`) and gets
+  no edge;
+- node ids are namespaced (`species:<sid>`, `reaction:<sid>`, `compartment:<sid>`) — an SBML `id`
+  can never contain a colon, so the namespace cannot collide.
+
+The graph data comes from one `read.list` request per group at a 100 000-row cap (§4.4's bulk-read
+allowance; a document over the cap gets the honest truncation note). The issue overlay reuses the
+table's counting (`issueCountsByRowPath`, decision D18): a node carries an issue when its element
+or anything inside it does.
+
+**"Use model layout"** (`lib/modelLayout.ts`, pure — the exact-match unit test on the library's
+`test-inputs/test-layout/layout_example.xml` pins it): a node's position is the CENTRE of its
+glyph's bounding box, the values crossing exactly as stored — no flip (the coordinate-convention
+research and the one-line reversal point are decision D37). The toggle is offered only when the
+document stores usable glyph positions; nodes without a glyph keep the fcose position underneath
+(the view reports the coverage honestly). The fcose runs are seeded (`seed: 42`, `animate: false`)
+so the same graph lays out the same way — the screenshots and the e2e's click positions depend on
+it.
+
+**Selection sync** (decision D36): a graph-node click navigates to the object route (the inspector
+follows; the central pane shows the object's group table — D16) and the store's `graphSelection`
+remembers the node, so returning to `#/network` re-highlights it. The view's component list
+(the keyboard-accessible surface — D35) highlights WITHOUT navigating; its "open" link navigates.
+The filters: hide-species and hide-currency-metabolites toggles (view-local) over the persisted
+editable currency list (store + localStorage, D36); search highlights matches additively.
+
+**The exports** (decision D38): the network view's SVG is the app's OWN serializer
+(`lib/networkSvg.ts` — pure, deterministic, marked `data-node-id`/`data-node-kind`/
+`data-edge-role`; Cytoscape's core has no SVG export), and the PNG rasterises that same SVG
+(`lib/svgRasterize.ts`, 2× canvas). The mounted graph registers its exporter in the
+`lib/graphExport.ts` registry; the Export menu's graph entries (C4 part 2's — wired now) and the
+toolbar buttons call the store's actions, which download through `lib/download.ts` (the new
+`downloadBlobFile`). With no graph mounted the menu entries are disabled with an honest tooltip.
+
+**The layout drawing** (decision D37): plain SVG built with `createElementNS`
+(`lib/layoutDrawing.ts`), NOT Cytoscape — a faithful rendering of the STORED geometry (glyph boxes
+at their stored coordinates, curves segment by segment with the degraded-segment accounting, text
+glyphs at the glyphs they reference). The view reports the honest counts (glyphs per kind, curves,
+unplaced, degraded) and the empty state for a document without layout content.
+
+**The e2e debug handle** (decision D35; the `window.sbmlWorkbench` precedent, D26):
+`window.sbmlNetworkGraph` — `nodeScreenPosition(nodeId)`, `panToNode(nodeId)`,
+`selectedNodeId()`, `nodeCount()`. Read-only geometry/state queries so the e2e can click a node
+like a user and assert the highlight; never a write path.
+
+**The C1B equation-data fix (a C7 discovery).** `lib/elementData.ts`'s `speciesRefsOf` read only
+`<speciesReference>` elements, silently dropping every `<modifierSpeciesReference>`: the F-TABLES
+`[E]` suffix had never fired on a real document. Fixed (both element names accepted); the reaction
+table's equation column and the network view's modifier edges read the corrected data.
+
+**The module map additions.** `web/src/lib/`: `networkGraph.ts` (the builder + the filters + the
+search + the currency default), `modelLayout.ts` (the position mapping), `networkSvg.ts` (the SVG
+export), `svgRasterize.ts` (the PNG path), `graphExport.ts` (the registry), `layoutWalk.ts` (the
+worker-side layout walk — also in `tsconfig.worker.json`'s include list), `layoutDrawing.ts` (the
+drawing builder). `web/src/components/NetworkGraphCanvas.tsx` (the Cytoscape component — the only
+importer of `cytoscape`). `web/src/views/NetworkView.tsx`, `web/src/views/LayoutDrawingView.tsx`
+(both lazy). `web/src/types/cytoscape-fcose.d.ts` (the fcose package ships no types). Deps:
+`cytoscape`, `cytoscape-fcose` (project-local, no CDN — §10.3). `vite.config.ts` carries
+`build.manifest: true` (the budget gate reads it, D34).
 
 ## 5. Build and gates
 

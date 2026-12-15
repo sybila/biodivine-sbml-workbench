@@ -307,3 +307,63 @@ test('no serious or critical axe violations in the reference states (task C6)', 
     JSON.stringify(deleteSerious),
   ).toEqual([]);
 });
+
+test('no serious or critical axe violations in the network and layout-drawing states (task C7)', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page
+    .getByTestId('file-input')
+    .setInputFiles(
+      new URL('./fixtures/network_metabolites_selfauthored.xml', import.meta.url).pathname,
+    );
+  await expect(page.getByTestId('summary-level')).toBeVisible({ timeout: 20_000 });
+
+  // The reaction-network view: the toolbar's labelled controls, the aria-live summary, the
+  // component list (the keyboard-accessible selection surface — decision D35) and the canvas,
+  // which is aria-hidden (a canvas graph is not keyboard-reachable by nature; the claim the app
+  // makes is the one D35 records, never more).
+  await page.getByTestId('nav-network').click();
+  await expect(page.getByTestId('network-summary')).toBeVisible({ timeout: 20_000 });
+  await expect
+    .poll(() => page.getByTestId('network-graph-canvas').isVisible(), { timeout: 20_000 })
+    .toBe(true);
+  const networkState = await new AxeBuilder({ page }).analyze();
+  const networkSerious = networkState.violations.filter(
+    (violation) => violation.impact === 'serious' || violation.impact === 'critical',
+  );
+  expect(
+    networkSerious.map((violation) => violation.id),
+    JSON.stringify(networkSerious),
+  ).toEqual([]);
+
+  // The layout-drawing view (the honest empty state of this document, then the drawn state of
+  // the layout fixture).
+  await page.getByTestId('nav-layout').click();
+  await expect(page.getByTestId('layout-view-none')).toBeVisible({ timeout: 20_000 });
+  const layoutNoneState = await new AxeBuilder({ page }).analyze();
+  const layoutNoneSerious = layoutNoneState.violations.filter(
+    (violation) => violation.impact === 'serious' || violation.impact === 'critical',
+  );
+  expect(
+    layoutNoneSerious.map((violation) => violation.id),
+    JSON.stringify(layoutNoneSerious),
+  ).toEqual([]);
+
+  await page
+    .getByTestId('file-input')
+    .setInputFiles(new URL('./fixtures/layout_example_library.xml', import.meta.url).pathname);
+  await expect(page.getByTestId('summary-level')).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId('nav-layout').click();
+  await expect(page.getByTestId('layout-svg-host').locator('svg')).toBeVisible({
+    timeout: 20_000,
+  });
+  const layoutState = await new AxeBuilder({ page }).analyze();
+  const layoutSerious = layoutState.violations.filter(
+    (violation) => violation.impact === 'serious' || violation.impact === 'critical',
+  );
+  expect(
+    layoutSerious.map((violation) => violation.id),
+    JSON.stringify(layoutSerious),
+  ).toEqual([]);
+});
