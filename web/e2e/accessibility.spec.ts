@@ -71,3 +71,51 @@ test('no serious or critical axe violations in the table and inspector states (t
     JSON.stringify(inspectorSerious),
   ).toEqual([]);
 });
+
+test('no serious or critical axe violations with the issues drawer open (task C2)', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page
+    .getByTestId('file-input')
+    .setInputFiles(
+      new URL('../public/examples/cholesterol_metabolism_and_atherosclerosis.xml', import.meta.url)
+        .pathname,
+    );
+  await expect(page.getByTestId('status-issue-count')).toHaveText(
+    /300 issues found by the checks this library implements/,
+    { timeout: 20_000 },
+  );
+
+  // The drawer open, grouped by severity: the severity chips carry icon + label + count (never
+  // colour alone), the filters are labelled, and the issue rows are a list.
+  await page.getByTestId('issues-toggle').click();
+  await expect(page.getByTestId('issues-panel')).toBeVisible();
+  await expect(page.getByTestId('issue-row').first()).toBeVisible();
+
+  const drawerState = await new AxeBuilder({ page }).analyze();
+  const drawerSerious = drawerState.violations.filter(
+    (violation) => violation.impact === 'serious' || violation.impact === 'critical',
+  );
+  expect(
+    drawerSerious.map((violation) => violation.id),
+    JSON.stringify(drawerSerious),
+  ).toEqual([]);
+
+  // The raw-XML gutter state too (the marked lines carry accessible names).
+  await page
+    .locator('[data-testid="issue-row"] [data-testid="issue-element-link"]')
+    .first()
+    .click();
+  await expect(page.getByTestId('inspector-form')).toBeVisible({ timeout: 10_000 });
+  await page.getByTestId('inspector-rawxml').locator('summary').click();
+  await expect(page.getByTestId('rawxml-gutter-note')).toBeVisible({ timeout: 15_000 });
+  const gutterState = await new AxeBuilder({ page }).analyze();
+  const gutterSerious = gutterState.violations.filter(
+    (violation) => violation.impact === 'serious' || violation.impact === 'critical',
+  );
+  expect(
+    gutterSerious.map((violation) => violation.id),
+    JSON.stringify(gutterSerious),
+  ).toEqual([]);
+});

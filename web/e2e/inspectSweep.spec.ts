@@ -93,10 +93,28 @@ test.describe('F-INSPECT: the inspector sweep (spec section 8)', () => {
       const kinds = new Set<string>();
       for (const js of groups) {
         await page.locator(`[data-testid="outline"] [data-testid="group-${js}"]`).click();
+        // The click resolves BEFORE the hashchange reaches the store: wait for the navigator to
+        // mark this group current (the store's route has moved) so the waits below apply to the
+        // NEW table, not to the previous one that is still mounted for a moment.
+        await expect(
+          page.locator(`[data-testid="outline"] [data-testid="group-${js}"]`),
+        ).toHaveAttribute('aria-current', 'true', { timeout: 15_000 });
         await expect(page.getByTestId('group-table')).toBeVisible({ timeout: 10_000 });
         // Wait for the page to settle (the first page is a worker request; reading the row
         // count mid-flight would misreport an empty group).
         await expect(page.getByTestId('table-loading')).toHaveCount(0, { timeout: 15_000 });
+        // The virtualised table renders its rows only once the scroll window has been MEASURED
+        // (an async ResizeObserver step that can lag seconds under parallel load — a latent race
+        // exposed by task C2's re-render fan-out). Wait for one of the table's honest settled
+        // states — the empty notice, the error notice, or at least one rendered row — so that a
+        // row count of 0 truly means "empty group" and not "not measured yet".
+        await expect(
+          page
+            .locator(
+              '[data-testid="table-empty"], [data-testid="table-error"], [data-testid="table-row"]',
+            )
+            .first(),
+        ).toBeVisible({ timeout: 15_000 });
         const rows = page.getByTestId('table-row');
         const rowCount = await rows.count();
         if (rowCount === 0) {
