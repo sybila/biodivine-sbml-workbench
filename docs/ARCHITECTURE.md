@@ -161,6 +161,10 @@ biodivine-sbml-workbench/
 │   │   │                          two indexed sides → added/removed/changed with attribute-
 │   │   │                          level differences; matching by id/metaid/path, duplicate ids
 │   │   │                          positional + reported (tsconfig.worker.json include list)
+│   │   │   ├── shareLink.ts       the C10.1.2 pure share-link logic (§4o, D58/D59): the
+│   │   │                          `#share-` fragment scheme, hand-written base64url, the
+│   │   │                          CompressionStream gzip bridge and the 204 800-byte threshold
+│   │   │                          (the GZIP artifact, not the fragment)
 │   │   │   └── qualGraph.ts       the C8 qual regulatory-graph builder (§4i, D39): the pure
 │   │   │                          circle layout + the edge geometry (D37 precedent: plain SVG,
 │   │   │                          never Cytoscape)
@@ -176,6 +180,8 @@ biodivine-sbml-workbench/
 │   │   │                          SettingsDialog + RestorePromptDialog + NotesEditor (C9, §4k),
 │   │   │                          ApiPeekPanel + RemoteOpenDialog + WalkthroughPanel (the C9
 │   │   │                          part 2 surfaces, §4l; the walkthrough's chip too),
+│   │   │                          ShareLinkDialog (the C10.1.2 F-SHARE dialog, §4o, D58–D60;
+│   │   │                          a lazy boundary),
 │   │   │                          NetworkGraphCanvas (the C7 Cytoscape component — the only
 │   │   │                          importer of `cytoscape`, §4h; lazy-loaded, D30/D34)
 │   │   ├── views/                 WelcomeView, OverviewView, GroupView, InspectorPane,
@@ -1204,6 +1210,46 @@ worker chunk, +1.2 KB).
   difference, the malformed marker the C1B pattern). The view copy states the invariant instead
   of implying otherwise ("the open document is not changed, gets no history entry and is not
   autosaved").
+
+## 4o. Share links (SPEC §8 F-SHARE, P2 — as built at C10.1.2)
+
+The share link carries the whole document in the URL **fragment** — no server ever sees it
+(decisions D58/D59/D60; spec section 10.3's privacy rule holds: the privacy audit stays green
+because a fragment is stripped from the request line, and the share e2e records the share-open
+page making no cross-origin request).
+
+- **The pure logic** (`lib/shareLink.ts`, main-thread entry chunk — it is ~1 KB gz and the
+  bootstrap needs it at load): the `#share-<base64url(gzip(serialisation))>` fragment scheme;
+  hand-written base64url (unpadded RFC 4648 §5; a non-zero leftover tail is refused, never
+  guessed); the `CompressionStream('gzip')`/`DecompressionStream` bridge (no bundled library —
+  D58); the threshold `decideShareSize` — the **gzip byte count** of the serialisation, strictly
+  under 204 800 bytes (the base64url fragment is ~4/3 larger and is NOT what the threshold
+  measures).
+- **The write path.** The File menu's "Copy share link…" entry opens the lazy `ShareLinkDialog`
+  (the D34 accounting: the dialog is a chunk of its own; the pure logic stays in the entry). The
+  dialog asks the store's `computeShareLink()`, which serialises through the existing
+  `session.serialize` request (no new worker message — the protocol stays at 39) and compresses
+  on the main thread. Accepted: the dialog shows the compressed size, the spec's warning ("anyone
+  with this link can read the model") and the link in a selectable field; the Copy button writes
+  the clipboard with an honest select-and-copy fallback (D60). Refused (over the threshold): the
+  refusal shows the compressed size in bytes and KB; no link is created.
+- **The read path is an INITIAL-LOAD bootstrap, not a navigation** (the GM2 reopen-race lesson):
+  on mount the app checks `location.hash` once; a `#share-` payload goes through
+  `bootstrapShareLink()` — decode, then the ORDINARY open path (validation, outline,
+  recent-files record `shared-model.xml` all come with it). The router (`lib/hashRoute.ts`) never
+  parses the fragment (an unrecognised hash is the welcome route) and `navigate()` never writes
+  it. On success the open path REPLACES the fragment with `#/overview` (`replaceState` — no
+  history entry); on any failure (bad base64url, non-gzip, or a payload that decodes but is not
+  well-formed SBML — the open path's parse error reports that with the parser's wording) the
+  fragment is cleared too and an honest error dialog shows; the app stays usable. A failed
+  bootstrap never leaves the payload in the URL; a refresh after a share open shows the welcome
+  screen (an unedited document has no autosave record — the same behaviour as opening any file
+  without editing it).
+- **The e2e** (`e2e/share.spec.ts`): the near-threshold round trip (the generated
+  high-entropy document at 99.5% of the limit — the generator `web/scripts/generate-share-model.mjs`
+  is deterministic and in-process, D60), the oversized refusal with the size shown, the three
+  corrupt-payload cases, the clipboard (the real permission granted, D60), ordinary navigation
+  after a share open, the refresh consistency and the no-cross-origin-request check.
 
 ## 5. Build and gates
 
