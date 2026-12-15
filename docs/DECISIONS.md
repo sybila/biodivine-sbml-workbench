@@ -994,3 +994,102 @@ packages whose rule demands `"false"`).
   a URI the document does not bind is an honest refusal. The inspector's package fields
   (`fbc:charge`, `qual:compartment`, ...) are editable through the same form; the e2e and the
   worker tests pin the set/clear round trip.
+
+## D45 — the notes editor is the spec's lighter allowed shape; the recent-files snapshot has a cap; the restore record stays until the work is saved
+
+**Date:** 2026-12-16 (task C9 part 1, GC9A). **Status:** taken.
+
+- **The notes editor** (SPEC §8 F-EDIT "Edit notes (P1)"): the spec allows "a minimal rich-text
+  editor that produces valid XHTML in the XHTML namespace, or a plain textarea for XHTML source
+  with live preview". This takes the LIGHTER allowed shape — a plain textarea holding the
+  `<notes>` CONTENT plus a DOMPurify-sanitised live preview (`NotesEditor`). Reasons: the editor
+  stays inside the initial bundle (no second rich-text dependency), the XHTML the user writes is
+  exactly the XHTML that is stored (no transformation to audit), and the sanitising rule (render
+  time, never store time) stays the single rule the read-only path already follows. The
+  round-trip fidelity is the helper's job: the source is parsed as a fragment, unqualified
+  elements land in the XHTML namespace, and the `<notes>` declaration is ensured so
+  serialise → re-open → serialise is byte-stable (pinned by `tests/workerSetNotes.test.ts`).
+- **The recent-files snapshot cap**: the spec's list entry is "(name, size, date, snapshot)" and
+  F-OPEN admits files up to 20 MB — storing ten snapshots of multi-megabyte models is a quota
+  hazard for a convenience feature. An entry whose snapshot exceeds `RECENT_SNAPSHOT_MAX_CHARS`
+  (2 M UTF-16 code units) is recorded WITHOUT its text, with the honest reason shown in the menu
+  (the entry cannot be reopened; the user opens the file itself). Name, size and date are always
+  recorded.
+- **The restore record's lifetime**: the autosave record is written debounced (2 s) after every
+  moved edit, and CLEARED by a successful save (the work is saved — nothing unsaved remains).
+  Restoring opens the snapshot but does NOT clear the record (the work is open, still unsaved —
+  the next start offers it again; the prompt is honest about that). Discarding deletes it.
+  Dismissing (Escape) keeps it. The alternative — clearing on restore — would silently drop the
+  only copy of unsaved work if the user then closed the tab without saving.
+
+## D46 — persistence storage: a hand-written IndexedDB facade, settings under one localStorage prefix
+
+**Date:** 2026-12-16 (task C9 part 1, GC9A). **Status:** taken.
+
+- **The storage layout**: one IndexedDB database (`sbml-workbench`, version 1) with two
+  single-record stores — `autosave` (key `current`) and `recentFiles` (key `entries`, the whole
+  list as one record: ten entries, written as a unit, no cross-record consistency to maintain).
+  The wrapper is hand-written and tiny (~150 lines): no dependency for two stores. Settings live
+  in `localStorage` under the single prefix `sbml-workbench:` (the label-mode and
+  currency-metabolite keys predate it, D19/D38; the theme, the validation switch and the debounce
+  join it). "Clearing local data" (SPEC §8 F-SETTINGS) wipes BOTH stores and EVERY prefixed key —
+  and resets the in-memory settings to their defaults, so the session starts from the defaults
+  without a reload. The `sessionStorage` save-notice flag is deliberately NOT wiped (it is a
+  per-tab-session UI flag, not stored data).
+- **The backend is an interface** (`LocalDataBackend`): the unit tests drive an in-memory fake of
+  the same facade logic (trim, dedupe, cap, wipe), the e2e drives the real IndexedDB in the
+  browser. A browser that refuses IndexedDB (private mode) degrades to "nothing stored / not
+  stored" — the app keeps working; the persistence features are simply unavailable, honestly.
+- **The autosave IS the last good serialisation**: it is written from the very `session.serialize`
+  the snapshot history and the save path use (the advisor's persistence-fidelity condition — the
+  restore test asserts content equality against the pre-reload serialisation, not "something
+  restores").
+
+## D47 — the timing budgets: medians of fresh-context samples, the debounce inside the fixture window, a strict port
+
+**Date:** 2026-12-16 (task C9 part 1, GC9A). **Status:** taken. (Full methodology in
+`scripts/check-perf-budgets.mjs`'s header and ARCHITECTURE §4k.)
+
+- **TTI** (SPEC §10.3: "time to interactive under 2.5 s on a cold load from a local server"):
+  metric = `performance.now()` (zero = the navigation start, `timeOrigin`) at the moment the
+  worker status chip first reads "worker ready" — the chip renders with the app shell, so it means
+  BOTH shell-on-screen and worker-serving-requests, the first moment the user can act. The
+  measurement carries at most one `waitForFunction` polling frame (~16 ms) of latency, recorded as
+  variance. 2 warmup loads discarded; 5 samples, each in a FRESH browser context (contexts do not
+  share the HTTP cache — "cold" is per sample); the gate checks the MEDIAN (the mean would let one
+  outlier decide); every sample plus min/max is printed. No retries: a slow sample stays slow in
+  the record.
+- **The 320 KB open+validate** (SPEC §10.3: "opening and validating the 320 KB example under 1 s"):
+  UI-observed — from the file input's `change` event (a capture-phase listener that fires before
+  the app's React-delegated handler: the clock starts at the USER action) to the status bar's
+  issue count first rendering. The automatic validation's debounce (400 ms by default) is INSIDE
+  the window on purpose: it is part of what the user waits for. 1 warmup cycle discarded; 3
+  samples in fresh contexts; median checked.
+- **The environment is strict**: `vite preview --port 4187 --strictPort` serves `web/dist`; a
+  taken port FAILS the script with a message instead of quietly moving (a measurement against a
+  different server is not a measurement). The server is spawned as a direct child (not through
+  `npx`) and killed in `finally` — an orphan holding the stdio pipes would keep the gate process
+  alive.
+- **Environment sensitivity is recorded, never masked**: both budgets are hardware-sensitive (the
+  spec's own §2 numbers were taken on different hardware). A breach fails the gate and is reported;
+  thresholds are never loosened silently. This machine's measured figures and their headroom are
+  recorded in `docs/PROGRESS.md` (task C9 row).
+
+## D48 — the validation settings: OFF never hides the Validate button; the debounce clamps to [100, 2000] ms
+
+**Date:** 2026-12-16 (task C9 part 1, GC9A). **Status:** taken.
+
+- **Validation on/off** (SPEC §8 F-SETTINGS): OFF stops the AUTOMATIC runs (after open, after each
+  edit transaction) — `scheduleValidation` schedules nothing. The top bar's Validate button always
+  runs on demand: the setting never hides a way to check, and the status bar keeps saying what it
+  knows honestly. The switch persists (`sbml-workbench:validation-enabled`).
+- **The debounce interval**: clamped to [`VALIDATION_DEBOUNCE_MIN_MS`, `VALIDATION_DEBOUNCE_MAX_MS`]
+  = [100, 2000] ms (`clampValidationDebounce`; NaN/non-finite falls back to the 400 ms default).
+  Below ~100 ms the debounce stops being a debounce on fast machines; above 2 s the validation
+  lags visibly behind the edit — a pathological configuration is refused (the input shows the
+  CLAMPED value after commit, so the field never lies about what is stored). The advisor's
+  condition asked for exactly this clamp.
+- **Both settings take effect live** (the scheduling path reads the store at trigger time) and
+  persist across reload; the e2e proves the on/off path with the worker request counter (no
+  `validate` message after an edit while OFF; the button still produces one) and the clamp through
+  the input's committed values.
