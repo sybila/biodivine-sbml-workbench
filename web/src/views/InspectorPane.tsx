@@ -112,6 +112,7 @@ function InspectorBody({
   // surfaces).
   if (
     route.view === 'overview' ||
+    route.view === 'about' ||
     route.view === 'network' ||
     route.view === 'layout' ||
     route.view === 'package' ||

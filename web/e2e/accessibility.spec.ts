@@ -543,3 +543,22 @@ test('no serious or critical axe violations in the C9 states, light and dark (ta
     await analyze(`notes editor (${theme})`);
   }
 });
+
+test('no serious or critical axe violations on the About page (task C9 part 2)', async ({
+  page,
+}) => {
+  // The "About this library" page (F-SHOWCASE) renders without a document; wait for its runtime
+  // data (the compiled version and the rule table) so the analysis covers the rendered state.
+  await page.goto('/#/about');
+  await expect(page.getByTestId('about-library-version')).toContainText(/\d+\.\d+\.\d+/, {
+    timeout: 20_000,
+  });
+  await expect(page.getByTestId('about-rule-coverage').locator('li').first()).toBeVisible({
+    timeout: 20_000,
+  });
+  const state = await new AxeBuilder({ page }).analyze();
+  const serious = state.violations
+    .filter((violation) => violation.impact === 'serious' || violation.impact === 'critical')
+    .map((violation) => violation.id);
+  expect(serious).toEqual([]);
+});

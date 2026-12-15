@@ -50,6 +50,7 @@ export function TopBar({
   const undo = useWorkbench((state) => state.undo);
   const redo = useWorkbench((state) => state.redo);
   const hasDocument = useWorkbench((state) => state.document !== null);
+  const navigate = useWorkbench((state) => state.navigate);
   const saving = useWorkbench((state) => state.saving);
   const requestSave = useWorkbench((state) => state.requestSave);
   // The recent-files list and the settings entry (task C9; spec section 8 F-PERSIST/F-SETTINGS).
@@ -274,6 +275,14 @@ export function TopBar({
         onClick={() => setSettingsOpen(true)}
       >
         ⚙
+      </button>
+      <button
+        type="button"
+        data-testid="about-button"
+        title="About this library — what biodivine-lib-sbml is, the version compiled into this app, the rule coverage and how the app uses the library (spec section 8, F-SHOWCASE)"
+        onClick={() => navigate({ view: 'about' })}
+      >
+        About
       </button>
       <button
         type="button"

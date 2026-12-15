@@ -50,6 +50,12 @@ const PackageView = lazy(() =>
 const RawPackageView = lazy(() =>
   import('./views/RawPackageView').then((module) => ({ default: module.RawPackageView })),
 );
+// The "About this library" page (task C9 part 2, F-SHOWCASE) is a lazy boundary too: it is one
+// click from the top bar, not the shell, and keeping it out of the entry chunk protects the
+// initial-JS budget (the D30/D34 escape valve; ~37 KB of headroom at the time of writing).
+const AboutView = lazy(() =>
+  import('./views/AboutView').then((module) => ({ default: module.AboutView })),
+);
 
 /** The three panes of the desktop layout; below 900 px the user picks one at a time (tab bar). */
 type PaneTab = 'navigator' | 'main' | 'inspector';
@@ -309,7 +315,9 @@ export function App() {
   // the welcome view shows (and the store's route stays as the URL says, so a reload after the
   // document is gone is honest).
   const effectiveRoute: HashRoute =
-    openDoc === null && route.view !== 'welcome' ? { view: 'welcome' } : route;
+    openDoc === null && route.view !== 'welcome' && route.view !== 'about'
+      ? { view: 'welcome' }
+      : route;
 
   // An object route shows the table of the component group that contains the element (spec section
   // 8 F-VALIDATE: clicking an issue "selects the element in the inspector and scrolls the table");
@@ -371,7 +379,14 @@ export function App() {
           <Navigator onNavigate={(next) => navigate(next)} />
         </aside>
         <main className={`${styles.pane} ${styles.paneMain} pane-main`} id="main">
-          {openDoc === null || effectiveRoute.view === 'welcome' ? (
+          {effectiveRoute.view === 'about' ? (
+            // The "About this library" page (task C9 part 2, F-SHOWCASE): needs NO document —
+            // the compiled version and the rule table come from the wasm module itself — so the
+            // branch comes FIRST and the route survives a document-less session.
+            <Suspense fallback={<p>Loading the About page…</p>}>
+              <AboutView />
+            </Suspense>
+          ) : openDoc === null || effectiveRoute.view === 'welcome' ? (
             <WelcomeView onOpenExamples={() => setGalleryOpen(true)} />
           ) : effectiveRoute.view === 'network' ? (
             // The reaction network (task C7, F-NET): a lazy boundary — Cytoscape + fcose load
