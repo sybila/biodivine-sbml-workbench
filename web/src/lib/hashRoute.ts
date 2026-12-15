@@ -1,0 +1,77 @@
+/**
+ * The URL-hash routing of the workbench (spec section 7.2: "Everything selectable is linkable:
+ * selection is reflected in the URL hash (`#/species/glucose`), so the back and forward buttons
+ * work within a session"). Task C1 (GC1A) defines the scheme and the back/forward behaviour; the
+ * object selection it carries is *rendered* by the inspector, which lands with C1B.
+ *
+ * The scheme (decision D8 in `docs/DECISIONS.md`):
+ *
+ *  - `#/overview` — the model overview dashboard (the default route of an open document);
+ *  - `#/group/<js>` — a component group of the navigator (`species`, `compartments`, ...);
+ *  - `#/object/<kind>/<id>` — one object, addressed by its component kind and its SBML `id`
+ *    (the spec's own example: `#/species/glucose`). The id is URI-encoded.
+ *
+ * Anything else — an empty hash, a malformed route, a route naming a group or object the
+ * document does not have — falls back to `#/overview` when a document is open, and to no route
+ * (the welcome view) when none is. The hash is only ever *assigned*, never replaced, so the
+ * browser's back and forward buttons walk the session's navigation history.
+ */
+
+/** What the hash points at. */
+export type HashRoute =
+  | { view: 'welcome' }
+  | { view: 'overview' }
+  | { view: 'group'; js: string }
+  | { view: 'object'; kind: string; id: string };
+
+/** Parses a `location.hash` into a route. An unparseable hash is the welcome route (the caller
+ *  decides whether an open document promotes it to `#/overview`). */
+export function parseHash(hash: string): HashRoute {
+  const raw = hash.startsWith('#') ? hash.slice(1) : hash;
+  if (raw.length === 0) {
+    return { view: 'welcome' };
+  }
+  const parts = raw.split('/').filter((part) => part.length > 0);
+  if (parts[0] !== undefined && parts[0] === 'overview' && parts.length === 1) {
+    return { view: 'overview' };
+  }
+  if (parts[0] === 'group' && parts.length === 2 && parts[1] !== undefined) {
+    return { view: 'group', js: safeDecode(parts[1]) };
+  }
+  if (
+    parts[0] === 'object' &&
+    parts.length === 3 &&
+    parts[1] !== undefined &&
+    parts[2] !== undefined
+  ) {
+    return { view: 'object', kind: safeDecode(parts[1]), id: safeDecode(parts[2]) };
+  }
+  return { view: 'welcome' };
+}
+
+function safeDecode(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
+/** The hash string for a route (without the leading `#`; `location.hash = ...` adds it). */
+export function formatHash(route: HashRoute): string {
+  switch (route.view) {
+    case 'welcome':
+      return '';
+    case 'overview':
+      return '#/overview';
+    case 'group':
+      return `#/group/${encodeURIComponent(route.js)}`;
+    case 'object':
+      return `#/object/${encodeURIComponent(route.kind)}/${encodeURIComponent(route.id)}`;
+  }
+}
+
+/** `true` when two routes address the same place (used to skip no-op hash writes). */
+export function sameRoute(a: HashRoute, b: HashRoute): boolean {
+  return formatHash(a) === formatHash(b);
+}

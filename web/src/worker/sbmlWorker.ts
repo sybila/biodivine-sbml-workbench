@@ -7,9 +7,10 @@
  * loads the wasm module; this file is the only importer of `../wasm-pkg` in the app.
  *
  * Messages whose implementing task has not landed yet (the edit and history families, and the
- * `read.list`/`read.object`/`read.children`/`read.rawXml`/`read.math`/`read.references` reads)
- * are answered with a typed `notImplemented` error, so the protocol surface is complete from
- * task C0 on (spec section 4.3).
+ * `read.object`/`read.children`/`read.rawXml`/`read.math`/`read.references` reads) are answered
+ * with a typed `notImplemented` error, so the protocol surface is complete from task C0 on
+ * (spec section 4.3). The navigator reads (`read.list`, `read.outline`, `read.search`) landed
+ * with task C1.
  */
 
 import {
@@ -87,11 +88,20 @@ async function dispatch(request: WorkerRequest): Promise<unknown> {
       return { manifest: await session.manifest() };
     case 'read.rules':
       return { rules: await session.rules() };
+    case 'read.outline':
+      return await session.outline();
+    case 'read.list':
+      return await session.list(
+        request.kind,
+        request.options?.offset ?? 0,
+        request.options?.limit ?? 100,
+      );
+    case 'read.search':
+      return await session.search(request.query, request.limit ?? 100);
     case 'validate':
       return { revision: session.currentRevision, issues: session.validate() };
 
     // --- The families whose implementing task has not landed (spec section 9.1) ---------------
-    case 'read.list': // C1 (component tables)
     case 'read.object': // C1 (inspector)
     case 'read.children': // C1
     case 'read.rawXml': // C1

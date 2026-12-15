@@ -10,8 +10,10 @@
  * Both sides validate at the boundary with these zod schemas (spec section 10.3: no unchecked
  * casts of worker responses). The full message set of spec section 4.3 is defined here; the
  * messages whose implementing task has not landed yet (the edit and history families, and the
- * `read.list`/`read.object`/... reads) are accepted by the schema and answered by the worker with
- * a typed `notImplemented` error, so the protocol surface is complete from C0 on.
+ * `read.object`/`read.children`/`read.rawXml`/`read.math`/`read.references` reads) are accepted by
+ * the schema and answered by the worker with a typed `notImplemented` error, so the protocol
+ * surface is complete from C0 on. `read.summary`/`read.manifest`/`read.rules` landed at C0,
+ * `read.list`/`read.outline`/`read.search` at C1 (task GC1A).
  */
 
 import { z } from 'zod';
@@ -124,6 +126,126 @@ export const rulesResultSchema = z.object({
   rules: z.array(ruleInfoSchema),
 });
 
+/* -------------------------------------------------------------------------------------------- */
+/* The navigator reads (task C1): the document outline, a page of one component group, and the
+/* identifier search. All three are derived from the document's structure by the pure module
+/* `src/lib/outline.ts`, which the worker runs on the wasm element tree; the unit test
+/* `tests/outlineCounts.test.ts` pins its counts against the library's typed list lengths.       */
+/* -------------------------------------------------------------------------------------------- */
+
+/** One component group: a `listOf*` container under the model, with its item count. `listName` is
+ *  the XML name (`listOfSpecies`), `js` the manifest-style name without the `listOf` prefix
+ *  (`species`, `compartments`), `itemKind` the element name of the items (`species`), and
+ *  `packageName` the package that contributes the group (`core` for the core lists). */
+export const outlineGroupSchema = z.object({
+  listName: z.string(),
+  js: z.string(),
+  itemKind: z.string(),
+  packageName: z.string(),
+  count: z.number().int().nonnegative(),
+});
+export type OutlineGroup = z.infer<typeof outlineGroupSchema>;
+
+/** How a namespace declaration on the document root classifies: the SBML core, a package the
+ *  library types, a package it deliberately leaves untyped (render, spatial), or anything else
+ *  ("not modelled" — the honest badge of spec section 7.1). */
+export const DECLARATION_KINDS = ['core', 'typed', 'untyped', 'unknown'] as const;
+export const namespaceDeclSchema = z.object({
+  /** The namespace prefix; the empty string for the default `xmlns`. */
+  prefix: z.string(),
+  url: z.string(),
+  classification: z.object({
+    kind: z.enum(DECLARATION_KINDS),
+    packageName: z.string().nullable(),
+  }),
+});
+export type NamespaceDecl = z.infer<typeof namespaceDeclSchema>;
+
+/** One RDF statement of the model annotation: a qualifier element whose child carries an
+ *  `rdf:resource`. `about` is the `rdf:about` of the nearest enclosing `Description`, when there
+ *  is one. The UI turns these into the qualifier → URI lists of spec section 8 F-INSPECT. */
+export const rdfStatementSchema = z.object({
+  qualifier: z.string(),
+  resource: z.string(),
+  about: z.string().nullable(),
+});
+export type RdfStatement = z.infer<typeof rdfStatementSchema>;
+
+/** The model element's identity, as the navigator and overview show it. */
+export const modelMetaSchema = z.object({
+  id: z.string().nullable(),
+  name: z.string().nullable(),
+  metaid: z.string().nullable(),
+});
+export type ModelMeta = z.infer<typeof modelMetaSchema>;
+
+/** The result of `read.outline`: everything the navigator and the overview dashboard need in one
+ *  round trip (spec sections 7.1 and 8 F-OVERVIEW). */
+export const outlineResultSchema = z.object({
+  revision: z.number().int().nonnegative(),
+  /** The `<model>` element's identity, or `null` when the document resolves no model — the
+   *  unmodelled-level case (a Level 1 document resolves none; the `unmodelled-level` lint says
+   *  so in the issue stream). */
+  model: modelMetaSchema.nullable(),
+  groups: z.array(outlineGroupSchema),
+  /** The namespace declarations found on the document root (the `xmlns:` scan of the original
+   *  text, plus the namespaced attributes of the live root), each classified. */
+  declarations: z.array(namespaceDeclSchema),
+  /** The `<notes>` subtree of the model as XML text, or `null`. The UI sanitises it with
+   *  DOMPurify before rendering (spec section 10.3). */
+  notesXml: z.string().nullable(),
+  rdfStatements: z.array(rdfStatementSchema),
+  /** The text-valued terms of the model annotation (`dc:creator`, `dc:date`, ...): the
+   *  creators and dates of spec section 8 F-OVERVIEW "when present". */
+  annotationTexts: z.array(z.object({ term: z.string(), text: z.string() })),
+});
+export type OutlineResult = z.infer<typeof outlineResultSchema>;
+
+/** One row of a component group: an item element with its identity and a handle (spec section
+ *  4.4). `tables` (task C1B) pages through these; the navigator's search returns the same shape. */
+export const listRowSchema = z.object({
+  index: z.number().int().nonnegative(),
+  /** The item's element name (`species`, `reaction`, ...). */
+  kind: z.string(),
+  id: z.string().nullable(),
+  name: z.string().nullable(),
+  metaid: z.string().nullable(),
+  listName: z.string(),
+  path: z.string(),
+  handle: handleSchema,
+});
+export type ListRow = z.infer<typeof listRowSchema>;
+
+/** The result of `read.list`: one page of one component group. */
+export const listResultSchema = z.object({
+  revision: z.number().int().nonnegative(),
+  listName: z.string(),
+  total: z.number().int().nonnegative(),
+  items: z.array(listRowSchema),
+});
+export type ListResult = z.infer<typeof listResultSchema>;
+
+/** One search match (spec section 7.1: fuzzy search by id, name or metaid). */
+export const searchMatchSchema = z.object({
+  listName: z.string().nullable(),
+  kind: z.string(),
+  id: z.string().nullable(),
+  name: z.string().nullable(),
+  metaid: z.string().nullable(),
+  path: z.string(),
+  handle: handleSchema,
+});
+export type SearchMatch = z.infer<typeof searchMatchSchema>;
+
+/** The result of `read.search`. `truncated` says the match list stopped at `limit`. */
+export const searchResultSchema = z.object({
+  revision: z.number().int().nonnegative(),
+  query: z.string(),
+  truncated: z.boolean(),
+  matches: z.array(searchMatchSchema),
+});
+export type SearchResult = z.infer<typeof searchResultSchema>;
+
 /** The result of `history.state`. */
 export const historyStateResultSchema = z.object({
   canUndo: z.boolean(),
@@ -203,6 +325,15 @@ export const readReferencesSchema = z.object({
 });
 export const readManifestSchema = z.object({ requestId, type: z.literal('read.manifest') });
 export const readRulesSchema = z.object({ requestId, type: z.literal('read.rules') });
+
+/** The navigator reads (task C1): the document outline, and the identifier search. */
+export const readOutlineSchema = z.object({ requestId, type: z.literal('read.outline') });
+export const readSearchSchema = z.object({
+  requestId,
+  type: z.literal('read.search'),
+  query: z.string(),
+  limit: z.number().int().positive().optional(),
+});
 
 /** Validate family. */
 export const validateSchema = z.object({ requestId, type: z.literal('validate') });
@@ -290,6 +421,8 @@ export const workerRequestSchema = z.discriminatedUnion('type', [
   readReferencesSchema,
   readManifestSchema,
   readRulesSchema,
+  readOutlineSchema,
+  readSearchSchema,
   validateSchema,
   editSetAttributeSchema,
   editClearAttributeSchema,
@@ -354,6 +487,9 @@ export const resultSchemaByType: Partial<Record<WorkerRequest['type'], z.ZodType
   'read.summary': summaryResultSchema,
   'read.manifest': manifestResultSchema,
   'read.rules': rulesResultSchema,
+  'read.outline': outlineResultSchema,
+  'read.list': listResultSchema,
+  'read.search': searchResultSchema,
   validate: validateResultSchema,
   'history.state': historyStateResultSchema,
 };
@@ -367,6 +503,9 @@ export interface ResultTypeMap {
   'read.summary': z.infer<typeof summaryResultSchema>;
   'read.manifest': z.infer<typeof manifestResultSchema>;
   'read.rules': z.infer<typeof rulesResultSchema>;
+  'read.outline': OutlineResult;
+  'read.list': ListResult;
+  'read.search': SearchResult;
   validate: z.infer<typeof validateResultSchema>;
   'history.state': z.infer<typeof historyStateResultSchema>;
 }

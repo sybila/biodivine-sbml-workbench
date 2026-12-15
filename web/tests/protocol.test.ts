@@ -52,6 +52,8 @@ describe('workerRequestSchema', () => {
       'read.references': { sid: 'glucose' },
       'read.manifest': {},
       'read.rules': {},
+      'read.outline': {},
+      'read.search': { query: 's1' },
       validate: {},
       'edit.setAttribute': { handle: HANDLE, name: 'name', value: 'x' },
       'edit.clearAttribute': { handle: HANDLE, name: 'name' },
