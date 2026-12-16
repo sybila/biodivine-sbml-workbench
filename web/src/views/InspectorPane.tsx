@@ -80,15 +80,23 @@ export function InspectorPane({ route }: { route: HashRoute }) {
   // the object inspector — a dialog rendered inside it would unmount before its outcome view
   // could render. This component stays mounted across route changes, and the dialog renders
   // whatever route the document facts put it behind.
-  const [renameTarget, setRenameTarget] = useState<{ kind: string; id: string } | null>(null);
+  const [renameTarget, setRenameTarget] = useState<{
+    kind: string;
+    id: string;
+    path: string;
+  } | null>(null);
 
   return (
     <>
-      <InspectorBody route={route} onRename={(kind, id) => setRenameTarget({ kind, id })} />
+      <InspectorBody
+        route={route}
+        onRename={(kind, id, path) => setRenameTarget({ kind, id, path })}
+      />
       {renameTarget !== null ? (
         <RenameDialog
           kind={renameTarget.kind}
           old={renameTarget.id}
+          scope={renameTarget.path}
           onClose={() => setRenameTarget(null)}
         />
       ) : null}
@@ -102,7 +110,7 @@ function InspectorBody({
   onRename,
 }: {
   route: HashRoute;
-  onRename: (kind: string, id: string) => void;
+  onRename: (kind: string, id: string, path: string) => void;
 }) {
   if (route.view === 'welcome') {
     return (
@@ -184,7 +192,7 @@ function ObjectInspector({
   /** Opens the rename refactoring dialog for this object's identifier (task C6). The dialog
    *  itself is rendered by `InspectorPane` — a successful rename remounts this component (its
    *  key names the object), and the dialog must survive that. */
-  onRename: (kind: string, id: string) => void;
+  onRename: (kind: string, id: string, path: string) => void;
 }) {
   const manifest = useWorkbench((state) => state.manifest);
   const outline = useWorkbench((state) => state.outline);
@@ -301,7 +309,7 @@ function ObjectDetails({
   rawXml: string | null;
   rawXmlLoading: boolean;
   onLoadRawXml: () => void;
-  onRename: (kind: string, id: string) => void;
+  onRename: (kind: string, id: string, path: string) => void;
 }) {
   const issues = useWorkbench((state) => state.issues);
   const issuesRevision = useWorkbench((state) => state.issuesRevision);
@@ -345,7 +353,7 @@ function ObjectDetails({
     setReferences({ loading: true, sites: null, error: null });
     void (async () => {
       try {
-        const result = await fetchReferences(sid);
+        const result = await fetchReferences(sid, data.path);
         if (!live) {
           return;
         }
@@ -367,7 +375,7 @@ function ObjectDetails({
     return () => {
       live = false;
     };
-  }, [data.id, revision, fetchReferences]);
+  }, [data.id, data.path, revision, fetchReferences]);
 
   /** The declared packages (the outline's declaration scan — API-FINDINGS C1-2). */
   const declaredPackages = useMemo(() => {
@@ -528,7 +536,7 @@ function ObjectDetails({
               // narrowing of `data.id` into a callback.
               if (data.id !== null) {
                 setActionError(null);
-                onRename(data.kind, data.id);
+                onRename(data.kind, data.id, data.path);
               }
             }}
           >

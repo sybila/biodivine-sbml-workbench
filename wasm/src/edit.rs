@@ -2036,13 +2036,28 @@ fn format_layout_number(value: f64) -> String {
     }
 }
 
+/** Whether the library reads `url` as the namespace of the layout package: one of its published
+ *  versions, or the Level 3 Version 2 alias libSBML-based tools write. */
+fn is_layout_url(url: &str) -> bool {
+    biodivine_lib_sbml::package_of_namespace_url(url) == Some("layout")
+}
+
+/** The layout package URL the document root binds, if it binds one. */
+fn declared_layout_url(root: &XmlElement) -> Option<String> {
+    root.element()
+        .namespaces_in_scope()
+        .into_iter()
+        .filter_map(|(_, binding)| binding.map(|binding| binding.uri().to_string()))
+        .find(|url| is_layout_url(url))
+}
+
 /** Whether an element carries the layout-package local name `local`: the canonical URL, no
  *  namespace at all, or ANY namespace whose URL contains "layout" (the same leniency as the
  *  read side's `lib/layoutWalk.ts` — documents bind the layout package under URLs the published
  *  table does not list, e.g. the bundled Mukandavire2020 example; D61 records the finding). */
 fn is_layout_element(element: &XmlElement, local: &str) -> bool {
     let url = element.namespace_url();
-    element.tag_name() == local && (url.is_empty() || url.contains("layout"))
+    element.tag_name() == local && (url.is_empty() || is_layout_url(&url))
 }
 
 /** Reads one attribute of `element` by its LOCAL name, accepting the canonical layout namespace,
@@ -2054,16 +2069,13 @@ fn layout_attribute(
     element: &XmlElement,
     local: &str,
 ) -> Option<(biodivine_lib_xml_dom::QualifiedName, String)> {
-    let uri = biodivine_lib_sbml::NS_LAYOUT.1;
     element
         .element()
         .attributes_with_local_name(local)
         .into_iter()
         .find(|(name, _value)| {
-            name.namespace().is_none_or(|namespace| {
-                let url = namespace.uri();
-                url == uri || url.contains("layout")
-            })
+            name.namespace()
+                .is_none_or(|namespace| is_layout_url(namespace.uri()))
         })
         .map(|(name, value)| (name, value.as_str().to_string()))
 }
@@ -2098,8 +2110,11 @@ fn find_list_of_layouts(root: &XmlElement) -> Option<XmlElement> {
 
 /** Creates a layout element (local name in the canonical layout namespace, resolved against the
  *  scope like every element the helper creates) and attaches it to `parent`. */
-fn create_layout_child(parent: &XmlElement, local: &str) -> Result<XmlElement, EditError> {
-    let uri = biodivine_lib_sbml::NS_LAYOUT.1;
+fn create_layout_child(
+    parent: &XmlElement,
+    local: &str,
+    uri: &str,
+) -> Result<XmlElement, EditError> {
     let element = create_element(parent.element(), local, Some(uri))?;
     parent.element().node().append_child(element.node());
     Ok(XmlElement::new(element))
@@ -2110,23 +2125,19 @@ fn create_layout_child(parent: &XmlElement, local: &str) -> Result<XmlElement, E
  *  exactly what this operation repairs). The write REUSES an existing attribute's qualified name
  *  when the stored one carries a different layout URL than the canonical one — replacing beats
  *  adding a second `x` under another expanded name. */
-fn set_glyph_position(glyph: &XmlElement, x: f64, y: f64) -> Result<(), EditError> {
+fn set_glyph_position(glyph: &XmlElement, x: f64, y: f64, uri: &str) -> Result<(), EditError> {
     let bounding_box = match layout_child(glyph, "boundingBox") {
         Some(existing) => existing,
-        None => create_layout_child(glyph, "boundingBox")?,
+        None => create_layout_child(glyph, "boundingBox", uri)?,
     };
     let position = match layout_child(&bounding_box, "position") {
         Some(existing) => existing,
-        None => create_layout_child(&bounding_box, "position")?,
+        None => create_layout_child(&bounding_box, "position", uri)?,
     };
     for (local, value) in [("x", x), ("y", y)] {
         let name = match layout_attribute(&position, local) {
             Some((existing_name, _)) => existing_name,
-            None => attribute_qname(
-                position.element(),
-                local,
-                Some(biodivine_lib_sbml::NS_LAYOUT.1),
-            )?,
+            None => attribute_qname(position.element(), local, Some(uri))?,
         };
         position
             .element()
@@ -2205,44 +2216,18 @@ fn op_save_layout_positions(
     root: &XmlElement,
     nodes: &[LayoutNodePosition],
 ) -> Result<Value, EditError> {
-    let uri = biodivine_lib_sbml::NS_LAYOUT.1;
-
-    // 1. The package declaration: the canonical URL bound in scope, else the C8B enable sequence.
-    let declared = root
-        .element()
-        .namespaces_in_scope()
-        .into_iter()
-        .any(|(_, binding)| binding.is_some_and(|binding| binding.uri() == uri));
-    let mut package_enabled = false;
-    if !declared {
-        op_enable_package(document, "layout", Some(false))?;
-        package_enabled = true;
-        // A document that bound a NON-canonical "layout"-containing URL (the bundled
-        // Mukandavire2020 example binds an unpublished one) had its prefix rebound by
-        // `activate_package` — the library's own documented behaviour — and may now carry a
-        // `required` attribute under the OLD expanded name next to the canonical one, which
-        // serialises as a duplicate attribute. The stale one is removed: it is not expressible
-        // under the document's bindings any more, and keeping it would write invalid XML (D61
-        // records the finding).
-        let canonical_required = attribute_qname(root.element(), "required", Some(uri))?;
-        for name in root
-            .element()
-            .attributes()
-            .keys()
-            .cloned()
-            .collect::<Vec<_>>()
-        {
-            let is_stale_layout_required = name.local_name_str() == "required"
-                && name != canonical_required
-                && name.namespace().is_some_and(|namespace| {
-                    let url = namespace.uri();
-                    url == uri || url.contains("layout")
-                });
-            if is_stale_layout_required {
-                root.element().remove_attribute(&name);
-            }
+    // 1. The package declaration. A document that binds any URL the library reads as the layout
+    //    package (a published version, or the Level 3 Version 2 alias libSBML-based tools write)
+    //    keeps it, and the new content is written under that URL; otherwise the package is
+    //    enabled under its published URL.
+    let (uri, package_enabled) = match declared_layout_url(root) {
+        Some(url) => (url, false),
+        None => {
+            op_enable_package(document, "layout", Some(false))?;
+            (biodivine_lib_sbml::NS_LAYOUT.1.to_string(), true)
         }
-    }
+    };
+    let uri = uri.as_str();
 
     // 2. The containers: listOfLayouts → layout → dimensions. (The generated ids are collected
     //    BEFORE anything is created, so a fresh id never collides with an existing one.)
@@ -2259,13 +2244,13 @@ fn op_save_layout_positions(
                         "the document has no <model> element to carry the layout content",
                     )
                 })?;
-            create_layout_child(&model, "listOfLayouts")?
+            create_layout_child(&model, "listOfLayouts", uri)?
         }
     };
     let layout = match layout_child(&list_of_layouts, "layout") {
         Some(existing) => existing,
         None => {
-            let created = create_layout_child(&list_of_layouts, "layout")?;
+            let created = create_layout_child(&list_of_layouts, "layout", uri)?;
             // Rule layout-20305: a Layout carries the required attribute layout:id.
             let id = fresh_glyph_id("layout", "saved", &mut used_ids);
             let id_name = attribute_qname(created.element(), "id", Some(uri))?;
@@ -2280,7 +2265,7 @@ fn op_save_layout_positions(
     };
     let dimensions = match layout_child(&layout, "dimensions") {
         Some(existing) => existing,
-        None => create_layout_child(&layout, "dimensions")?,
+        None => create_layout_child(&layout, "dimensions", uri)?,
     };
 
     // 3. The glyphs. Two passes: species and compartment glyphs FIRST (a reaction glyph's
@@ -2320,7 +2305,7 @@ fn op_save_layout_positions(
                 Some(glyph) => {
                     // UPDATE: the stored extent stays; only the position is written.
                     let (width, height) = glyph_size(&glyph).unwrap_or(kind.default_size());
-                    set_glyph_position(&glyph, node.x - width / 2.0, node.y - height / 2.0)?;
+                    set_glyph_position(&glyph, node.x - width / 2.0, node.y - height / 2.0, uri)?;
                     glyphs_updated += 1;
                     if kind == LayoutNodeKind::Species && species_glyph_id.is_none() {
                         species_glyph_id = layout_attribute(&glyph, "id").map(|(_, value)| value);
@@ -2331,7 +2316,7 @@ fn op_save_layout_positions(
                     // half the extent.
                     let id = fresh_glyph_id(kind.id_prefix(), &node.ref_id, &mut used_ids);
                     let (width, height) = kind.default_size();
-                    let glyph = create_layout_child(&container, glyph_name)?;
+                    let glyph = create_layout_child(&container, glyph_name, uri)?;
                     let id_name = attribute_qname(glyph.element(), "id", Some(uri))?;
                     glyph
                         .element()
@@ -2350,11 +2335,11 @@ fn op_save_layout_positions(
                                 "the glyph reference could not be written: {error}"
                             ))
                         })?;
-                    set_glyph_position(&glyph, node.x - width / 2.0, node.y - height / 2.0)?;
+                    set_glyph_position(&glyph, node.x - width / 2.0, node.y - height / 2.0, uri)?;
                     let bounding_box = layout_child(&glyph, "boundingBox").ok_or_else(|| {
                         EditError::internal("the fresh glyph lost its bounding box")
                     })?;
-                    let dims = create_layout_child(&bounding_box, "dimensions")?;
+                    let dims = create_layout_child(&bounding_box, "dimensions", uri)?;
                     let width_name = attribute_qname(dims.element(), "width", Some(uri))?;
                     let height_name = attribute_qname(dims.element(), "height", Some(uri))?;
                     for (name, value) in [(width_name, width), (height_name, height)] {
@@ -2389,7 +2374,7 @@ fn op_save_layout_positions(
                             Some(uri),
                         )?;
                         let srg_id = fresh_glyph_id("srg", &node.ref_id, &mut used_ids);
-                        let srg = create_layout_child(&srg_list, "speciesReferenceGlyph")?;
+                        let srg = create_layout_child(&srg_list, "speciesReferenceGlyph", uri)?;
                         let srg_id_name = attribute_qname(srg.element(), "id", Some(uri))?;
                         let species_glyph_name =
                             attribute_qname(srg.element(), "speciesGlyph", Some(uri))?;

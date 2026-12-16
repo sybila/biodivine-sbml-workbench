@@ -412,7 +412,7 @@ interface WorkbenchState {
   /** Every site that refers to `sid` (task C6; the A4 bridge's `referencesTo`, spec section
    *  6.2): the inspector's "Used by" list, the rename dialog's preview and the safe delete's
    *  dangling-reference listing. A user-action read (the scan walks the model once per call). */
-  fetchReferences(sid: string): Promise<ParseResult<'read.references'>>;
+  fetchReferences(sid: string, scope?: string): Promise<ParseResult<'read.references'>>;
   /** One attribute edit (spec section 8 F-EDIT; decision D23: the UI commits on blur/Enter/
    *  toggle — one call is one transaction and one history entry). Answers the outcome: the
    *  applied result, the refusal's message (shown inline by the field), or `null` for a crash. */
@@ -490,7 +490,7 @@ interface WorkbenchState {
    *  transaction, ONE history entry, undoable in one step. A refusal comes back as the typed
    *  `EditOutcome` failure carrying the protocol error whose `detail.rename` is the A4 bridge's
    *  marker (`invalidNewId` / `alreadyTaken` / `unknown`) — the dialog branches on the marker. */
-  renameSid(old: string, next: string): Promise<EditOutcome>;
+  renameSid(old: string, next: string, scope?: string): Promise<EditOutcome>;
   /** Undo / redo (spec section 4.6): re-parse the previous/next snapshot. A no-op at the ends of
    *  the history is clean (the worker answers the unchanged state). */
   undo(): Promise<void>;
@@ -1605,8 +1605,13 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
       return supervisor.request({ requestId: '', type: 'read.rawXml', ...target });
     },
 
-    async fetchReferences(sid) {
-      return supervisor.request({ requestId: '', type: 'read.references', sid });
+    async fetchReferences(sid, scope) {
+      return supervisor.request({
+        requestId: '',
+        type: 'read.references',
+        sid,
+        ...(scope === undefined ? {} : { scope }),
+      });
     },
 
     async validateNow() {
@@ -1692,8 +1697,14 @@ export const useWorkbench = create<WorkbenchState>((set, get) => {
       });
     },
 
-    async renameSid(old, next) {
-      return editRequest({ requestId: '', type: 'edit.renameSid', old, new: next });
+    async renameSid(old, next, scope) {
+      return editRequest({
+        requestId: '',
+        type: 'edit.renameSid',
+        old,
+        new: next,
+        ...(scope === undefined ? {} : { scope }),
+      });
     },
 
     async undo() {

@@ -143,8 +143,9 @@ export interface WorkbenchConsoleHandle {
   rawXml(address: Omit<ConsoleObjectAddress, 'sid'>): Promise<RawXmlResult>;
   /** One formula field of an object as the `MathNode` tree JSON (by handle or path). */
   math(address: Omit<ConsoleObjectAddress, 'sid'>, field: string): Promise<MathResult>;
-  /** Every site that refers to the identifier `sid` (spec section 8 F-INSPECT "Used by"). */
-  references(sid: string): Promise<{ revision: number; sites: ReferenceSite[] }>;
+  /** Every site that refers to the identifier `sid`, in the main model, or in the `comp` model
+   *  definition that contains the object at the structural path `scope`. */
+  references(sid: string, scope?: string): Promise<{ revision: number; sites: ReferenceSite[] }>;
   /** The identifier search (fuzzy, by id/name/metaid). */
   search(query: string, limit?: number): Promise<SearchResult>;
   /** The validation run: `Issue[]` tagged with the revision they belong to. */
@@ -228,9 +229,10 @@ export function createWorkbenchConsoleHandle(send: ConsoleSend): WorkbenchConsol
     math(address, field) {
       return gatedTyped<MathResult>('read.math', { ...address, field });
     },
-    references(sid) {
+    references(sid, scope) {
       return gatedTyped<{ revision: number; sites: ReferenceSite[] }>('read.references', {
         sid,
+        ...(scope === undefined ? {} : { scope }),
       });
     },
     search(query, limit) {

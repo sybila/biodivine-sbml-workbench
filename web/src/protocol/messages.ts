@@ -1371,6 +1371,10 @@ export const readReferencesSchema = z.object({
   requestId,
   type: z.literal('read.references'),
   sid: z.string(),
+  /** The structural path of the object the identifier belongs to. An object inside a `comp`
+   *  model definition is looked up in that definition's own identifier namespace; without a
+   *  scope, or for any other object, the scan covers the main model. */
+  scope: z.string().optional(),
 });
 export const readManifestSchema = z.object({ requestId, type: z.literal('read.manifest') });
 export const readRulesSchema = z.object({ requestId, type: z.literal('read.rules') });
@@ -1652,6 +1656,9 @@ export const editRenameSidSchema = z.object({
   type: z.literal('edit.renameSid'),
   old: z.string(),
   new: z.string(),
+  /** The structural path of the object being renamed: the rename covers the identifier
+   *  namespace of the `comp` model definition that contains it, or the main model. */
+  scope: z.string().optional(),
 });
 /** Declares one of the ten typed packages on the document (task C8 part 2; spec section 8
  *  F-EDIT "Enable package"): ONE transaction — the helper calls the library's `activate_package`

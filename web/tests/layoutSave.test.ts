@@ -57,6 +57,8 @@ async function openFixture(name: string): Promise<DocumentSession> {
 }
 
 const CANONICAL_LAYOUT_NS = 'http://www.sbml.org/sbml/level3/version1/layout/version1';
+/** The Level 3 Version 2 alias of the layout URL, which the Mukandavire2020 example binds. */
+const ALIAS_LAYOUT_NS = 'http://www.sbml.org/sbml/level3/version2/layout/version1';
 
 /** The centre of the glyph a walk answer places a node at (the read-back of the save). */
 function glyphCentre(
@@ -154,8 +156,8 @@ describe('the layout position saving (task GC10.2.1)', () => {
     await session.open(text);
     const baseline = session.serialize();
     const baselineIssues = session.validate().length;
-    // The C7 fact: the example DECLARES the layout package (under an unpublished URL) but stores
-    // no content — the read answers present: false (D61 records the URL finding).
+    // The example declares the layout package under the Level 3 Version 2 alias URL that
+    // libSBML-based tools write, and stores no layout content.
     expect(session.layout().present).toBe(false);
     const depthBefore = session.historyState().depth;
 
@@ -166,8 +168,8 @@ describe('the layout position saving (task GC10.2.1)', () => {
     const result = await session.saveLayoutPositions(payload);
     expect(result.historyDepth).toBe(depthBefore + 1);
 
-    // The layout now exists, the centres round-trip, and the canonical URL is the declaration the
-    // content lives under (the rebind the library's own activate_package performs — D61).
+    // The layout now exists, the centres round-trip, and the content is written under the URL
+    // the document already declares: the declaration is kept, and no second one is added.
     const layout = session.layout();
     expect(layout.present).toBe(true);
     for (const node of payload) {
@@ -177,14 +179,16 @@ describe('the layout position saving (task GC10.2.1)', () => {
       expect(centre!.y).toBeCloseTo(node.y, 1);
     }
     const saved = session.serialize();
-    expect(saved).toContain(CANONICAL_LAYOUT_NS);
+    expect(saved).toContain(`xmlns:layout="${ALIAS_LAYOUT_NS}"`);
+    expect(saved).not.toContain(CANONICAL_LAYOUT_NS);
+    expect(saved).toContain('<layout:listOfLayouts');
     // No new issues: the four the example already carries (the `fast` attributes + the render
     // lint) stay exactly four — the created content validates clean.
     const after = session.validate();
     expect(after.length).toBe(baselineIssues);
     expect(after.filter((issue) => String(issue.rule).startsWith('layout'))).toHaveLength(0);
 
-    // ONE undo removes the whole creation (the glyphs AND the rebind).
+    // One undo removes the whole creation.
     await session.undo();
     expect(session.serialize()).toBe(baseline);
   });

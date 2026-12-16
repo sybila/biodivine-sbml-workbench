@@ -221,7 +221,7 @@ async function dispatch(request: WorkerRequest): Promise<unknown> {
       // The references bridge (task A4 → C6): every site that refers to `sid`, each with the
       // workbench's `owner`. A USER-ACTION read (spec section 6.2's cost note): the scan walks
       // the model once per call.
-      return session.references(request.sid);
+      return session.references(request.sid, request.scope);
     case 'validate':
       return { revision: session.currentRevision, issues: session.validate() };
 
@@ -298,7 +298,7 @@ async function dispatch(request: WorkerRequest): Promise<unknown> {
       // ONE transaction on a probe document (decision D31). A refusal propagates the bridge's
       // `SbmlValueError` with its `rename` marker; `toWorkerError` maps it to a typed
       // `valueError` whose `detail` carries the marker verbatim.
-      return await session.renameSid(request.old, request.new);
+      return await session.renameSid(request.old, request.new, request.scope);
     case 'edit.enablePackage':
       // Declaring one of the ten typed packages (task C8 part 2; spec section 8 F-EDIT "Enable
       // package"): ONE transaction — the helper's `enablePackage` op (the library's

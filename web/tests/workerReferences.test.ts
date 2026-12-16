@@ -107,23 +107,25 @@ async function openCholesterol(): Promise<DocumentSession> {
 describe('the references bridge at the worker level (task GC6)', () => {
   beforeAll(ensureModule);
 
-  it('referencesTo on cholesterol species_7: 40 sites in the library\u2019s own families, every one with an owner', async () => {
+  it('referencesTo on cholesterol species_7: 24 sites in the library\u2019s own families, every one with an owner', async () => {
     const session = await openCholesterol();
     try {
       const result = session.references('species_7');
       // The protocol shape validates (the UI's boundary check reads the same schema).
       expect(referencesResultSchema.safeParse(result).success).toBe(true);
       const { sites } = result;
-      expect(sites.length).toBe(40);
+      expect(sites.length).toBe(24);
       const byClass = new Map<string, number>();
       for (const site of sites) {
         const key = site.kind === 'mathIdentifier' ? 'ci' : site.class;
         byClass.set(key, (byClass.get(key) ?? 0) + 1);
       }
-      // The A4/GA4 figures: 12 speciesReference + 6 modifierSpeciesReference + 22 ci texts.
+      // 12 speciesReference + 6 modifierSpeciesReference + 6 ci texts in kinetic laws. The model's
+      // function definitions spell `species_7` 16 more times, always as a lambda's own bound
+      // variable (a `bvar` and its uses), which names the parameter, not the species.
       expect(byClass.get('speciesReference')).toBe(12);
       expect(byClass.get('modifierSpeciesReference')).toBe(6);
-      expect(byClass.get('ci')).toBe(22);
+      expect(byClass.get('ci')).toBe(6);
       // The owner walk (the "Used by" link target): every site resolves to an indexed object —
       // the carrier itself for the attribute sites, the formula's owner for the ci sites.
       for (const site of sites) {
@@ -133,30 +135,27 @@ describe('the references bridge at the worker level (task GC6)', () => {
       const ciOwners = new Set(
         sites.filter((site) => site.kind === 'mathIdentifier').map((site) => site.owner?.kind),
       );
-      // The ci sites live in formulas of real objects (reactions, rules, function definitions...).
-      expect(ciOwners.size).toBeGreaterThan(1);
-      for (const kind of ciOwners) {
-        expect(kind).not.toBeNull();
-      }
+      // The ci sites live in the kinetic laws of reactions.
+      expect([...ciOwners]).toEqual(['reaction']);
     } finally {
       session.close();
     }
   });
 
-  it('PREVIEW EQUALS OUTCOME: the references sites + the declaration equal exactly what renameSid reports (41 sites)', async () => {
+  it('PREVIEW EQUALS OUTCOME: the references sites + the declaration equal exactly what renameSid reports (25 sites)', async () => {
     const session = await openCholesterol();
     try {
       const baseline = session.serialize();
       const before = issueMultiset(session);
       // The preview the rename dialog composes: the reference sites + the declaration row.
       const preview = session.references('species_7').sites;
-      expect(preview.length).toBe(40);
+      expect(preview.length).toBe(24);
 
       const result = await session.renameSid('species_7', 'species_7_renamed');
       expect(editResultSchema.safeParse(result).success).toBe(true);
       const sites = result.renameSites ?? [];
-      // 40 reference sites + 1 declaration (the advisor's figures).
-      expect(sites.length).toBe(41);
+      // 24 reference sites + 1 declaration.
+      expect(sites.length).toBe(25);
 
       // The set equality, in both directions: every previewed site is a rewritten rename site
       // with the same path/kind/attribute and `old` = the previewed value, and every rewritten
@@ -164,7 +163,7 @@ describe('the references bridge at the worker level (task GC6)', () => {
       // under-lists fails here.
       const previewKeys = new Set(preview.map((site) => siteKey(site)));
       const rewritten = sites.filter((site) => site.rewritten);
-      expect(rewritten.length).toBe(41);
+      expect(rewritten.length).toBe(25);
       const declarations = sites.filter((site) => site.kind === 'declaration');
       expect(declarations.length).toBe(1);
       expect(declarations[0]?.attribute).toBe('id');
@@ -187,7 +186,11 @@ describe('the references bridge at the worker level (task GC6)', () => {
       // The document moved: the new id is in, the old one is out, and it is ONE history entry.
       const xml = session.serialize();
       expect(xml).toContain('species_7_renamed');
-      expect(/species_7(?!_renamed)/.test(xml)).toBe(false);
+      // Every spelling left behind is a function definition's bound variable, which the rename
+      // must not touch: 8 lambdas, each with its `bvar` and one use.
+      const leftover = xml.match(/<ci>\s*species_7\s*<\/ci>/g) ?? [];
+      expect(leftover.length).toBe(16);
+      expect(/(species|id)="species_7"/.test(xml)).toBe(false);
       expect(result.canUndo).toBe(true);
 
       // SCOPED COMPARISON (the advisor's condition): the issue multiset (rule + structural path,
@@ -250,17 +253,25 @@ describe('the references bridge at the worker level (task GC6)', () => {
     }
   });
 
-  it('the comp chain: the self-authored fixture lists the chain site, the rename keeps its value, and the definition objects are indexed (B2-4)', async () => {
+  it('the comp chain: an object of a model definition is read and renamed in that definition, the chain site listed but kept', async () => {
     const session = new DocumentSession();
     await session.open(readFixture(COMP_CHAIN));
     try {
-      // The scan: three sites — the chain reference, the rateRule's `variable`, the `<ci>` text.
-      const { sites } = session.references('p80');
+      // `p80` is declared in the model definition, whose identifiers are a namespace of their
+      // own: the main model only spells it in the chain reference that points into the
+      // definition (resolved against the submodel), and declares no `p80` itself.
+      expect(session.references('p80').sites.map((site) => site.attribute)).toEqual(['idRef']);
+
+      // Scoped by the declaration's path, the scan covers the definition: its rateRule's
+      // `variable` and `<ci>` text, plus the chain reference that spells the identifier.
+      const declaration = (await session.search('p80')).matches.find((match) => match.id === 'p80');
+      expect(declaration).toBeDefined();
+      const scope = declaration?.path ?? '';
+      const { sites } = session.references('p80', scope);
       expect(sites.length).toBe(3);
       const chain = sites.find((site) => site.attribute === 'idRef');
       expect(chain?.class).toBe('replacedElement');
-      // Every site resolves an owner — including the sites INSIDE the comp model definition
-      // (the B2-4 index gap: the definition's subtree joins the object index since task C6).
+      // Every site resolves an owner, including the sites inside the model definition.
       for (const site of sites) {
         expect(site.owner, site.path).not.toBeNull();
       }
@@ -278,7 +289,7 @@ describe('the references bridge at the worker level (task GC6)', () => {
       // The rename: four sites, the chain one listed but NOT rewritten (v1 scope), its `new`
       // equal to its `old` (the library's contract, fixed in A4), and the serialisation keeps
       // the chain value.
-      const result = await session.renameSid('p80', 'p80_renamed');
+      const result = await session.renameSid('p80', 'p80_renamed', scope);
       const sites2 = result.renameSites ?? [];
       expect(sites2.length).toBe(4);
       const rewritten = sites2.filter((site) => site.rewritten);

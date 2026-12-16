@@ -99,12 +99,16 @@ export function siteLabel(site: { kind: string; class: string; attribute: string
 export function RenameDialog({
   kind,
   old,
+  scope,
   onClose,
 }: {
   /** The manifest kind of the object being renamed (the route's `kind`; the dialog shows it). */
   kind: string;
   /** The identifier to rename (the selected object's `id`). */
   old: string;
+  /** The structural path of the object being renamed, which decides the identifier namespace
+   *  (the main model, or the `comp` model definition that contains the object). */
+  scope?: string;
   onClose: () => void;
 }): React.ReactElement {
   const fetchReferences = useWorkbench((state) => state.fetchReferences);
@@ -125,7 +129,7 @@ export function RenameDialog({
     let live = true;
     void (async () => {
       try {
-        const result = await fetchReferences(old);
+        const result = await fetchReferences(old, scope);
         if (!live) {
           return;
         }
@@ -143,7 +147,7 @@ export function RenameDialog({
     return () => {
       live = false;
     };
-  }, [old, fetchReferences]);
+  }, [old, scope, fetchReferences]);
 
   useEffect(() => {
     // Focus lands on the new-identifier input; Escape closes (captured before the app-level
@@ -174,7 +178,7 @@ export function RenameDialog({
     setRefusal(null);
     void (async () => {
       try {
-        const result = await rename(old, draft);
+        const result = await rename(old, draft, scope);
         if (result === null) {
           setRefusal({
             kind: 'other',

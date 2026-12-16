@@ -1381,9 +1381,10 @@ export class DocumentSession {
    *  COST (task A4's note, honoured): one model walk per call — sub-millisecond on the 320 KB
    *  fixture — so this is a USER-ACTION read (inspector selection, dialog opening, the delete
    *  confirmation), never per keystroke. */
-  references(sid: string): { revision: number; sites: ReferenceSite[] } {
+  references(sid: string, scope?: string): { revision: number; sites: ReferenceSite[] } {
     const doc = this.requireDoc();
-    const raw = doc.referencesTo(sid);
+    const definition = modelDefinitionAround(doc.root(), scope);
+    const raw = definition === null ? doc.referencesTo(sid) : doc.referencesToIn(definition, sid);
     const byPath = this.indexByPath();
     const sites: ReferenceSite[] = [];
     for (const entry of raw) {
@@ -1910,7 +1911,7 @@ export class DocumentSession {
    *  — the document stays byte-identical and no history entry is made, which the bridge's own
    *  check-before-write contract guarantees and this test asserts. `old === new` is the bridge's
    *  no-op: answered as a clean no-transaction result (the current state, unchanged). */
-  async renameSid(oldSid: string, newSid: string): Promise<EditResult> {
+  async renameSid(oldSid: string, newSid: string, scope?: string): Promise<EditResult> {
     if (oldSid === newSid) {
       return this.noopHistoryResult();
     }
@@ -1925,7 +1926,11 @@ export class DocumentSession {
     let sites: RenameSite[];
     let xml: string;
     try {
-      const raw = probe.renameSid(oldSid, newSid);
+      const definition = modelDefinitionAround(probe.root(), scope);
+      const raw =
+        definition === null
+          ? probe.renameSid(oldSid, newSid)
+          : probe.renameSidIn(definition, oldSid, newSid);
       sites = [];
       for (const entry of raw) {
         sites.push(renameSiteSchema.parse(entry));
@@ -2105,4 +2110,32 @@ export class DocumentSession {
       this.doc = null;
     }
   }
+}
+
+/** The `comp` model definition that contains the element at the structural path `scope`, or
+ *  `null` when the element belongs to the main model (or `scope` is absent or does not resolve).
+ *
+ *  Each model definition is its own identifier namespace: the library's scans and renames cover
+ *  one namespace at a time, so a reference read or a rename about an object of a model definition
+ *  names that definition, and every other object uses the main model's. */
+function modelDefinitionAround(root: XmlElement, scope: string | undefined): XmlElement | null {
+  if (scope === undefined) {
+    return null;
+  }
+  let current: XmlElement | null;
+  try {
+    current = resolveSegments(root, parsePath(scope));
+  } catch {
+    return null;
+  }
+  while (current !== null && current !== undefined) {
+    if (current.localName() === 'model' && current.namespaceUri() === root.namespaceUri()) {
+      return null;
+    }
+    if (current.localName() === 'modelDefinition' && current.namespaceUri().includes('/comp/')) {
+      return current;
+    }
+    current = current.parent() ?? null;
+  }
+  return null;
 }

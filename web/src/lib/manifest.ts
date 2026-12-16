@@ -157,15 +157,22 @@ export interface UnifiedAttribute {
 }
 
 /** The attributes of the given classes, deduplicated by XML name, core first then the rest in
- *  class order. */
+ *  class order.
+ *
+ *  The manifest spells a package attribute that shares its local name with a core attribute of
+ *  the same class with its prefix (the qual `Transition` lists `id` and `qual:id`). Both read the
+ *  one attribute the element carries (on a package element, the core accessor reads the package's
+ *  own `id`), so they merge here under the local name, like a core and a package class that both
+ *  declare an attribute. */
 export function unifiedAttributes(classes: readonly ManifestClass[]): UnifiedAttribute[] {
   const byName = new Map<string, UnifiedAttribute>();
   for (const clazz of classes) {
     for (const attribute of clazz.attributes) {
-      const existing = byName.get(attribute.name);
+      const name = localAttributeName(attribute.name);
+      const existing = byName.get(name);
       if (existing === undefined) {
-        byName.set(attribute.name, {
-          name: attribute.name,
+        byName.set(name, {
+          name,
           js: attribute.js,
           type: attribute.type,
           required: attribute.required,
@@ -210,4 +217,10 @@ export function unifiedAttributes(classes: readonly ManifestClass[]): UnifiedAtt
  *  the raw value when the method is missing. */
 export function getterNameFor(jsName: string): string {
   return `get${jsName.charAt(0).toUpperCase()}${jsName.slice(1)}`;
+}
+
+/** The local part of a manifest attribute name: `qual:id` → `id`, `id` → `id`. */
+export function localAttributeName(name: string): string {
+  const colon = name.indexOf(':');
+  return colon < 0 ? name : name.slice(colon + 1);
 }
