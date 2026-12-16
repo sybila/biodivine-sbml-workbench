@@ -1,0 +1,78 @@
+# Publishes the workbench when a version tag is pushed. The tag is the version of the application,
+# `vX.Y.Z`, and must equal the `version` of `web/package.json`. The site is built for, and deployed
+# to, https://biodivine.fi.muni.cz/workbench/<tag>/, and the `latest` symlink next to it is pointed
+# at the newest release (by version, so that tagging an older release later does not move it back).
+# This is the deployment the Biodivine book uses, with a version where the book has a date.
+#
+# Secrets:
+# * `TS_OAUTH_CLIENT_ID`, `TS_OAUTH_SECRET`: a Tailscale OAuth client that can join the network of
+#   the documentation server.
+name: release
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+
+permissions:
+  contents: read
+
+jobs:
+  # The tag must name the version the application reports.
+  tag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - shell: bash
+        run: |
+          version="v$(node -p 'require("./web/package.json").version')"
+          if [ "$version" != "$GITHUB_REF_NAME" ]; then
+            echo "The tag $GITHUB_REF_NAME does not match web/package.json ($version)."
+            exit 1
+          fi
+
+  # Every check of a regular build; it also builds the site for its deployed base path.
+  build:
+    needs: tag
+    uses: ./.github/workflows/build.yml
+    with:
+      deploy-base: /workbench/${{ github.ref_name }}/
+
+  # Copies the site built by the `build` stage to the documentation server, into its own directory
+  # of the workbench's deployment directory. An existing directory of the same tag is replaced.
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: site
+          path: ${{ github.ref_name }}
+      - name: Package
+        run: zip -qr "workbench-$GITHUB_REF_NAME.zip" "$GITHUB_REF_NAME"
+      # Connect to the internal network.
+      - uses: tailscale/github-action@v4
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+      - name: Deploy
+        env:
+          TS_HOST: sybila-infra
+          DEPLOY_DIR: /root/sybila-infra/stratus/infra/biodivine/workbench
+          TAG: ${{ github.ref_name }}
+        run: |
+          ssh -o StrictHostKeyChecking=accept-new root@"$TS_HOST" true
+          scp "workbench-$TAG.zip" root@"$TS_HOST:/tmp/workbench-$TAG.zip"
+          # `latest` points at the newest release directory, by version order (`sort -V`). The
+          # link is relative and replaced in one step (`-n`: never follow the old link into a
+          # directory, `-f`: replace it).
+          ssh root@"$TS_HOST" "
+              set -e
+              mkdir -p '$DEPLOY_DIR'
+              rm -rf '$DEPLOY_DIR/$TAG'
+              unzip -q -o /tmp/workbench-$TAG.zip -d '$DEPLOY_DIR'
+              rm /tmp/workbench-$TAG.zip
+              cd '$DEPLOY_DIR'
+              newest=\$(ls -d v[0-9]*.[0-9]*.[0-9]* | sort -V | tail -n 1)
+              ln -sfn \"\$newest\" latest"

@@ -1,0 +1,125 @@
+name: build
+
+# Every quality gate of the workbench: the Rust lints of the wasm crate, the wasm build, the
+# TypeScript lints, the unit tests, the production build with its bundle-size budgets, and the
+# Playwright end-to-end and accessibility suites. `scripts/verify.sh` runs the same gates locally.
+#
+# Runs on every push except to `feat/*`, `fix/*` and `chore/*` branches (which are checked through
+# their pull requests), on every pull request, and as the first stage of the release workflow. The
+# release passes `deploy-base`, and then this workflow also builds the site for that base path and
+# uploads it as the `site` artifact.
+on:
+  push:
+    branches-ignore:
+      - '**/feat/*'
+      - '**/fix/*'
+      - '**/chore/*'
+  pull_request:
+    branches:
+      - '*'
+  workflow_call:
+    inputs:
+      deploy-base:
+        description: The base path of the deployed site (for example `/workbench/v0.1.0/`).
+        type: string
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # Pinned, so that a new release cannot break the build on its own; kept equal to the lint
+  # toolchain of the workspace.
+  RUST_VERSION: "1.99.0"
+  NODE_VERSION: "24"
+
+jobs:
+  # The wasm crate's formatting and lints, for the target it is built for.
+  rust:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: wasm
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+          targets: wasm32-unknown-unknown
+          components: rustfmt, clippy
+      - run: cargo fmt --check
+      - run: cargo clippy --target wasm32-unknown-unknown --locked -- -D warnings
+
+  # The application: the wasm module, the TypeScript gates, the unit tests (some of which read the
+  # library's fixtures and sources through `cargo metadata`), the production build, the budgets
+  # and the browser suites.
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+          targets: wasm32-unknown-unknown
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-pack
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Build the wasm module
+        run: scripts/build-wasm.sh
+      - name: Install the web dependencies
+        working-directory: web
+        run: npm ci
+      - name: Lint, typecheck and format check
+        working-directory: web
+        run: |
+          npm run lint
+          npm run typecheck
+          npm run format:check
+      - name: Honest UI copy
+        run: node scripts/check-honest-copy.mjs
+      - name: Unit tests
+        working-directory: web
+        run: npm test
+      - name: Production build and bundle-size budgets
+        working-directory: web
+        run: |
+          npm run build
+          node ../scripts/check-budgets.mjs
+      - name: Install Chromium for Playwright
+        working-directory: web
+        run: npx playwright install --with-deps chromium
+      - name: End-to-end and accessibility tests
+        working-directory: web
+        run: npx playwright test
+      # The timing budgets are measured on a shared runner, whose speed varies from run to run, so
+      # a miss is reported here and does not fail the build; `scripts/verify.sh` enforces them on
+      # a developer machine.
+      - name: Timing budgets (informational)
+        continue-on-error: true
+        working-directory: web
+        run: node ../scripts/check-perf-budgets.mjs
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report
+          path: web/playwright-report
+          if-no-files-found: ignore
+      - name: Build the site for deployment
+        if: inputs.deploy-base != ''
+        working-directory: web
+        env:
+          VITE_BASE: ${{ inputs.deploy-base }}
+        run: npm run build
+      - uses: actions/upload-artifact@v7
+        if: inputs.deploy-base != ''
+        with:
+          name: site
+          path: web/dist
+          if-no-files-found: error
