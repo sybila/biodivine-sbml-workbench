@@ -96,7 +96,9 @@ Once the library change is released, switch back to the new tag and run `cargo u
 Set the version in `web/package.json` and push a matching tag, `vX.Y.Z`. The
 [release workflow](.github/workflows/release.yml) runs every check, builds the site for
 `/workbench/vX.Y.Z/`, copies it to the documentation server next to the Biodivine book, and points
-`/workbench/latest/` at the newest version.
+`/workbench/latest/` at the newest version. It also drafts a GitHub release for the tag, with notes
+generated from the code diff of the version ([`.releasenotes.yml`](.releasenotes.yml)); review the
+draft and publish it by hand.
 
 ## Repository layout
 

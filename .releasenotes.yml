@@ -1,0 +1,16 @@
+# Configuration of the release notes generator (`llm-release-notes`), run by the release workflow
+# on every version tag. The workbench is an application, so there is no public API to diff: unlike
+# the library repositories, no `public_api_command` is set, and the notes are synthesized from the
+# code diff, the commit log and the pull request discussions alone.
+project_type: application
+
+# LLM endpoint (any OpenAI-compatible chat completions API). Required: model, max_context_tokens.
+base_url: https://openrouter.ai/api/v1   # omit for api.openai.com
+model: google/gemini-4-neon
+max_context_tokens: 1048576              # context window of the model, see your provider's model page
+
+# Exclude irrelevant paths from the diff (git pathspecs, passed as :!path). The dependency
+# lockfiles: what changed in them follows from the manifests, which the diff already contains.
+diff_exclude_paths:
+  - wasm/Cargo.lock
+  - web/package-lock.json

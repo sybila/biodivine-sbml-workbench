@@ -4,9 +4,17 @@
 # at the newest release (by version, so that tagging an older release later does not move it back).
 # This is the deployment the Biodivine book uses, with a version where the book has a date.
 #
+# The same push also drafts a GitHub release for the tag: `llm-release-notes` generates the notes
+# from the code diff, the commit log and the pull request discussions since the previous version
+# (configured by `.releasenotes.yml`), the release-notes part of the setup the library
+# repositories release with. The rest of that setup, publishing to crates.io, does not apply here:
+# the workbench is an application, not a published crate. The draft is reviewed and published by
+# hand.
+#
 # Secrets:
 # * `TS_OAUTH_CLIENT_ID`, `TS_OAUTH_SECRET`: a Tailscale OAuth client that can join the network of
 #   the documentation server.
+# * `OPENROUTER_API_KEY`: the OpenRouter key the release notes generator runs on.
 name: release
 
 on:
@@ -76,3 +84,43 @@ jobs:
               cd '$DEPLOY_DIR'
               newest=\$(ls -d v[0-9]*.[0-9]*.[0-9]* | sort -V | tail -n 1)
               ln -sfn \"\$newest\" latest"
+
+  # Drafts the GitHub release of the tag: `llm-release-notes` synthesizes the notes from the diff
+  # since the previous version, as configured by `.releasenotes.yml`. It needs only the validated
+  # tag, and runs beside the build and the deployment: a failure here does not stop the deployment,
+  # and a failed deployment does not prevent the notes, so the two outcomes are reported separately.
+  # The generated draft is reviewed and published by hand.
+  notes:
+    needs: tag
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write  # required to create the draft release
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+      - name: Install llm-release-notes
+        run: |
+          python -m venv .venv
+          source .venv/bin/activate
+          pip install git+https://github.com/daemontus/llm-release-notes.git@v0.1.0
+      - name: Generate release notes
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          LLM_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          source .venv/bin/activate
+          python -m llm_release_notes.cli --verbose synthesize \
+            --repo https://github.com/${{ github.repository }}.git \
+            --version ${{ github.ref_name }} \
+            --output release-notes.md \
+            --config .releasenotes.yml
+      - name: Create draft release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ github.ref_name }}
+          draft: true
+          body_path: release-notes.md
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
