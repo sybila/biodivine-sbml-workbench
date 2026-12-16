@@ -30,7 +30,7 @@ test rewrites this file byte-identically while the fixtures and the module are u
 | Fixture | Origin | Level/version | Objects (groups) | Issues (by severity) | Round trip | Verdict | Detail / decision |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `Mukandavire2020.xml` | test-inputs | L3V2 | 24 (9) | 4 (3 error, 1 info) | same count | pass | — |
-| `apoptosis_stable.sbml` | test-inputs | L3V2 | 49 (4) | 3 (3 error) | same count | pass | — |
+| `apoptosis_stable.sbml` | test-inputs | L3V2 | 49 (4) | 2 (2 error) | same count | pass | — |
 | `arrays/arrays-example1.xml` | test-inputs | L3V1 | 6 (4) | 3 (3 error) | same count | pass | — |
 | `cholesterol_metabolism_and_atherosclerosis.xml` | test-inputs | L3V2 | 235 (7) | 300 (150 error, 150 info) | same count | pass | — |
 | `comp/comp-20305-pass-00-01-sev1-l3v1.xml` | test-inputs | L3V1 | 1 (1) | 0 (0) | same count | pass | — |

@@ -8,10 +8,6 @@
 # this script before `npm run typecheck`, `npm run build` or the e2e tests. `scripts/verify.sh`
 # runs this script as its second gate, in order, so a full verify run never depends on a stale
 # package.
-#
-# The path dependency in `wasm/Cargo.toml` reads the library's WORKING TREE: the
-# `biodivine-lib-sbml` checkout must sit on `integration/workbench` for the build to carry the
-# merged A1+A2 work (see the workbench README).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

@@ -27,8 +27,8 @@ fn main() {
     println!("cargo:rerun-if-changed=Cargo.lock");
     let version = parse_package_version(&lock, LIBRARY_NAME).unwrap_or_else(|| {
         panic!(
-            "{LIBRARY_NAME} has no [[package]] entry in {} — the path dependency is missing \
-             from the lockfile, which means the sibling checkout moved",
+            "{LIBRARY_NAME} has no [[package]] entry in {} — run `cargo update` in wasm/ \
+             after changing the library dependency",
             lock_path.display()
         )
     });

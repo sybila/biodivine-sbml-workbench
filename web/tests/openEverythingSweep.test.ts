@@ -36,11 +36,12 @@ import { fileURLToPath } from 'node:url';
 import { describe, it, expect, beforeAll } from 'vitest';
 import init, * as sbml from '../src/wasm-pkg/biodivine_sbml_workbench_wasm.js';
 import { DocumentSession } from '../src/worker/document';
+import { libraryTestInput } from '../scripts/libraryCheckout';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const webRoot = resolve(here, '..');
 const repoRoot = resolve(webRoot, '..');
-const TEST_INPUTS = resolve(repoRoot, '../biodivine-lib-sbml/test-inputs');
+const TEST_INPUTS = libraryTestInput();
 const EXAMPLES = resolve(webRoot, 'public/examples');
 const ARTIFACT = resolve(repoRoot, 'docs/m1-sweep-results.md');
 

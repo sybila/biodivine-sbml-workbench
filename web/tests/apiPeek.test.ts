@@ -32,7 +32,7 @@
 
 // @vitest-environment node
 
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
@@ -41,11 +41,10 @@ import init from '../src/wasm-pkg/biodivine_sbml_workbench_wasm.js';
 import { DocumentSession } from '../src/worker/document';
 import { parseManifest, type ManifestClass } from '../src/lib/manifest';
 import { generateApiPeek, toSnakeCase } from '../src/lib/apiPeek';
+import { libraryRoot } from '../scripts/libraryCheckout';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const webRoot = resolve(here, '..');
-const repoRoot = resolve(webRoot, '..');
-const libraryRoot = resolve(repoRoot, '../biodivine-lib-sbml');
 
 let manifest: ManifestClass[];
 
@@ -93,18 +92,13 @@ function dtsHasMethod(name: string): boolean {
   return new RegExp(`\\b${name}\\s*\\(`).test(dts);
 }
 
-/** The library sources carry the accessor (`pub fn name(` or a trait's `fn name(`). Skips
- *  honestly when the sibling checkout is absent (a clean checkout without it fails the Rust
- *  gates anyway — GC0's note). */
+/** The library sources carry the accessor (`pub fn name(` or a trait's `fn name(`). */
 function libraryHasAccessor(name: string): boolean {
-  if (!existsSync(libraryRoot)) {
-    return true; // the check is unavailable; the .d.ts check still ran
-  }
   // A recursive grep over the library's src/ — small, and it does not depend on git. grep's
   // exit code IS the answer (0 = found); spawnSync never throws on a non-zero exit.
   const result = spawnSync(
     'grep',
-    ['-rqE', `(^|[^_a-z])fn ${name}\\b`, resolve(libraryRoot, 'src')],
+    ['-rqE', `(^|[^_a-z])fn ${name}\\b`, resolve(libraryRoot(), 'src')],
     {
       encoding: 'utf-8',
     },

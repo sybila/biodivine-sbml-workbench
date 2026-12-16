@@ -28,16 +28,12 @@
  */
 
 import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { libraryRoot } from './libraryCheckout';
 
-/** The library checkout's math operator source, relative to this file (`web/scripts/`): up three
- *  levels to the sandbox root, into the sibling checkout (the same tree `wasm/Cargo.toml`'s path
- *  dependency builds against). */
-export const OPERATOR_SOURCE_PATH = '../../../biodivine-lib-sbml/src/math/operator.rs';
-
-/** Reads the library's `src/math/operator.rs` (the sibling checkout is a documented build
- *  dependency — `wasm/Cargo.toml`'s path dependency points at the same tree). */
+/** Reads the library's `src/math/operator.rs`, from the release the wasm crate is built with. */
 export function readOperatorSource(): string {
-  return readFileSync(new URL(OPERATOR_SOURCE_PATH, import.meta.url), 'utf8');
+  return readFileSync(resolve(libraryRoot(), 'src', 'math', 'operator.rs'), 'utf8');
 }
 
 /** Extracts the `math_name_set!` block of one enumeration (`MathOperator`, `MathConstant`, ...)

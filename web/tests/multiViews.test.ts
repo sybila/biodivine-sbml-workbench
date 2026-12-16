@@ -45,12 +45,12 @@ import init from '../src/wasm-pkg/biodivine_sbml_workbench_wasm.js';
 import { DocumentSession } from '../src/worker/document';
 import { multiResultSchema, type MultiResult } from '../src/protocol/messages';
 import type { MultiFeatureNodeData } from '../src/lib/multiWalk';
+import { libraryTestInput } from '../scripts/libraryCheckout';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const webRoot = resolve(here, '..');
-const libraryRoot = resolve(webRoot, '..', '..', 'biodivine-lib-sbml');
 const fixturesDir = resolve(webRoot, 'e2e/fixtures');
-const libraryMultiDir = resolve(libraryRoot, 'test-inputs/multi');
+const libraryMultiDir = libraryTestInput('multi');
 
 let loaded = false;
 async function ensureModule(): Promise<void> {

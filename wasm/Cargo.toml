@@ -12,31 +12,21 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
-# The binding layer, by path into the sibling library checkout (workbench spec, section 3.2).
+# The binding layer. It is never published (`publish = false` in the library repository), so it is
+# taken from the library's release tag. The `panic-hook` feature installs
+# `console_error_panic_hook` in `init()`, so a panic that escapes the binding layer prints to the
+# console before the worker traps.
 #
-# A path dependency reads the library's WORKING TREE, so the `biodivine-lib-sbml` checkout must
-# sit on the `integration/workbench` branch (which carries the merged A1+A2 work) for any build of
-# this crate to be meaningful. Once the bindings merge upstream, switch to a git dependency pinned
-# to a tag — see the workbench `README.md` for the switch and for the `biodivine-lib-xml-dom`
-# crates.io/patch caveat.
-#
-# The `panic-hook` feature installs `console_error_panic_hook` in `init()`, so a panic that
-# escapes the no-panic boundary prints before the worker trap kills it (workbench spec, section 4.5).
-biodivine-lib-sbml-wasm-sys = { path = "../../biodivine-lib-sbml/biodivine-lib-sbml-wasm-sys", features = [
+# For a change that spans both repositories, point both library dependencies at a local checkout
+# with `path` for the duration of the change, and restore the tag before it is merged.
+biodivine-lib-sbml-wasm-sys = { git = "https://github.com/sybila/biodivine-lib-sbml", tag = "v0.3.0", features = [
     "panic-hook",
 ] }
-# The typed library API itself, for the app-specific edit helpers of `src/edit.rs` (workbench spec
-# section 4.4: "add bulk helpers to `wasm/src/lib.rs` in the workbench, written in Rust on the
-# typed library API"). Decision D22 in `docs/DECISIONS.md` records why the helpers exist and why
-# they are text-to-text. The same path dependency the binding layer uses, so cargo unifies the
-# two copies of the crate; the library checkout must sit on `integration/workbench` as well.
-biodivine-lib-sbml = { path = "../../biodivine-lib-sbml" }
-# The XML DOM types the helpers manipulate (elements, names, namespaces), at the SAME version the
-# library depends on (workbench spec section 3.2: "If the sys crate needs xml-dom types directly,
-# it MUST depend on the same version the library does" — the same rule applies here). The library
-# workspace's `[patch.crates-io]` does not apply to this downstream workspace, so this resolves
-# `biodivine-lib-xml-dom` 0.2.0 from crates.io, exactly as the rest of the workbench does (G0's
-# scratch crate is the precedent).
+# The typed library API, for the edit helpers of `src/edit.rs`. It must come from the same tag as
+# the binding layer: a crates.io copy would be a second, incompatible `biodivine-lib-sbml` crate.
+biodivine-lib-sbml = { git = "https://github.com/sybila/biodivine-lib-sbml", tag = "v0.3.0" }
+# The XML DOM types the edit helpers manipulate, at the version the library depends on, so that
+# both resolve to one copy.
 biodivine-lib-xml-dom = "0.2.0"
 # The edit requests cross the wasm boundary as JSON strings (they carry recursive `create` trees,
 # which plain wasm-bindgen parameters cannot express); `serde_json` parses them, no serde derive

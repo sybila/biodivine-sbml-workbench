@@ -28,10 +28,10 @@ import { dirname, resolve } from 'node:path';
 import { describe, it, expect, beforeAll } from 'vitest';
 import init from '../src/wasm-pkg/biodivine_sbml_workbench_wasm.js';
 import { DocumentSession } from '../src/worker/document';
+import { libraryTestInput } from '../scripts/libraryCheckout';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const webRoot = resolve(here, '..');
-const libRoot = resolve(webRoot, '..', '..', 'biodivine-lib-sbml');
 
 let loaded = false;
 async function ensureModule(): Promise<void> {
@@ -51,7 +51,7 @@ const CHOLESTEROL = resolve(
 );
 /** The census fixture whose kinetic laws carry `ci` elements with a `multi:speciesReference`
  *  attribute — 2 of the census's 9 flagged formulas live there (the GB1 block of TASK-LOG). */
-const MULTI_FLAGGED = resolve(libRoot, 'test-inputs/multi/multi_example4.xml');
+const MULTI_FLAGGED = libraryTestInput('multi', 'multi_example4.xml');
 
 /** One rule of every table kind that carries MathML and sits in a model-level `listOf*` group
  *  (the algebraic rule is a DIRECT child of the model — not a table group — and the constraint

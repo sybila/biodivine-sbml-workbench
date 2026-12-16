@@ -27,14 +27,11 @@ import init from '../src/wasm-pkg/biodivine_sbml_workbench_wasm.js';
 import { DocumentSession } from '../src/worker/document';
 import { boxCenter, modelLayoutPositions } from '../src/lib/modelLayout';
 import { buildNetworkGraph } from '../src/lib/networkGraph';
+import { libraryTestInput } from '../scripts/libraryCheckout';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const webRoot = resolve(here, '..');
-const repoRoot = resolve(webRoot, '..');
-const LAYOUT_FIXTURE = resolve(
-  repoRoot,
-  '../biodivine-lib-sbml/test-inputs/test-layout/layout_example.xml',
-);
+const LAYOUT_FIXTURE = libraryTestInput('test-layout', 'layout_example.xml');
 
 let loaded = false;
 async function ensureModule(): Promise<void> {

@@ -26,9 +26,6 @@
 #   * The time-to-interactive and fixture-timing performance budgets of spec section 10.3 are
 #     wired (gate 5b, task C9); their methodology lives in the script header and in
 #     `docs/ARCHITECTURE.md`. The bundle-size budgets are wired (gate 5).
-#   * The path dependency in `wasm/Cargo.toml` reads the library's working tree: the
-#     `biodivine-lib-sbml` checkout must sit on `integration/workbench` for gates 1 and 2 to mean
-#     anything (see the workbench README).
 #   * `web/src/wasm-pkg/` is a build artifact (gitignored); gate 2 produces it before the gates
 #     that need it (typecheck, build, e2e) run.
 set -uo pipefail
