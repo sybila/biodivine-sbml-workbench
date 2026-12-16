@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 /**
- * The honest-copy audit (workbench spec, section 10.3: "Never say a model 'is valid'"; task C1A
- * acceptance: the rule is grep-checkable).
+ * The honest-copy audit: the UI never says a model "is valid", and the rule is grep-checkable.
  *
  * Scans the UI copy (everything under `web/src` plus `web/index.html`) for the phrase "is valid"
  * with word boundaries. An occurrence is allowed only when it is plainly *negated or quoted as a
@@ -57,7 +56,7 @@ for (const file of files) {
 }
 
 if (violations.length > 0) {
-  console.error('honest-copy audit FAILED (spec section 10.3: never say a model "is valid"):');
+  console.error('UI wording audit FAILED (never say a model "is valid"):');
   for (const violation of violations) {
     console.error(`  ${violation}`);
   }

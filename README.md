@@ -1,204 +1,160 @@
 # SBML Workbench
 
-A static web application that opens, inspects, validates, edits and saves SBML models entirely in
-the browser, powered by [`biodivine-lib-sbml`](../biodivine-lib-sbml) compiled to WebAssembly. It
-exists to showcase the library — its typed object model, its Level 3 packages, its validator that
-points at the offending element — and to exercise the library's API before it stabilises.
+A web application that opens, inspects, validates, edits and saves SBML models entirely in the
+browser. It runs [`biodivine-lib-sbml`](https://github.com/sybila/biodivine-lib-sbml) compiled to
+WebAssembly, and it exists to show what the library can do: its typed object model of SBML and
+its Level 3 packages, and a validator that points at the offending element. Nothing is uploaded;
+the model never leaves your machine.
 
-The authoritative specification is [`docs/SPEC.md`](docs/SPEC.md). The state of the build is in
-[`docs/PROGRESS.md`](docs/PROGRESS.md); the as-built architecture is in
-[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md); decisions taken during implementation are in
-[`docs/DECISIONS.md`](docs/DECISIONS.md); library API friction is logged in
-[`docs/API-FINDINGS.md`](docs/API-FINDINGS.md).
+Each release is deployed to `https://biodivine.fi.muni.cz/workbench/<version>/`, and
+<https://biodivine.fi.muni.cz/workbench/latest/> serves the newest one.
 
 ## What it does
 
-Every feature of SPEC §8 is implemented (nothing descoped; see `docs/PROGRESS.md`'s §12 checklist
-for the evidence per feature):
+- **Open** a model from a file, by drag and drop, as pasted XML, from the bundled examples, from a
+  URL, or from BioModels by identifier (up to 20 MB). Malformed XML gets an error dialog with the
+  parser's message, and Level 1 documents open read-only.
+- **Browse** an overview with the declared packages and what the validator covers; component tables
+  with reaction equations and formulas in infix form; and an inspector with typed attributes,
+  typeset MathML, sanitized notes, RDF annotations with identifiers.org links, SBO labels, the
+  places that refer to the object, its validation issues and its raw XML.
+- **Validate** as you edit. The issues panel groups and filters by severity, rule and package,
+  jumps to the element (F8 for the next issue), marks lines in the raw XML and exports CSV or JSON.
+  The workbench never calls a model "valid": it says that the checks this library implements found
+  no issues.
+- **Edit** attributes, create, delete, duplicate and reorder objects, edit reaction sides and
+  stoichiometry, write formulas in infix with live diagnostics and autocomplete, edit notes and
+  annotations, rename an identifier together with every reference to it, and enable a package.
+  Every change is one undoable step.
+- **Save** with the original file name, and export the validation report, the tables, the network
+  graph (SVG or PNG) and a self-contained HTML report of the model.
+- **Explore packages**: a reaction network graph (from the model's layout or computed, with the
+  positions saveable back into the layout package), a drawing of the stored layout, and dedicated
+  views for qual, fbc, comp, groups, layout and multi. Packages the library does not type yet (render,
+  spatial, ...) are shown as raw XML.
+- **More**: an "About this library" page, generated Rust and JavaScript snippets for the selected
+  object, a guided repair of a broken example model, autosave with a restore prompt, recent files,
+  settings (theme, labels, validation, currency metabolites), comparison of two documents, and share
+  links that carry a small model in the URL fragment.
 
-- **Opening (F-OPEN)** — file picker, drag and drop, pasted XML, the bundled example gallery,
-  Open from URL and Open from BioModels by identifier (CORS-verified), a 20 MB cap, and an honest
-  parser-error dialog for malformed XML. Level 1 documents open read-only with the library's
-  unmodelled-level notice.
-- **Browsing (F-OVERVIEW, F-TABLES, F-INSPECT)** — an overview dashboard with package badges and
-  the validator-coverage box; virtualised component tables with manifest-driven columns,
-  reaction equations (`2 A + B ⇌ C [E]`), infix rate-law and `x = f(...)` formula columns; and a
-  typed inspector (malformed values raw and correctable, typeset MathML with infix and raw-XML
-  toggles, sanitised notes, RDF annotations with identifiers.org links, SBO labels, the "Used by"
-  reference list, per-element issues and the raw XML).
-- **Validation (F-VALIDATE)** — debounced auto-validation, the issues drawer (grouping and
-  filtering by severity, rule and package), issue badges, raw-XML gutter markers, F8 navigation
-  and CSV/JSON report export. The copy is honest: "no issues found by the checks this library
-  implements", never "valid".
-- **Editing (F-EDIT, F-MATH)** — attribute forms, create/delete/duplicate, the reaction-reference
-  editor (sides, pickers, stoichiometry), the infix formula editor (CodeMirror, span-underlined
-  diagnostics, autocomplete, live preview), notes and annotation editing, list reordering,
-  rename-with-refactoring, enable-package, and snapshot-based undo/redo for every transaction.
-- **Saving (F-SAVE)** — download with the original filename (File System Access where offered),
-  the first-save formatting notice, and exports: validation report (CSV/JSON), tables (CSV),
-  graph (SVG/PNG) and a self-contained HTML model report (P2).
-- **Network and packages (F-NET, F-PKG)** — the reaction network graph (model-layout or fcose,
-  two-way selection, currency-metabolite filter, SVG/PNG export, P2 position-saving back into
-  the layout package), a faithful read-only layout drawing, and dedicated views for qual, fbc,
-  comp, groups, layout and multi (P2); render and spatial appear as raw-XML sections with the
-  library's unmodelled-package explanation.
-- **Showcase and persistence (F-SHOWCASE, F-PERSIST, F-SETTINGS)** — the "About this library"
-  page, the inspector's API peek (generated Rust + JS snippets), the repair walkthrough example,
-  the read-only `window.sbmlWorkbench` console handle (P2, below), autosave with a restore
-  prompt, recent files, and the settings dialog (theme, labels, validation, currency list).
-- **P2 extras** — document comparison (F-DIFF) and gzip share links in the URL fragment
-  (F-SHARE).
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) explains how the application is built.
 
-## How to run it
+## Building and running
 
-Prerequisites: Rust with the `wasm32-unknown-unknown` target, `wasm-pack` (this machine keeps it at
-`/opt/cargo/bin/wasm-pack`; set `WASM_PACK=/path/to/wasm-pack` if it is not on your `PATH`), Node
-with npm, and once per checkout the Chromium build for the pinned Playwright
-(`cd web && npx playwright install chromium`).
+You need Rust with the `wasm32-unknown-unknown` target, [`wasm-pack`](https://github.com/rustwasm/wasm-pack)
+and Node.js 24 with npm.
 
 ```sh
-# 1. build the wasm module into web/src/wasm-pkg (a gitignored build artifact)
-scripts/build-wasm.sh
-
-# 2. install the web dependencies (once)
-cd web && npm ci && cd ..
-
-# 3. develop
-cd web && npm run dev            # the dev server (HMR needs a relaxed CSP; see web/index.html)
-
-# 4. or build, preview and test the production output
-cd web && npm run build && npm run preview
-
-# 5. or run every gate of this repository
-scripts/verify.sh                # prints each gate with its exit code; skips what it cannot run
+scripts/build-wasm.sh              # builds the wasm module into web/src/wasm-pkg
+cd web
+npm ci                             # installs the web dependencies
+npm run dev                        # the development server
+npm run build && npm run preview   # or the production build, served locally
 ```
 
-The app is deployable as a static site under any base path: `VITE_BASE=/some/path npm run build`
-(SPEC §13 Q2). Nothing is deployed from this repository, and the app makes no network requests
-beyond its own static assets.
+The development server's hot reload needs a more permissive content security policy than the
+production build; `web/index.html` explains what to change while developing.
+
+The site works under any base path: `VITE_BASE=/some/path/ npm run build`.
+
+## Checks
+
+```sh
+cd web && npx playwright install chromium   # once, for the browser tests
+scripts/verify.sh                           # every check, in order
+```
+
+`scripts/verify.sh` runs the Rust lints of the wasm crate, the wasm build, ESLint, the TypeScript
+type check and Prettier, a check of the UI wording, the unit tests, the production build with its
+size budgets, the timing budgets and the Playwright end-to-end and accessibility tests. It reports a
+check it cannot run (for example without Chromium) as skipped. The unit tests read the library's
+test fixtures from the checkout cargo makes of the pinned release, so they need cargo on the path.
+
+The same checks run on GitHub Actions for every push and pull request
+([`build.yml`](.github/workflows/build.yml)). There the timing budgets are informational, because a
+shared runner's speed varies.
 
 ## The library dependency
 
-`wasm/Cargo.toml` depends on the binding layer through a **path** dependency on the sibling
-checkout:
+`wasm/Cargo.toml` takes both `biodivine-lib-sbml` and its binding layer
+`biodivine-lib-sbml-wasm-sys` from a release tag of the library repository. The binding layer is
+never published on crates.io, and the library has to come from the same source to be one crate.
+`wasm/Cargo.lock` pins the exact commit.
+
+To work on the library and the workbench together, point both dependencies at a local checkout
+for the duration of the change:
 
 ```toml
 biodivine-lib-sbml-wasm-sys = { path = "../../biodivine-lib-sbml/biodivine-lib-sbml-wasm-sys", features = ["panic-hook"] }
+biodivine-lib-sbml = { path = "../../biodivine-lib-sbml" }
 ```
 
-Two consequences, both deliberate (SPEC §3.2, decision D7):
+Once the library change is released, switch back to the new tag and run `cargo update` in `wasm/`.
 
-1. **A path dependency reads the library's working tree.** The `biodivine-lib-sbml` checkout must
-   sit on its `integration/workbench` branch (which carries the merged library work of this run:
-   A1–A4, B1–B3) for any workbench build to be meaningful. The workbench never modifies the
-   library checkout in return.
-2. **The library workspace's `[patch.crates-io]` for `biodivine-lib-xml-dom` does not apply to a
-   downstream workspace.** The workbench resolves `biodivine-lib-xml-dom` **0.2.0 from crates.io**,
-   which is the same release the library patches to. If the sys crate ever needs xml-dom types
-   directly, it must depend on the same version the library does.
+## Releasing
 
-### Switching to a git-pinned dependency
-
-Once the bindings merge upstream, replace the path dependency with a git dependency pinned to the
-merge tag, and drop the sibling-checkout assumption:
-
-```toml
-biodivine-lib-sbml-wasm-sys = { git = "https://github.com/sybila/biodivine-lib-sbml", tag = "vX.Y.Z", features = ["panic-hook"] }
-```
-
-The crate is `publish = false` on both sides, so it will not appear on crates.io; the git pin is
-the versioning mechanism until that changes. `Cargo.lock` should be committed at the switch so the
-pin is reproducible.
+Set the version in `web/package.json` and push a matching tag, `vX.Y.Z`. The
+[release workflow](.github/workflows/release.yml) runs every check, builds the site for
+`/workbench/vX.Y.Z/`, copies it to the documentation server next to the Biodivine book, and points
+`/workbench/latest/` at the newest version.
 
 ## Repository layout
 
 ```text
-wasm/                   the app's cdylib crate (links biodivine-lib-sbml-wasm-sys)
-web/                    the TypeScript application (Vite + React 19 + Zustand)
-  src/worker/           runs inside the Web Worker: owns the document, talks to wasm
-  src/protocol/         typed message definitions shared by worker and UI (zod-validated)
-  src/state/            the UI state store (Zustand)
-  src/components/       UI components
-  src/views/            top-level views
-  src/math/             MathNode rendering (task C3)
-  src/lib/              utilities: the worker supervisor, structural paths, errors, examples
-  src/wasm-pkg/         the generated wasm package (build artifact, gitignored)
-  public/examples/      bundled example models with provenance (see its README.md)
-  tests/                Vitest unit tests
-  e2e/                  Playwright end-to-end tests
-scripts/
-  build-wasm.sh         wasm-pack build of ../wasm into web/src/wasm-pkg
-  check-budgets.mjs     the bundle-size budget gate (SPEC §10.3)
-  verify.sh             every gate of this repo (SPEC §11.2)
-docs/                   SPEC.md (authoritative), ARCHITECTURE.md, DECISIONS.md,
-                        API-FINDINGS.md, PROGRESS.md
+wasm/                 the wasm crate: the library's binding layer and the edit helpers
+web/
+  src/worker/         the Web Worker that owns the open document
+  src/protocol/       the messages between the UI and the worker
+  src/state/          the UI state
+  src/views/          top-level views
+  src/components/     dialogs, panels and form fields
+  src/lib/            helpers without a UI: tables, exports, persistence, share links, ...
+  src/math/           formula rendering and the formula editor
+  public/examples/    the bundled example models and their provenance
+  tests/              unit tests (Vitest)
+  e2e/                end-to-end and accessibility tests (Playwright)
+scripts/              the wasm build, the budget checks and verify.sh
+docs/                 ARCHITECTURE.md
 ```
 
 ## The developer console handle
 
-`window.sbmlWorkbench` is a documented, **read-only** async proxy for experimenting from the
-browser devtools (SPEC §8 F-SHOWCASE P2; decision D68). It never holds a wasm object: every
-answer is the worker's zod-validated JSON for the currently open document.
+`window.sbmlWorkbench` is a read-only handle for experimenting from the browser's developer tools.
+Every method returns a promise of the worker's answer for the open document; it never exposes a
+wasm object, and requests that would change the document are refused.
 
-**The read-only guarantee is enforced, not merely omitted.** Every request the handle makes goes
-through an allowlist of read-family protocol types (`CONSOLE_READ_ONLY_ALLOWLIST` in
-`web/src/lib/consoleProxy.ts`): the whole `read.*` family plus `session.serialize`, `validate`
-and `history.state`. Anything else — including an `edit.*` type you construct yourself and push
-through `request(type, args)` — is refused with a `window.sbmlWorkbench is read-only` error
-before anything reaches the worker. The allowlist is introspectable:
-`window.sbmlWorkbench.readOnlyRequestTypes`.
-
-### Methods
-
-| Method | Protocol request | Answers |
-| --- | --- | --- |
-| `serialize()` | `session.serialize` | the document's serialisation as a string (the D26 oracle) |
-| `historyState()` | `history.state` | `{ revision, canUndo, canRedo, depth }` |
-| `summary()` | `read.summary` | `{ revision, summary }` — level, version, model identity, packages |
-| `outline()` | `read.outline` | the navigator outline: groups with counts, declarations, notes, RDF, annotation texts |
-| `list(kind, options?)` | `read.list` | one page of one component group (`kind` = `listOfSpecies`, …) |
-| `object(address)` | `read.object` | the typed form data of one object (`{ handle }`, `{ path }` or `{ sid }`) |
-| `children(handle)` | `read.children` | the child elements of the object behind `handle` |
-| `rawXml(address)` | `read.rawXml` | the stored XML of one object's subtree |
-| `math(address, field)` | `read.math` | one formula field as the `MathNode` tree JSON |
-| `references(sid)` | `read.references` | every site that refers to `sid` |
-| `search(query, limit?)` | `read.search` | the identifier search matches |
-| `issues()` | `validate` | `{ revision, issues }` — the validation run |
-| `rules()` | `read.rules` | the complete rule table |
-| `manifest()` | `read.manifest` | every typed class with its attributes, children and lists |
-| `layout()` | `read.layout` | the stored layout of the document |
-| `libraryInfo()` | `read.libraryInfo` | the compiled-in library version |
-| `request(type, args?)` | any allowlisted type | the low-level gated passthrough (the package walks `read.qual` … `read.multi` are reachable this way) |
-
-### Examples (devtools)
+| Method | Answers |
+| --- | --- |
+| `serialize()` | the document as text |
+| `historyState()` | `{ revision, canUndo, canRedo, depth }` |
+| `summary()` | the level, version, model identity and packages |
+| `outline()` | the navigator outline |
+| `list(kind, options?)` | one page of a component table (`kind` is `listOfSpecies`, ...) |
+| `object(address)` | one object's typed attributes (`{ handle }`, `{ path }` or `{ sid }`) |
+| `children(handle)` | the child elements of an object |
+| `rawXml(address)` | the XML of one object |
+| `math(address, field)` | one formula as a `MathNode` tree |
+| `references(sid, scope?)` | every place that refers to `sid` (`scope`: the path of an object in a comp model definition) |
+| `search(query, limit?)` | the identifier search |
+| `issues()` | the validation issues |
+| `rules()` | the rule table |
+| `manifest()` | every typed class with its attributes, children and lists |
+| `layout()` | the stored layout |
+| `libraryInfo()` | the library version compiled into the app |
+| `request(type, args?)` | any allowed read request, such as `read.qual` |
 
 ```js
-// The document at a glance:
 const { summary } = await window.sbmlWorkbench.summary();
 console.log(summary.level, summary.version, summary.modelName);
 
-// The first page of species:
-await window.sbmlWorkbench.list('listOfSpecies', { offset: 0, limit: 20 });
-
-// What the validator found:
 const { issues } = await window.sbmlWorkbench.issues();
 console.table(issues.map((i) => ({ rule: i.rule, severity: i.severity, path: i.element.path })));
 
-// Who refers to `glucose`, and the object's typed form:
 await window.sbmlWorkbench.references('glucose');
-await window.sbmlWorkbench.object({ sid: 'glucose' });
-
-// The guarantee, live — this REFUSES and changes nothing:
-await window.sbmlWorkbench.request('edit.setAttribute', { /* … */ });
-// Error: window.sbmlWorkbench is read-only: the request type "edit.setAttribute" is not on the
-// read-only allowlist. …
 ```
 
-Edits go through the app's UI — that is the point of the handle. The network view's own
-`window.sbmlNetworkGraph` (node screen positions, `panToNode`, selection — decision D35) is a
-separate, view-scoped handle; note that the fcose layout is seeded but not pixel-stable across
-runs, so its coordinates carry no contract.
+`window.sbmlWorkbench.readOnlyRequestTypes` lists the allowed requests.
 
 ## License
 
-MIT, like the library (`LICENSE`).
+MIT (`LICENSE`).

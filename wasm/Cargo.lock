@@ -19,7 +19,8 @@ checksum = "9e1b586273c5702936fe7b7d6896644d8be71e6314cfe09d3167c95f712589e8"
 
 [[package]]
 name = "biodivine-lib-sbml"
-version = "0.1.0"
+version = "0.3.0"
+source = "git+https://github.com/sybila/biodivine-lib-sbml?tag=v0.3.0#873f6210fc0ee65e7307f7f0a6fe0526b98fab97"
 dependencies = [
  "biodivine-lib-sbml-macros",
  "biodivine-lib-xml-dom",
@@ -35,7 +36,8 @@ dependencies = [
 
 [[package]]
 name = "biodivine-lib-sbml-macros"
-version = "0.1.0"
+version = "0.2.0"
+source = "git+https://github.com/sybila/biodivine-lib-sbml?tag=v0.3.0#873f6210fc0ee65e7307f7f0a6fe0526b98fab97"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -45,6 +47,7 @@ dependencies = [
 [[package]]
 name = "biodivine-lib-sbml-wasm-sys"
 version = "0.1.0"
+source = "git+https://github.com/sybila/biodivine-lib-sbml?tag=v0.3.0#873f6210fc0ee65e7307f7f0a6fe0526b98fab97"
 dependencies = [
  "biodivine-lib-sbml",
  "biodivine-lib-xml-dom",

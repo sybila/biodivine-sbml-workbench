@@ -117,7 +117,7 @@
   background: var(--error);
 }
 
-/* ---- task C1: the file menu, dialogs, the navigator (spec sections 7.1, 7.2, 8 F-OPEN) ---- */
+/* ---- The file menu, dialogs, the navigator ------------------------------------------------ */
 
 .menuWrap {
   position: relative;
@@ -242,7 +242,7 @@
   padding: 0.1rem 0.4rem;
 }
 
-/* The navigator pane (spec section 7.1). */
+/* The navigator pane. */
 .navigator {
   display: flex;
   flex-direction: column;
@@ -390,7 +390,7 @@
   font-weight: 400;
 }
 
-/* The package badges (spec section 7.1: typed, untyped/raw, or not modelled). */
+/* The package badges: typed, untyped/raw, or not modelled. */
 .badgeTyped,
 .badgeUntyped,
 .badgeUnknown {
@@ -427,7 +427,7 @@
 }
 
 /* -------------------------------------------------------------------------------------------- */
-/* The component table (task C1B, spec section 8 F-TABLES).                                      */
+/* The component table.                                                                          */
 /* -------------------------------------------------------------------------------------------- */
 
 .tableCard {
@@ -637,7 +637,7 @@
   white-space: nowrap;
 }
 
-/* ── Status bar (task C2, spec section 7.1: "a severity summary in the status bar") ────────── */
+/* ── Status bar: the severity summary ──────────────────────────────────────────────────────── */
 
 .statusBar {
   display: flex;
@@ -674,7 +674,7 @@
   color: var(--text-muted);
 }
 
-/* ── Issues panel — the bottom drawer (task C2, spec section 8 F-VALIDATE) ─────────────────── */
+/* ── Issues panel — the bottom drawer ──────────────────────────────────────────────────────── */
 
 .issuesPanel {
   border-top: 2px solid var(--border);
@@ -871,14 +871,14 @@
   color: var(--text-muted);
 }
 
-/* The row an issue points at (task C2): marked so the user can see where the issue landed. */
+/* The row an issue points at: marked so the user can see where the issue landed. */
 .tableRowFocused {
   background: var(--warning-soft);
   outline: 2px solid var(--warning);
   outline-offset: -2px;
 }
 
-/* The issue badge in a navigator group (task C2): icon + count, never colour alone. */
+/* The issue badge in a navigator group: icon + count, never color alone. */
 .outlineIssueBadge {
   color: var(--warning);
   font-size: 0.75rem;
@@ -886,14 +886,14 @@
   margin-left: 0.3rem;
 }
 
-/* The active (F8-selected) issue row's element link: the accent colour on the accent-soft
+/* The active (F8-selected) issue row's element link: the accent color on the accent-soft
    background misses WCAG AA at this size (4.23:1), so the ACTIVE row uses the darker --info
-   blue (5.5:1 light / 6.4:1 dark). Found by the axe gate (task C2). */
+   blue (5.5:1 light / 6.4:1 dark), as the axe gate requires. */
 .issueRowActive .issueElementLink {
   color: var(--info);
 }
 
-/* ── Editable attribute fields (task C4 part 1, spec section 8 F-EDIT) ─────────────────────── */
+/* ── Editable attribute fields ─────────────────────────────────────────────────────────────── */
 
 .fieldWrapper {
   display: inline-flex;
@@ -1046,7 +1046,7 @@
 }
 
 /* -------------------------------------------------------------------------------------------- */
-/* The rename refactoring dialog (task C6, spec section 8 F-EDIT).                              */
+/* The rename refactoring dialog.                                                               */
 /* -------------------------------------------------------------------------------------------- */
 
 .renameLabel {
@@ -1077,7 +1077,7 @@
   font-size: 0.9em;
 }
 
-/* The "Used by" section of the inspector (task C6, spec section 8 F-INSPECT). */
+/* The "Used by" section of the inspector. */
 .usedByList {
   margin: 0.3rem 0 0;
   padding-left: 0;
@@ -1095,7 +1095,7 @@
   margin-left: 0.4rem;
 }
 
-/* The dangling-reference listing of the delete confirmation (task C6). */
+/* The dangling-reference listing of the delete confirmation. */
 .danglingList {
   margin: 0.3rem 0 0;
   padding-left: 1.2rem;
@@ -1124,8 +1124,7 @@
 }
 
 /* -------------------------------------------------------------------------------------------- */
-/* The reaction reference editor of the inspector (task GHGAPS, gap GAP-3;                       */
-/* spec section 8 F-EDIT "Reaction editor").                                                     */
+/* The reaction reference editor of the inspector.                                              */
 /* -------------------------------------------------------------------------------------------- */
 
 /* The four classes below mirror the inspector's own (views.module.css): this component lives in
@@ -1203,7 +1202,7 @@
 }
 
 /* -------------------------------------------------------------------------------------------- */
-/* The enable-package dialog (task C8 part 2; spec section 8 F-EDIT "Enable package").          */
+/* The enable-package dialog.                                                                   */
 /* -------------------------------------------------------------------------------------------- */
 
 .dialogHint {
@@ -1232,7 +1231,7 @@
   padding: 0.4rem 0.6rem;
 }
 
-/* --- The settings dialog (task C9, F-SETTINGS) -------------------------------------------- */
+/* --- The settings dialog ------------------------------------------------------------------ */
 
 .settingsDialog {
   composes: dialog;
@@ -1294,7 +1293,7 @@
   margin-top: 8px;
 }
 
-/* --- The recent-files section of the File menu (task C9, F-PERSIST) ------------------------ */
+/* --- The recent-files section of the File menu --------------------------------------------- */
 
 .recentHeading {
   padding: 4px 10px 2px;
@@ -1310,7 +1309,7 @@
   opacity: 0.75;
 }
 
-/* --- The notes editor (task C9, F-EDIT "Edit notes") ---------------------------------------- */
+/* --- The notes editor ----------------------------------------------------------------------- */
 
 .notesEditor {
   margin: 6px 0;
@@ -1321,7 +1320,7 @@
   margin: 6px 0;
 }
 
-/* --- The API peek panel (task C9 part 2, spec section 8 F-SHOWCASE) -------------------------- */
+/* --- The API peek panel ---------------------------------------------------------------------- */
 
 .apiPeek {
   margin: 0.5rem 0 0.75rem;
@@ -1399,7 +1398,7 @@
   overflow-wrap: anywhere;
 }
 
-/* --- The remote-open dialog (task C9 part 2, spec section 8 F-OPEN P1) ------------------------ */
+/* --- The remote-open dialog ------------------------------------------------------------------- */
 
 .remoteOpenDialog {
   composes: dialog;
@@ -1437,7 +1436,7 @@
   gap: 0.5rem;
 }
 
-/* --- The repair walkthrough's side panel (task C9 part 2, spec section 8 F-SHOWCASE) ---------- */
+/* --- The repair walkthrough's side panel ------------------------------------------------------ */
 
 /* The panel is the fourth column of the panes grid (App.module.css owns the pane styling);
    this is its content. */

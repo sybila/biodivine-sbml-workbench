@@ -1,26 +1,24 @@
 /**
- * The inspector's formula field (workbench spec, section 8 F-MATH — display and editing; tasks
- * C3 and C5).
+ * The inspector's formula field: display and editing.
  *
  * Fetches the field's formula with `read.math` (the tree for the typeset view, the stored XML for
- * the fallbacks, and — since task C5 — the A3 bridge's infix verdict) and offers three views:
+ * the fallbacks, and the binding layer's infix verdict) and offers three views:
  *
  *  - **Typeset** — the rendered MathML (the default);
  *  - **Raw XML** — the stored subtree (also what the not-representable fallback and the
  *    not-losslessly-editable refusal show, each with its explanation, so a formula the workbench
  *    cannot carry faithfully never renders or edits as wrong content);
- *  - **Infix** — the CodeMirror formula editor (task C5, `FormulaEditor`): parse-on-keystroke
+ *  - **Infix** — the CodeMirror formula editor (`FormulaEditor`): parse-on-keystroke
  *    with the errors underlined at their spans, autocomplete of the in-scope identifiers, a live
  *    typeset preview, and an Apply that commits exactly one transaction.
  *
- * The infix editor opens exactly when the A3 verdict says the formula is losslessly editable as
- * text; otherwise the button routes to the raw-XML view with the explanation (spec section 8
- * F-MATH: "Formulas the printer cannot render losslessly as text open in raw XML mode with an
- * explanation"). The two verdicts are independent: `representable` (C3) says whether the renderer
- * can typeset, `losslesslyEditable` (A3) says whether the text syntax can carry the formula — a
+ * The infix editor opens exactly when the infix verdict says the formula is losslessly editable
+ * as text; otherwise the button routes to the raw-XML view with the explanation. The two
+ * verdicts are independent: `representable` says whether the renderer can typeset,
+ * `losslesslyEditable` says whether the text syntax can carry the formula — a
  * `rational` number literal is the former not and the latter yes.
  *
- * Failure isolation (the C3 pattern): a `read.math` failure — a malformed or unrepresentable
+ * Failure isolation: a `read.math` failure — a malformed or unrepresentable
  * formula, a worker error — breaks only THIS field: the component shows the failure and the
  * stored XML, and the rest of the object's inspector form is untouched.
  */
@@ -40,7 +38,7 @@ type FieldView = 'typeset' | 'raw' | 'infix';
 export interface MathFieldViewProps {
   /** The field name the object's `mathFields` carry (`math`, `kineticLaw.math`, ...). */
   field: string;
-  /** The structural path of the OBJECT carrying the field (spec section 4.4): `read.math`
+  /** The structural path of the OBJECT carrying the field: `read.math`
    *  resolves it and walks the field name down to the `<math>` element. */
   path: string;
   /** The stored XML from `read.object` — the fallback while the fetch is in flight, and if it
@@ -48,7 +46,7 @@ export interface MathFieldViewProps {
   fallbackXml: string;
 }
 
-/** The explanation shown when the infix editor refuses a formula (task C5): what the verdict
+/** The explanation shown when the infix editor refuses a formula: what the verdict
  *  says, in the worker's own words about the offenders. */
 function infixRefusalText(result: MathResult): string {
   const infix = result.infix;
@@ -113,7 +111,7 @@ export function MathFieldView({ field, path, fallbackXml }: MathFieldViewProps) 
 
   // The typeset surface: rebuilt from the tree whenever the result, the label mode or the view
   // changes. The renderer builds DOM nodes (no `innerHTML`), so this insertion is injection-free
-  // by construction (spec section 10.3).
+  // by construction.
   useEffect(() => {
     const container = renderedRef.current;
     if (container === null) {
@@ -138,7 +136,7 @@ export function MathFieldView({ field, path, fallbackXml }: MathFieldViewProps) 
     state.result.representable &&
     state.result.tree !== null;
 
-  /** The Infix button's action (task C5): open the editor when the A3 verdict says the formula
+  /** The Infix button's action: open the editor when the infix verdict says the formula
    *  is losslessly editable as text; otherwise route to the raw-XML view with the explanation. */
   const openInfix = (): void => {
     if (state.phase !== 'ok') {
@@ -180,9 +178,8 @@ export function MathFieldView({ field, path, fallbackXml }: MathFieldViewProps) 
         >
           Raw XML
         </button>
-        {/* The infix editing control (task C5): enabled once the field's formula is fetched; the
-            A3 verdict decides whether it opens the editor or the raw-XML refusal (spec section 8
-            F-MATH). */}
+        {/* The infix editing control: enabled once the field's formula is fetched; the
+            infix verdict decides whether it opens the editor or the raw-XML refusal. */}
         <button
           type="button"
           className={

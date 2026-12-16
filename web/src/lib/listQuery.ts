@@ -1,15 +1,13 @@
 /**
- * The component-group query: filter, sort and page — all of it worker-side (workbench spec,
- * sections 4.3 and 4.4; task C1B).
+ * The component-group query: filter, sort and page — all of it worker-side.
  *
- * The advisor's condition for C1B: sort and filter run worker-side through `read.list`'s
- * `{offset, limit, sort, filter}` params, and the UI never pulls a whole list into memory to
- * sort or filter client-side. This module is the pure part of that: the worker applies it to the
+ * Sort and filter run worker-side through `read.list`'s `{offset, limit, sort, filter}` params,
+ * and the UI never pulls a whole list into memory to sort or filter client-side. This module is the pure part of that: the worker applies it to the
  * object index, the unit tests apply it to hand-built entries, and a filtering request over a
  * 5 000-species model issues ONE bounded request (the e2e pins that).
  *
- * The free-text filter matches the id, the name or the metaid (case-insensitive substring — the
- * spec's "free-text filtering over the id and name"); the sort field is `index` (document
+ * The free-text filter matches the id, the name or the metaid (case-insensitive substring); the
+ * sort field is `index` (document
  * order), `id`, `name`, `metaid`, or the XML name of an attribute whose typed value the caller
  * supplies through `attributeValue` (the worker reads it through the generated wrappers; absent
  * values sort last in both directions, so a broken document's nulls do not vanish).

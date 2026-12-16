@@ -1,20 +1,18 @@
 /**
- * The raw-XML gutter markers (task C2 acceptance; workbench spec section 8 F-VALIDATE: "a gutter
- * marker in the raw XML view"; the advisor's condition: "a test asserts markers land on the lines
- * of the serialised text for a fixture with known issues").
+ * The raw-XML gutter markers: for a fixture with known issues, the markers land on the lines of
+ * the serialized text.
  *
  * Two halves:
  *
- *  1. hand-written serialisations pin the scanner's edge cases — nested elements, self-closing
+ *  1. hand-written serializations pin the scanner's edge cases — nested elements, self-closing
  *     tags, comments, CDATA, quoted attribute values containing `>`, prefixed tags (the binding's
  *     paths use LOCAL names), several issues on one element, and issues outside the subtree;
- *  2. REAL serialisations from the built wasm module (the same pattern as
+ *  2. REAL serializations from the built wasm module (the same pattern as
  *     `outlineCounts.test.ts`): the cholesterol fixture's reaction[0] subtree carries four issues
  *     on two `speciesReference` elements, and the marks must land exactly on the lines those
  *     start tags open — compared against an INDEPENDENT line scan, not against hardcoded numbers.
  *
- * The limitation this pins honestly (spec section 6.4, API-FINDINGS finding 15): markers refer to
- * the LIBRARY'S RE-SERIALISATION, not to positions in the user's original file — the library
+ * The limitation this pins: markers refer to the LIBRARY'S RE-SERIALIZATION, not to positions in the user's original file — the library
  * reports no source line/column.
  */
 

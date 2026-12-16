@@ -1,21 +1,21 @@
 /**
- * The document comparison view (task C10.1.1; workbench spec section 8 F-DIFF, P2).
+ * The document comparison view.
  *
  * It compares the OPEN document with a SECOND document loaded here — by file picker or by paste.
- * The comparison is the stateless `diff.compare` worker request (decision D56): the worker parses
+ * The comparison is the stateless `diff.compare` worker request: the worker parses
  * the second document into a TEMPORARY document, extracts a structured object index, diffs it
  * against a read-only index of the open document and frees the temporary one. The open document
  * is never touched — no revision move, no history entry, no autosave, no recent-files write — and
  * the view says so instead of implying otherwise.
  *
- * The matching rules live in the pure `lib/docDiff.ts` (decision D57): objects match by `id`,
+ * The matching rules live in the pure `lib/docDiff.ts`: objects match by `id`,
  * then `metaid`, then structural path, within their component group; duplicate ids pair
- * positionally and are reported. Attribute-level differences carry the manifest value states
- * honestly: a malformed value shows its raw text with the parse error (the C1B marker pattern),
+ * positionally and are reported. Attribute-level differences carry the manifest value states: a
+ * malformed value shows its raw text with the parse error,
  * an absent attribute shows as absent, and unknown/raw attributes participate like any other.
  *
- * The view is a lazy boundary (D34's accounting): the diff LOGIC is worker-side, so this chunk
- * carries presentation only.
+ * The view is a lazy boundary (kept out of the initial JS bundle): the diff LOGIC is worker-side,
+ * so this chunk carries presentation only.
  */
 
 import { useRef, useState } from 'react';
@@ -25,7 +25,7 @@ import type { DiffAttributeValue, DiffEntry, DiffResult } from '../protocol/mess
 
 /** One attribute value as the table shows it: parsed when it parses, raw-with-marker when the
  *  typed read says malformed (the tooltip carries the parse error), raw for untyped, and an
- *  honest "absent" for a side that does not carry the attribute at all. */
+ *  explicit "absent" for a side that does not carry the attribute at all. */
 function ValueCell({ value }: { value: DiffAttributeValue | null }): React.ReactElement {
   if (value === null) {
     return (
@@ -77,8 +77,8 @@ function AttributeName({
 }
 
 /** One matched object's identity as the table shows it: kind, then the best address the object
- *  has — `id`, else `metaid`, else the structural path (the D15 form) — plus the occurrence
- *  marker when the match key is shared (duplicate ids, decision D57). */
+ *  has — `id`, else `metaid`, else the structural path (the `@path` form) — plus the
+ *  occurrence marker when the match key is shared (duplicate ids). */
 function EntryIdentity({ entry }: { entry: DiffEntry }): React.ReactElement {
   const address =
     entry.id !== null ? entry.id : entry.metaid !== null ? `metaid ${entry.metaid}` : entry.path;
@@ -116,7 +116,7 @@ export function DiffView(): React.ReactElement {
         setResult(response.result);
         setRightLabel(label);
       } else {
-        // The honest error (the advisor's condition): the parse message as reported, and the
+        // The error is the parse message as reported, and the
         // app stays exactly as usable as before — the open document was never touched.
         setResult(null);
         setError({ kind: response.error.kind, message: response.error.message });
@@ -274,8 +274,8 @@ export function DiffView(): React.ReactElement {
             </table>
             <p className={styles.countLine}>
               Objects are matched within their component group by id, then metaid, then structural
-              path (decision D57). Attribute differences carry the typed read states: a malformed
-              value shows its stored text with the parse error.
+              path. Attribute differences carry the typed read states: a malformed value shows its
+              stored text with the parse error.
             </p>
           </div>
 
@@ -371,7 +371,7 @@ export function DiffView(): React.ReactElement {
 }
 
 /** The added/removed tables: identity only (the other side carries nothing to compare
- *  attributes against — an honest table, not a guessed one). */
+ *  attributes against). */
 function renderEntryTable(
   title: string,
   note: string,

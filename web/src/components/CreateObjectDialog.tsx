@@ -1,10 +1,9 @@
 /**
- * The "Add …" dialog of a component group (task C4 part 1; workbench spec section 8 F-EDIT:
- * "Create objects: 'Add species/reaction/…' with a small dialog asking for the required
- * attributes, and sensible default suggestions (unique ids `s1`, `s2`, …)").
+ * The "Add …" dialog of a component group: it asks for the required attributes, with sensible
+ * default suggestions (unique ids `s1`, `s2`, …).
  *
  * The dialog is manifest-driven: the required attributes of the group's item class come from the
- * section 5.5 manifest, each with a type-appropriate widget (the same families as the inspector
+ * manifest, each with a type-appropriate widget (the same families as the inspector
  * form); the optional attributes live behind a "more attributes" disclosure so a class-specific
  * requirement the manifest does not mark (a species' "exactly one of initialConcentration /
  * initialAmount / initialCount") stays reachable without the dialog knowing any class by name.
@@ -15,13 +14,12 @@
  * A reaction gets its reference rows here — reactants, products and modifiers, each a species
  * input (with the document's species ids as suggestions) and a stoichiometry — and they travel
  * in the create request's `items` tree, so "create a reaction with two reactants" is ONE
- * transaction and ONE history entry (spec section 4.6). Each `speciesReference` carries
+ * transaction and ONE history entry. Each `speciesReference` carries
  * `constant="false"`: Level 3 Version 2 requires the attribute (rule 21116) and `false` is the
  * documented default reading; the attribute stays editable in the inspector afterwards.
  *
- * The kinetic law is NOT part of this dialog: editing a law as infix text is task C5 (F-MATH),
- * and a reaction without a kinetic law validates cleanly — the raw XML and the kinetic-law
- * plumbing are reachable from the inspector.
+ * The kinetic law is NOT part of this dialog: a reaction without a kinetic law validates cleanly,
+ * and the law is edited from the inspector.
  */
 
 import { useEffect, useMemo, useState } from 'react';
@@ -148,12 +146,11 @@ export function CreateObjectDialog({
     return unifiedAttributes(classesForElement(classIndex, group.itemKind));
   }, [classIndex, group.itemKind]);
 
-  /** The declared namespace of one package (task C8 part 2): `null` for core (the unqualified
-   *  spelling), the document's binding prefix for a declared package, `undefined` when the
-   *  package is not declared (the commit refuses with an honest error then). The rule behind the
-   *  qualification: a manifest member whose `package` is not core is written NAMESPACED by the
-   *  library itself (the fixtures confirm it: `qual:id`, `qual:compartment`, `multi:id`,
-   *  `fbc:charge`, ...) — recorded in `docs/API-FINDINGS.md`. */
+  /** The declared namespace of one package: `null` for core (the unqualified spelling), the
+   *  document's binding prefix for a declared package, `undefined` when the package is not
+   *  declared (the commit then refuses with an error). The rule behind the qualification: a
+   *  manifest member whose `package` is not core is written NAMESPACED by the library itself
+   *  (the fixtures confirm it: `qual:id`, `qual:compartment`, `multi:id`, `fbc:charge`, ...). */
   const declaredPrefixOf = (packageName: string): string | null | undefined => {
     if (packageName === 'core') {
       return null;
@@ -211,9 +208,9 @@ export function CreateObjectDialog({
       return;
     }
     setError(null);
-    // The element's namespace (task C8 part 2): a package group creates its object (and its
-    // listOf* container) in the package's namespace — the declaration supplies the URL; an
-    // undeclared package group refuses here with the honest fix-the-document message.
+    // The element's namespace: a package group creates its object (and its listOf* container) in
+    // the package's namespace — the declaration supplies the URL; an undeclared package group
+    // refuses here with the fix-the-document message.
     let namespaceUri: string | null = null;
     if (group.packageName !== 'core') {
       const prefix = declaredPrefixOf(group.packageName);
@@ -275,8 +272,8 @@ export function CreateObjectDialog({
           return;
         }
       }
-      // The attribute key carries the package prefix for a namespaced attribute (task C8 part 2:
-      // the manifest member's `package` is the namespace the library writes it in).
+      // The attribute key carries the package prefix for a namespaced attribute (the manifest
+      // member's `package` is the namespace the library writes it in).
       const attrPrefix = declaredPrefixOf(attribute.packageName);
       const key =
         attrPrefix === null || attrPrefix === undefined || attrPrefix.length === 0

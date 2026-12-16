@@ -1,31 +1,29 @@
 /**
- * The enable-package dialog (task C8 part 2; workbench spec section 8 F-EDIT: "Enable package
- * (P1, needs B3)"). It declares one of the TEN typed packages on the open document: ONE
+ * The enable-package dialog. It declares one of the TEN typed packages on the open document: ONE
  * transaction each — the library's `activate_package` (the conventional prefix + the
- * `<prefix>:required` attribute) plus the per-package `required` policy of task B3's finding
- * B3-1, which the workbench's helper (`wasm/src/edit.rs`) enforces:
+ * `<prefix>:required` attribute) plus the per-package `required` policy, which the workbench's
+ * helper (`wasm/src/edit.rs`) enforces:
  *
  *  - five packages carry a rule that REQUIRES `required="true"` — arrays-10203, comp-20212,
  *    distrib-20103, dyn-10203, multi-20103 — so the helper writes `"true"` whatever is
  *    requested (`activate_package`'s default `"false"` would fail exactly those five rules);
- *  - two packages carry a rule that REQUIRES `required="false"` — groups-20103, req-10103
- *    (task C8 part 2's correction of B3-1, API-FINDINGS C8B-1) — so the helper writes `"false"`
- *    whatever is requested;
+ *  - two packages carry a rule that REQUIRES `required="false"` — groups-20103, req-10103 — so
+ *    the helper writes `"false"` whatever is requested;
  *  - fbc, qual and layout carry no value rule (only the boolean-type rules): the dialog offers
  *    the choice for them and defaults to `"false"` (the value `activate_package` writes).
  *
  *  The locked rows show the value and the rule that demands it.
  *
  * The two UNTYPED packages (render, spatial) are not offered: they carry no typed content to
- * enable (spec section 1.2); their raw-XML sections are reachable from the navigator when a
+ * enable; their raw-XML sections are reachable from the navigator when a
  * document declares them.
  *
- * The honest note the helper's probe earned its keep: declaring a package makes ITS rules apply
+ * Declaring a package makes ITS rules apply
  * to the document's existing objects — enabling `fbc` on a model without `fbc:strict`, or `multi`
  * on a compartment without `multi:isType`, reports exactly those rules in the issues panel. The
  * dialog says so before the user commits; the workbench never hides a consequence like this.
  *
- * Accessibility: a labelled `dialog` with the focus on the cancel choice, Escape cancels — the
+ * Accessibility: a labeled `dialog` with the focus on the cancel choice, Escape cancels — the
  * ARIA dialog practice the axe gate holds every dialog to (the ConfirmDialog pattern).
  */
 
@@ -34,9 +32,8 @@ import styles from './components.module.css';
 import { useWorkbench } from '../state/store';
 
 /** One package of the dialog's list: the conventional prefix the library declares, the `required`
- *  policy of its rules (task B3's finding B3-1, corrected by C8 part 2 — API-FINDINGS C8B-1:
- *  groups-20103 and req-10103 demand `"false"`, the B3 probe tested only the default), and the
- *  one-line description. */
+ *  policy of its rules (groups-20103 and req-10103 demand `"false"`), and the one-line
+ *  description. */
 interface PackageEntry {
   name: string;
   prefix: string;
@@ -46,7 +43,7 @@ interface PackageEntry {
   requiredPolicy: 'true' | 'false' | 'either';
   /** The rule id that demands the value, when the policy is not `'either'`. */
   requiredRule: string | null;
-  /** What the package adds, one line (the dialog's honest description). */
+  /** What the package adds, one line (the dialog's description). */
   blurb: string;
 }
 

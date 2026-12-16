@@ -1,17 +1,16 @@
 /**
- * The document comparison e2e suite (task C10.1.1; workbench spec section 8 F-DIFF, P2).
+ * The document comparison e2e suite.
  *
  *  - **the diff table** — open the baseline fixture, reach the view through the File menu's
  *    "Compare with…" entry (route `#/diff`), load the comparison fixture through the view's own
  *    file input: the added/removed/changed tables show the known differences, including the
  *    attribute-level change (p1's value 3 → 4) and the malformed value (s1's initialAmount
- *    "oops", shown raw with the marker — the C1B pattern);
- *  - **the single-document invariant in the browser** (the advisor's condition) — the
- *    `window.sbmlWorkbench` serialisation and history state are unchanged after the comparison
- *    (the comparison document never reaches the open document's history, the autosave or the
- *    recent-files list — decision D56);
+ *    "oops", shown raw with the marker);
+ *  - **the single-document invariant in the browser** — the `window.sbmlWorkbench`
+ *    serialization and history state are unchanged after the comparison (the comparison
+ *    document never reaches the open document's history, the autosave or the recent-files list);
  *  - **the malformed comparison document** — pasted, not well-formed XML: the parse error shows
- *    honestly (the message as reported), the app stays usable, and the strict zero-console-error
+ *    as reported, the app stays usable, and the strict zero-console-error
  *    assertion still passes.
  *
  * Every test asserts ZERO console errors (the strict pattern of `inspectSweep.spec.ts`).
@@ -45,7 +44,7 @@ async function openBaseline(page: Page): Promise<void> {
   });
 }
 
-/** The serialisation + history oracle (the `window.sbmlWorkbench` read-only handle). */
+/** The serialization + history oracle (the `window.sbmlWorkbench` read-only handle). */
 async function liveState(page: Page): Promise<{ xml: string; history: unknown }> {
   return await page.evaluate(async () => {
     const handle = window.sbmlWorkbench;
@@ -56,7 +55,7 @@ async function liveState(page: Page): Promise<{ xml: string; history: unknown }>
   });
 }
 
-test.describe('F-DIFF: the document comparison (spec section 8, task C10.1.1)', () => {
+test.describe('the document comparison', () => {
   test('a second document loads and the diff table shows the known differences', async ({
     page,
   }) => {
@@ -71,7 +70,7 @@ test.describe('F-DIFF: the document comparison (spec section 8, task C10.1.1)', 
     await expect(page).toHaveURL(/#\/diff$/);
 
     // The comparison document loads through the view's OWN file input — it never goes through
-    // the open path (decision D56: no autosave, no recent-files entry, no history move).
+    // the open path (no autosave, no recent-files entry, no history move).
     await page
       .getByTestId('diff-file-input')
       .setInputFiles(resolve(FIXTURES, 'diff_comparison_selfauthored.xml'));
@@ -87,7 +86,7 @@ test.describe('F-DIFF: the document comparison (spec section 8, task C10.1.1)', 
     await expect(page.getByTestId('diff-removed')).toContainText('s_gone');
 
     // The attribute-level change: p1's value 3 → 4, and the malformed value shown raw with the
-    // marker (the C1B pattern — colour is not the only carrier; the ⚠ icon and the raw text are).
+    // marker (color is not the only carrier; the ⚠ icon and the raw text are).
     const changed = page.getByTestId('diff-changed');
     await expect(changed).toContainText('p1');
     await expect(changed).toContainText('4');
@@ -97,7 +96,7 @@ test.describe('F-DIFF: the document comparison (spec section 8, task C10.1.1)', 
     // No duplicate ids in this pair.
     await expect(page.getByTestId('diff-duplicates')).toHaveCount(0);
 
-    // THE INVARIANT (the advisor's condition): the open document's serialisation and history
+    // THE INVARIANT: the open document's serialization and history
     // are byte-identical after the comparison.
     const after = await liveState(page);
     expect(after.xml).toBe(before.xml);
@@ -148,7 +147,7 @@ test.describe('F-DIFF: the document comparison (spec section 8, task C10.1.1)', 
     await expect(page.getByTestId('diff-view')).toBeVisible({ timeout: 20_000 });
 
     // Not well-formed XML: the comparison answers the binding layer's parse error, shown as
-    // reported (the advisor's condition — never a crash, never a silent drop).
+    // reported (never a crash, never a silent drop).
     await page
       .getByTestId('diff-paste-input')
       .fill('<sbml xmlns="http://www.sbml.org/sbml/level3/version2/core"><model id="m"><species');
@@ -156,8 +155,7 @@ test.describe('F-DIFF: the document comparison (spec section 8, task C10.1.1)', 
     const errorPanel = page.getByTestId('diff-error');
     await expect(errorPanel).toBeVisible({ timeout: 20_000 });
     await expect(errorPanel).toContainText('parseError');
-    // No diff result is shown next to an error (honesty: an error replaces the table, not
-    // accompanies it).
+    // No diff result is shown next to an error (an error replaces the table, not accompanies it).
     await expect(page.getByTestId('diff-counts')).toHaveCount(0);
 
     // The app stays usable: the open document is untouched, and the navigator still works.

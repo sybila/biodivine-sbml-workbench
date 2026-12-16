@@ -1,23 +1,21 @@
 /**
- * The qual package view (task C8; workbench spec section 8 F-PKG, qual item): the regulatory
- * graph, the transition table with the function terms rendered as math, and the qualitative
- * species with their initial and maximum levels.
+ * The qual package view: the regulatory graph, the transition table with the function terms
+ * rendered as math, and the qualitative species with their initial and maximum levels.
  *
- * The data is the `read.qual` structural walk (decision D39; `lib/qualWalk.ts`): every value
- * crosses as the STORED text, so a malformed level or sign renders raw with a marker instead of
- * breaking the view (the C1B pattern, spec §1's "read a broken document"). The graph itself is
- * plain SVG built from the pure `lib/qualGraph.ts` — no Cytoscape (D39: the qual graph is small
- * and needs no canvas interaction; the D37 layout-drawing precedent; Cytoscape stays out of the
- * initial-JS budget, D34).
+ * The data is the `read.qual` structural walk (`lib/qualWalk.ts`): every value crosses as the
+ * STORED text, so a malformed level or sign renders raw with a marker instead of breaking the
+ * view. The graph itself is plain SVG built from the pure `lib/qualGraph.ts` — no Cytoscape: the
+ * qual graph is small and needs no canvas interaction.
  *
  * The graph's heads carry the `sign`: `positive` → arrowhead, `negative` → bar (T-head),
  * `dual`/`unknown`/absent → a dashed edge with a `?` label (the package's enum is open; an
- * unknown sign degrades honestly). Colour is never the only carrier: every edge also carries a
+ * unknown sign degrades gracefully). Color is never the only carrier: every edge also carries a
  * `<title>` naming the transition and the sign, and the legend spells the heads out.
  *
- * The function terms render through the C3 pipeline: a `functionTerm` row fetches its formula
- * with `read.math` at the term's structural path and the field `math` (`MathFieldView` — typeset,
- * raw XML and, when the formula is losslessly editable, the infix editor).
+ * The function terms render through the inspector's math pipeline: a `functionTerm` row fetches
+ * its formula with `read.math` at the term's structural path and the field `math`
+ * (`MathFieldView` — typeset, raw XML and, when the formula is losslessly editable, the infix
+ * editor).
  */
 
 import { useEffect, useState } from 'react';
@@ -62,8 +60,8 @@ function NumberCell({
   );
 }
 
-/** The regulatory graph as plain SVG (decision D39). JSX-built with text content only —
- *  the C3 renderer's injection-free invariant: no innerHTML with document strings. */
+/** The regulatory graph as plain SVG. JSX-built with text content only, so it stays
+ *  injection-free: no innerHTML with document strings. */
 function RegulatoryGraph({ qual }: { qual: QualResult }): React.ReactElement {
   const graph = buildQualGraph(qual);
   const svg = (
@@ -218,7 +216,7 @@ function SpeciesRow({ species }: { species: QualSpeciesData }): React.ReactEleme
   );
 }
 
-/** The sign as text with its marker word (never colour-only). */
+/** The sign as text with its marker word (never color-only). */
 function SignText({ sign }: { sign: string | null }): React.ReactElement {
   if (sign === null) {
     return <span className={styles.empty}>no sign</span>;

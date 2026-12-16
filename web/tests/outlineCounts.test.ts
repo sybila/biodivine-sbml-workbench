@@ -1,8 +1,7 @@
 /**
- * The outline counts vs. the library's typed list lengths (task C1A acceptance criterion:
- * "overview counts equal the library's list lengths for the fixtures, asserted by a unit test
- * against a fixture with known counts — values obtained from the library, not hardcoded from the
- * UI").
+ * The outline counts vs. the library's typed list lengths: the overview counts equal the
+ * library's list lengths for the fixtures, with the values obtained from the library, not
+ * hardcoded.
  *
  * How this test stays honest about *where the numbers come from*: it does not compare the UI to
  * constants. It loads the built wasm module (the same one the worker loads), reads each fixture
@@ -10,8 +9,8 @@
  *
  *  1. the structural walk the navigator actually uses (`lib/outline.ts`, the pure module the
  *     worker runs on the element tree), and
- *  2. the library's typed lists (`Model.getSpeciesList().length()` and friends — the very access
- *     the spec's F-OVERVIEW acceptance criterion names: "the library's list lengths").
+ *  2. the library's typed lists (`Model.getSpeciesList().length()` and friends — the
+ *     library's own list lengths).
  *
  * If the walk ever drifts from the typed lists, this test fails. The wasm module is the build
  * artifact `scripts/build-wasm.sh` produces (`web/src/wasm-pkg`, gitignored); the gates build it
@@ -130,7 +129,7 @@ describe('the navigator outline counts equal the library\u2019s typed list lengt
   );
 
   it('the self-authored Level 1 fixture really parses as level 1 and reports the unmodelled-level lint', () => {
-    // The advisor's condition: the fixture is proven to be level 1 *through the library*, not
+    // The fixture is proven to be level 1 *through the library*, not
     // assumed from its contents.
     const doc = sbml.SbmlDocument.read(
       readFixture('web/public/examples/level1_minimal_selfauthored.xml'),
@@ -168,10 +167,10 @@ describe('the navigator outline counts equal the library\u2019s typed list lengt
   });
 
   it('a malformed document fails the read with the parser\u2019s own message (no location invented)', () => {
-    // Spec section 8 F-OPEN: the parser error shows "with its location as reported". The dialog
+    // The open dialog shows the parser error with its location as reported. The dialog
     // shows the message verbatim; this pins that the message carries the parser's own wording —
     // and that the workbench does not add a line/column the parser never reported (the parser
-    // reports element names or character positions; see docs/API-FINDINGS.md, C1-1).
+    // reports element names or character positions, not line/column).
     let message = '';
     try {
       const doc = sbml.SbmlDocument.read(readFixture('web/e2e/fixtures/malformed_attributes.xml'));

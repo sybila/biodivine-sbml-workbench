@@ -1,7 +1,6 @@
 /**
- * The reaction reference editor (task GHGAPS, gap GAP-3; workbench spec section 8 F-EDIT:
- * "Reaction editor (P1): add and remove reactants, products and modifiers with species pickers
- * and stoichiometry").
+ * The reaction reference editor: add and remove reactants, products and modifiers with species
+ * pickers and stoichiometry.
  *
  * The inspector's section for an EXISTING reaction's reference sides. It reads the sides from
  * `read.object`'s `reactionSides` (the stored text of every `speciesReference` /
@@ -10,22 +9,21 @@
  *
  *  - **add** — `edit.create` with the reaction as parent, the side's `listOf*` container as
  *    `listName` and a `speciesReference` / `modifierSpeciesReference` item. ONE transaction, ONE
- *    history entry (spec section 4.6). The new reference carries `constant="false"`: Level 3
- *    Version 2 requires the attribute (rule 21116) and the library's typed constructors do not
- *    set it (API-FINDINGS C4-2) — the same spelling the create-reaction dialog uses;
+ *    history entry. The new reference carries `constant="false"`: Level 3 Version 2 requires the
+ *    attribute (rule 21116) and the library's typed constructors do not set it — the same spelling
+ *    the create-reaction dialog uses;
  *  - **remove** — `edit.remove` by the reference's path. ONE transaction;
  *  - **stoichiometry** — `edit.setAttribute` by the reference's path through the inspector's own
- *    `EditableAttribute` (the manifest's `double` widget; decision D23's commit policy).
+ *    `EditableAttribute` (the manifest's `double` widget, committing on blur/Enter).
  *
- * The species picker is the C6 manifest-driven one (`lib/referencePickers.ts`): the target class
- * comes from the A4 manifest's `refTargets` for `SpeciesReference.species`, never from a
- * hardcoded list; free text stays available with the C6 warning when the value matches no
- * candidate.
+ * The species picker is the manifest-driven one (`lib/referencePickers.ts`): the target class
+ * comes from the manifest's `refTargets` for `SpeciesReference.species`, never from a hardcoded
+ * list; free text stays available with a warning when the value matches no candidate.
  *
  * Every transaction moves the revision, which re-reads the object — the sides, the equation
  * column of the reaction table and the issue badges all refresh through the store's
- * revision-tagged discipline. No dialog here moves the route (the D31 lesson does not bite: the
- * section lives inside `ObjectDetails` and the object's key does not change).
+ * revision-tagged discipline. No dialog here moves the route, so nothing remounts: the section
+ * lives inside `ObjectDetails` and the object's key does not change.
  */
 
 import { useEffect, useMemo, useState } from 'react';
@@ -64,7 +62,7 @@ const SIDE_LABELS: Record<SideField, string> = {
   modifiers: 'Modifiers',
 };
 
-/** The candidate cap of the species picker (the C6 picker's cap, decision D32). */
+/** The candidate cap of the species picker (the same cap as the attribute reference picker). */
 const PICKER_ROW_CAP = 1000;
 
 /** The manifest attribute records of the two reference classes (the section degrades to plain
@@ -100,7 +98,7 @@ export function ReactionReferencesSection({
 }: {
   data: ObjectResult;
   manifest: ManifestClass[] | null;
-  /** An unmodelled level opens read-only (spec section 8 F-OPEN): the sides are shown, the
+  /** An unmodelled level opens read-only: the sides are shown, the
    *  controls stay hidden like every other edit control. */
   readOnly: boolean;
 }): React.ReactElement | null {
@@ -132,8 +130,9 @@ export function ReactionReferencesSection({
     [fields.species, itemClassIndex],
   );
 
-  /** The species candidates: ONE bounded `read.list` per target group, per revision (the C6
-   *  picker's fetch pattern). `null` while loading; a notFound group is simply no candidates. */
+  /** The species candidates: ONE bounded `read.list` per target group, per revision (the
+   *  attribute picker's fetch pattern). `null` while loading; a notFound group is simply no
+   *  candidates. */
   const [candidates, setCandidates] = useState<{
     rows: Array<{ id: string; name: string | null }>;
     ids: Set<string>;
@@ -158,7 +157,7 @@ export function ReactionReferencesSection({
           }
           if (!result.ok) {
             if (result.error.kind !== 'notFound') {
-              // A read failure is honest feedback; the picker degrades to free text (the Add
+              // A read failure is shown as feedback; the picker degrades to free text (the Add
               // control stays usable — validation reports an unknown identifier).
               setError(result.error.message);
             }

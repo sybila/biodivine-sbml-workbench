@@ -1,6 +1,6 @@
 /**
- * The layout position saving (task C10.2.1; workbench spec section 8 F-NET P2 "Saving positions
- * back into the layout package": create or update `Layout` glyphs).
+ * The layout position saving: the network view's positions are saved back into the layout
+ * package by creating or updating `Layout` glyphs.
  *
  * These run the REAL worker code — `DocumentSession` — against the built wasm module (the
  * `workerEdits.test.ts` pattern), so what is pinned here is the code path the UI's worker runs:
@@ -8,20 +8,21 @@
  *  1. the THREE document states, each through the one-op transaction:
  *     (a) the library's layout fixture — existing glyphs UPDATED to the new centres;
  *     (b) the bundled Mukandavire2020 example — the layout package declared (under an
- *         unpublished URL) with NO content: a layout is CREATED (D61's rebind finding);
+ *         unpublished URL) with NO content: the prefix is rebound to the canonical URL and a layout
+ *         is CREATED;
  *     (c) a document with no layout package at all — the package is ENABLED and the glyphs
  *         created in the SAME transaction (ONE undo removes both);
- *  2. the mapping round trip: the stored glyph boxes re-read through the C7 walk
+ *  2. the mapping round trip: the stored glyph boxes re-read through the layout walk
  *     (`session.layout()` → `boxCenter`) place every saved node EXACTLY where it was saved
- *     (decision D37's convention, D61's inverse);
+ *     (the save is the layout drawing's coordinate mapping read backwards);
  *  3. the transaction contract: one history entry, undo restores the previous layout
  *     byte-identically, redo restores the save, and saving the stored positions again is a clean
  *     no-transaction;
- *  4. the library's STRICT content model is honoured: the saved documents validate with no new
+ *  4. the library's STRICT content model holds: the saved documents validate with no new
  *     issues (the reactionGlyph's required species-reference glyph included), and the honest
  *     refusals (unknown kind, empty payload, malformed coordinates, a reaction glyph with no
  *     species to reference) write nothing;
- *  5. the compartment-drag contract (D61): the payload carries the compartment AND its children's
+ *  5. the compartment-drag contract: the payload carries the compartment AND its children's
  *     on-screen positions, and every glyph is updated.
  */
 
@@ -57,6 +58,8 @@ async function openFixture(name: string): Promise<DocumentSession> {
 }
 
 const CANONICAL_LAYOUT_NS = 'http://www.sbml.org/sbml/level3/version1/layout/version1';
+/** The Level 3 Version 2 alias of the layout URL, which the Mukandavire2020 example binds. */
+const ALIAS_LAYOUT_NS = 'http://www.sbml.org/sbml/level3/version2/layout/version1';
 
 /** The centre of the glyph a walk answer places a node at (the read-back of the save). */
 function glyphCentre(
@@ -94,7 +97,7 @@ function fixtureSavePayload(): SaveLayoutNodePosition[] {
   return nodes;
 }
 
-describe('the layout position saving (task GC10.2.1)', () => {
+describe('the layout position saving', () => {
   beforeAll(ensureModule);
 
   it('(a) updates the existing glyphs of the library fixture, one undoable transaction', async () => {
@@ -111,7 +114,7 @@ describe('the layout position saving (task GC10.2.1)', () => {
 
     const saved = session.serialize();
     expect(saved).not.toBe(baseline);
-    // The read-back through the C7 walk: every saved node sits at its saved centre (the mapping
+    // The read-back through the layout walk: every saved node sits at its saved center (the mapping
     // round trip — the stored box is centre − extent/2, `boxCenter` is +extent/2).
     for (const node of payload) {
       const centre = glyphCentre(session, node.kind, node.refId);
@@ -124,8 +127,8 @@ describe('the layout position saving (task GC10.2.1)', () => {
     expect(session.validate().length).toBe(baselineIssues);
 
     // Undo restores the previous layout byte-identically; redo restores the save. (The history
-    // depth counts the KEPT snapshots — undo moves the cursor, it does not drop the entry
-    // (decision D24): the depth stays at depthBefore + 1 across the undo.)
+    // depth counts the KEPT snapshots — undo moves the cursor, it does not drop the entry:
+    // the depth stays at depthBefore + 1 across the undo.)
     const undone = await session.undo();
     expect(session.serialize()).toBe(baseline);
     expect(undone.canUndo).toBe(false);
@@ -154,8 +157,8 @@ describe('the layout position saving (task GC10.2.1)', () => {
     await session.open(text);
     const baseline = session.serialize();
     const baselineIssues = session.validate().length;
-    // The C7 fact: the example DECLARES the layout package (under an unpublished URL) but stores
-    // no content — the read answers present: false (D61 records the URL finding).
+    // The example declares the layout package under the Level 3 Version 2 alias URL that
+    // libSBML-based tools write, and stores no layout content.
     expect(session.layout().present).toBe(false);
     const depthBefore = session.historyState().depth;
 
@@ -166,8 +169,8 @@ describe('the layout position saving (task GC10.2.1)', () => {
     const result = await session.saveLayoutPositions(payload);
     expect(result.historyDepth).toBe(depthBefore + 1);
 
-    // The layout now exists, the centres round-trip, and the canonical URL is the declaration the
-    // content lives under (the rebind the library's own activate_package performs — D61).
+    // The layout now exists, the centres round-trip, and the content is written under the URL
+    // the document already declares: the declaration is kept, and no second one is added.
     const layout = session.layout();
     expect(layout.present).toBe(true);
     for (const node of payload) {
@@ -177,14 +180,16 @@ describe('the layout position saving (task GC10.2.1)', () => {
       expect(centre!.y).toBeCloseTo(node.y, 1);
     }
     const saved = session.serialize();
-    expect(saved).toContain(CANONICAL_LAYOUT_NS);
+    expect(saved).toContain(`xmlns:layout="${ALIAS_LAYOUT_NS}"`);
+    expect(saved).not.toContain(CANONICAL_LAYOUT_NS);
+    expect(saved).toContain('<layout:listOfLayouts');
     // No new issues: the four the example already carries (the `fast` attributes + the render
     // lint) stay exactly four — the created content validates clean.
     const after = session.validate();
     expect(after.length).toBe(baselineIssues);
     expect(after.filter((issue) => String(issue.rule).startsWith('layout'))).toHaveLength(0);
 
-    // ONE undo removes the whole creation (the glyphs AND the rebind).
+    // One undo removes the whole creation.
     await session.undo();
     expect(session.serialize()).toBe(baseline);
   });
@@ -215,7 +220,7 @@ describe('the layout position saving (task GC10.2.1)', () => {
     // species-reference glyph naming the created species glyph).
     expect(session.validate().length).toBe(baselineIssues);
 
-    // ONE undo removes BOTH the declaration and the created glyphs (the advisor's condition).
+    // ONE undo removes BOTH the declaration and the created glyphs.
     await session.undo();
     const undone = session.serialize();
     expect(undone).toBe(baseline);
@@ -223,7 +228,7 @@ describe('the layout position saving (task GC10.2.1)', () => {
   });
 
   it('a dragged compartment moves its children: every glyph in the payload is updated', async () => {
-    // The compartment-drag contract (D61): cytoscape moves a compound's children with it, so the
+    // The compartment-drag contract: cytoscape moves a compound's children with it, so the
     // on-screen payload carries the compartment AND its children's new absolute positions; the
     // save updates the compartment glyph AND the child glyphs together — no silent divergence.
     const session = await openFixture('layout_example_library.xml');

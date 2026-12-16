@@ -1,7 +1,6 @@
 /**
- * The keyboard-shortcut sheet (spec section 7.2; opened with `?`). The shortcuts that are
- * meaningful at C1 are wired and listed as such; the rest are documented with the task they land
- * in, so the sheet never promises what the app cannot yet do.
+ * The keyboard-shortcut sheet (opened with `?`). Each shortcut is marked as wired, or labeled
+ * with when it becomes available, so the sheet never promises what the app cannot yet do.
  */
 
 import { useEffect, useRef } from 'react';

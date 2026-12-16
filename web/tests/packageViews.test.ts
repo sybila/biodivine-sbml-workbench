@@ -1,7 +1,6 @@
 // @vitest-environment node
 /**
- * The dedicated package views' data tests (task C8 acceptance criterion 2; workbench spec
- * section 8 F-PKG): the counts each view shows EQUAL the library's list lengths for the
+ * The dedicated package views' data tests: the counts each view shows EQUAL the library's list lengths for the
  * fixtures — DERIVED, never hardcoded: every expected count comes from the worker's own
  * `read.list` answer (the library's typed lists through the object index — the same derivation
  * `outlineCounts.test.ts` pins to the typed list lengths), read independently of the walk that
@@ -30,10 +29,10 @@ import { DocumentSession } from '../src/worker/document';
 import { groupMemberships } from '../src/lib/groupsWalk';
 import { buildQualGraph } from '../src/lib/qualGraph';
 import { formatGeneAssociation } from '../src/lib/geneAssociations';
+import { libraryTestInput } from '../scripts/libraryCheckout';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const webRoot = resolve(here, '..');
-const libraryRoot = resolve(webRoot, '..', '..', 'biodivine-lib-sbml');
 const fixturesDir = resolve(webRoot, 'e2e/fixtures');
 
 let loaded = false;
@@ -243,9 +242,7 @@ describe('groups view data (the groups fixtures)', () => {
     }
     // groups_rule_example: metaIdRef members resolve to the id-less rules (the @path route form).
     {
-      const session = await openFixture(
-        resolve(libraryRoot, 'test-inputs/groups/groups_rule_example.xml'),
-      );
+      const session = await openFixture(libraryTestInput('groups', 'groups_rule_example.xml'));
       const groups = session.groups();
       const effectB = groups.groups.find((group) => group.id === 'effectB');
       expect(effectB?.kind).toBe('collection');
@@ -273,10 +270,10 @@ function fixtureFiles(dir: string): string[] {
 
 describe('the sweep: walk counts equal read.list totals on the library package fixtures', () => {
   const FILES = [
-    ...fixtureFiles(resolve(libraryRoot, 'test-inputs/test-qual')),
-    ...fixtureFiles(resolve(libraryRoot, 'test-inputs/test-fbc')),
-    ...fixtureFiles(resolve(libraryRoot, 'test-inputs/groups')),
-    ...fixtureFiles(resolve(libraryRoot, 'test-inputs')),
+    ...fixtureFiles(libraryTestInput('test-qual')),
+    ...fixtureFiles(libraryTestInput('test-fbc')),
+    ...fixtureFiles(libraryTestInput('groups')),
+    ...fixtureFiles(libraryTestInput()),
   ];
 
   it('every package list count matches the library, on every fixture', async () => {

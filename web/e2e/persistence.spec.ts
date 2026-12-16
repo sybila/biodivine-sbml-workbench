@@ -1,12 +1,11 @@
 /**
- * Persistence end to end (task C9; workbench spec sections 4.6 and 8 F-PERSIST).
+ * Persistence end to end.
  *
- * The spec drives, against the REAL IndexedDB of the browser (the unit tests drive an in-memory
+ * The suite drives, against the REAL IndexedDB of the browser (the unit tests drive an in-memory
  * fake of the same facade):
  *
  *  1. reload with unsaved edits → the restore prompt appears and RESTORING yields exactly the
- *     pre-reload serialisation (the advisor's persistence-fidelity condition: content equality,
- *     not "something restores");
+ *     pre-reload serialization (content equality, not "something restores");
  *  2. discarding deletes the record (the IndexedDB store is empty afterwards);
  *  3. the recent-files list caps at 10 entries (name, size, date) and can be cleared;
  *  4. "clear all local data" wipes BOTH the IndexedDB stores and the `sbml-workbench:`
@@ -91,8 +90,8 @@ function workbenchLocalStorageKeys(page: Page): Promise<string[]> {
   );
 }
 
-/** Opens the small self-authored fixture and edits species A's name (commit on blur — decision
- *  D23), leaving the document dirty with an autosave on its way. */
+/** Opens the small self-authored fixture and edits species A's name (commit on blur),
+ *  leaving the document dirty with an autosave on its way. */
 async function openAndEdit(page: Page): Promise<void> {
   await page.goto('/');
   await page
@@ -105,7 +104,7 @@ async function openAndEdit(page: Page): Promise<void> {
   await expect(page.getByTestId('inspector-form')).toBeVisible({ timeout: 15_000 });
   const nameField = page.getByTestId('field-input-name');
   await nameField.fill('Renamed before the reload');
-  await nameField.press('Tab'); // blur commits the edit (D23)
+  await nameField.press('Tab'); // blur commits the edit
   // The dirty marker is the document's own signal that an edit landed.
   await expect
     .poll(async () => await page.evaluate(() => window.document.title.startsWith('●')), {
@@ -121,7 +120,7 @@ test('reload with unsaved edits offers the restore, and restoring is content-ide
   await openAndEdit(page);
   const before = await serialize(page);
 
-  // The autosave is debounced by 2 s (spec section 4.6): wait it out, then reload.
+  // The autosave is debounced by 2 s: wait it out, then reload.
   await page.waitForTimeout(2600);
   const counts = await idbCounts(page);
   expect(counts['autosave']).toBe(1);
@@ -133,9 +132,9 @@ test('reload with unsaved edits offers the restore, and restoring is content-ide
 
   await page.getByTestId('restore-restore').click();
   await expect(page.getByTestId('summary-level')).toBeVisible({ timeout: 20_000 });
-  // The restored document IS the snapshot — byte-equal to the pre-reload serialisation.
+  // The restored document IS the snapshot — byte-equal to the pre-reload serialization.
   expect(await serialize(page)).toBe(before);
-  // The record stays: the work is open but still unsaved (the prompt is honest about that).
+  // The record stays: the work is open but still unsaved (the prompt says so).
   expect((await idbCounts(page))['autosave']).toBe(1);
 
   expect(errors).toEqual([]);
@@ -178,7 +177,7 @@ test('the recent-files list caps at ten entries and can be cleared', async ({ pa
 
   await page.getByTestId('file-menu').click();
   const entries = page.locator('[data-testid^="recent-file-"]');
-  await expect(entries).toHaveCount(10); // the cap (spec section 8 F-PERSIST)
+  await expect(entries).toHaveCount(10); // the cap
   // Newest first, and the entry shows name + size + date.
   await expect(entries.first()).toContainText('recent-m10.xml');
   await expect(entries.first()).toContainText(/KB/);

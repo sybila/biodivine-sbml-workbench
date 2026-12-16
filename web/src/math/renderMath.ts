@@ -1,9 +1,8 @@
 /**
- * The formula renderer: a `MathNode` JSON tree (the `read.math` result, task C3) to presentation
- * MathML, rendered natively by the browser (spec section 4.2: "Presentation MathML generated from
- * `MathNode` in TS; browsers render it natively — no MathJax unless a browser gap forces it").
+ * The formula renderer: a `MathNode` JSON tree (the `read.math` result) to presentation MathML,
+ * rendered natively by the browser (no MathJax).
  *
- * Safety (spec section 10.3): the output is built exclusively with `createElementNS` and
+ * Safety: the output is built exclusively with `createElementNS` and
  * `textContent` — library-sourced strings (ci names, cn values, units, csymbol URLs) never pass
  * through `innerHTML` or any parsing surface, so a formula cannot inject markup. The strict CSP
  * (`script-src 'self' 'wasm-unsafe-eval'`) holds because nothing here evaluates or injects.
@@ -16,7 +15,7 @@
  * children. Formulas the *tree* cannot represent faithfully never reach the renderer — the worker
  * answers `representable: false` and the UI shows the stored XML with the explanation.
  *
- * Label modes (spec section 7.2, F-MATH "identifiers shown by name or id per the user setting"):
+ * Label modes (identifiers shown by name or id per the user setting):
  * `name` shows the model object's `name` when the `ci` resolves to one (the worker's `label`
  * field), falling back to the `id`; `id` always shows the `id`.
  */
@@ -39,11 +38,11 @@ import {
 /** The MathML namespace every element of the output lives in. */
 export const MATHML_NAMESPACE = 'http://www.w3.org/1998/Math/MathML';
 
-/** The class the renderer puts on every csymbol element (spec section 8 F-MATH: "csymbols styled
- *  distinctly"); the app's CSS gives it its distinct look. */
+/** The class the renderer puts on every csymbol element; the app's CSS gives it its distinct
+ *  look. */
 export const CSYMBOL_CLASS = 'sbml-csymbol';
 
-/** How identifiers render (the store's label-mode setting, spec section 7.2). */
+/** How identifiers render (the store's label-mode setting). */
 export type LabelMode = 'name' | 'id';
 
 export interface RenderOptions {
@@ -186,7 +185,7 @@ function renderCn(node: MathJsonNode): Element {
   if (node.cnUnits === null || node.cnUnits.length === 0) {
     return number;
   }
-  // The L3 style (spec section 8 F-MATH): the number followed by its unit, `3 mole`.
+  // The L3 style: the number followed by its unit, `3 mole`.
   const row = mathElement('mrow');
   row.append(number, mathElement('mspace'), upright(node.cnUnits));
   return row;
@@ -197,7 +196,7 @@ function renderCsymbol(node: MathJsonNode): Element {
   const element =
     name !== null
       ? CSYMBOL_SPECS[name].text === 'N_A'
-        ? // The Avogadro constant renders as the subscripted symbol N_A (spec section 8 F-MATH).
+        ? // The Avogadro constant renders as the subscripted symbol N_A.
           (() => {
             const sub = mathElement('msub');
             sub.append(upright('N'), upright('A'));
@@ -467,8 +466,7 @@ function renderSymbolCall(
   return row;
 }
 
-/** The generic function call: `name(a, b, ...)` with the name upright (spec section 8 F-MATH:
- *  "function names upright"). */
+/** The generic function call: `name(a, b, ...)` with the name upright. */
 function renderAsNameCall(
   name: string,
   arguments_: MathJsonNode[],
@@ -491,7 +489,7 @@ function renderAsNameCall(
   return row;
 }
 
-/** `piecewise` as a cases construct (spec section 8 F-MATH): a left brace beside a two-column
+/** `piecewise` as a cases construct: a left brace beside a two-column
  *  table — the case's value and its condition — with the `otherwise` default as a final row whose
  *  condition cell is empty (the subset gives `otherwise` no condition of its own). */
 function renderPiecewise(node: MathJsonNode, options: RenderOptions): Element {

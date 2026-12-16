@@ -1,5 +1,5 @@
 /**
- * Protocol tests (workbench spec, sections 4.3 and 10.3): the zod schemas are the boundary
+ * Protocol tests: the zod schemas are the boundary
  * contract, so the tests pin both the happy shapes and the refusals — a malformed response must
  * throw, never pass through as a cast.
  */
@@ -37,7 +37,7 @@ describe('workerRequestSchema', () => {
   });
 
   it('parses one minimal message of every request type of the protocol', () => {
-    // The full section 4.3 set must stay parseable; the payloads below are the minimal ones.
+    // The full request set must stay parseable; the payloads below are the minimal ones.
     const minimal: Record<WorkerRequest['type'], Record<string, unknown>> = {
       'session.open': { text: '', fileName: null },
       'session.newDocument': {},
@@ -229,7 +229,7 @@ describe('parseWorkerResponse', () => {
 });
 
 /* -------------------------------------------------------------------------------------------- */
-/* The C1B reads (task GC1B): the inspector reads and the table-page options of `read.list`.     */
+/* The inspector reads and the table-page options of `read.list`.                              */
 /* -------------------------------------------------------------------------------------------- */
 
 import {
@@ -243,7 +243,7 @@ import {
   reactionEquationSchema,
 } from '../src/protocol/messages';
 
-describe('the C1B protocol additions', () => {
+describe('the inspector and table-page reads', () => {
   it('parses read.list with the filter, sort and columns options', () => {
     const request = readListSchema.parse({
       requestId: 'r1',

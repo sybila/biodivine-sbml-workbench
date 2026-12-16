@@ -1,7 +1,6 @@
 /**
- * The URL-hash navigation e2e (task C1A acceptance; workbench spec section 7.2: "Everything
- * selectable is linkable: selection is reflected in the URL hash (`#/species/glucose`), so the
- * back and forward buttons work within a session"). Decision D8 namespaces the routes:
+ * The URL-hash navigation e2e: everything selectable is linkable, selection is reflected in the
+ * URL hash, so the back and forward buttons work within a session. The routes are namespaced:
  * `#/overview`, `#/group/<js>`, `#/object/<kind>/<id>`.
  */
 
@@ -34,8 +33,7 @@ test('selection lives in the URL hash, and back/forward walk it', async ({ page 
   const resultText = (await firstResult.textContent()) ?? '';
   await firstResult.click();
   await expect.poll(() => page.url()).toContain('#/object/');
-  // The object inspector renders (task C1B replaced the C1A placeholder copy): the manifest-
-  // driven form is up, naming the selected kind.
+  // The object inspector renders: the manifest-driven form is up, naming the selected kind.
   await expect(page.getByTestId('inspector-kind')).toBeVisible();
   expect(resultText.length).toBeGreaterThan(0);
 

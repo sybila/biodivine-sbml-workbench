@@ -1,6 +1,6 @@
 /**
- * The formula renderer's unit tests (task C3, workbench spec section 8 F-MATH). The AC this
- * suite carries: "the renderer handles every operator in `math::MathOperator`" — the sweep below
+ * The formula renderer's unit tests. The renderer handles every operator in
+ * `math::MathOperator`: the sweep below
  * iterates the checked-in `OPERATOR_NAMES` (proven exhaustive over the library by
  * `operatorCoverage.test.ts`), so a new library operator fails the suite until it is covered
  * here AND in the table.
@@ -231,10 +231,10 @@ describe('every operator of the closed set renders', () => {
 });
 
 /* -------------------------------------------------------------------------------------------- */
-/* The structural constructs the spec names                                                     */
+/* The structural constructs                                                                    */
 /* -------------------------------------------------------------------------------------------- */
 
-describe('the constructs of spec section 8 F-MATH', () => {
+describe('the structural constructs', () => {
   it('divide renders as a fraction', () => {
     const xml = serialize(render(mathRoot(apply(op('divide'), cn('1'), cn('2')))));
     expect(xml).toContain('<mfrac');
@@ -403,7 +403,7 @@ describe('the presentation parentheses', () => {
 });
 
 /* -------------------------------------------------------------------------------------------- */
-/* Injection safety (spec section 10.3; the advisor's condition)                                */
+/* Injection safety                                                                             */
 /* -------------------------------------------------------------------------------------------- */
 
 describe('the renderer is injection-free by construction', () => {

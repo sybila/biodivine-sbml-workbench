@@ -1,11 +1,11 @@
 /**
- * The pure helpers of the validation panel (workbench spec, section 8 F-VALIDATE; task C2).
+ * The pure helpers of the validation panel.
  *
  * Everything here is a pure function over the protocol's {@link Issue} shape, so filtering,
  * grouping, export and the element-routing of an issue are unit-testable without a DOM, a worker
  * or wasm. The store holds the panel's state (filters, grouping, the open/closed flag, the active
- * issue) and the components render what these functions compute; the CSV/JSON export of spec
- * section 8 F-VALIDATE ("Export the issue list as CSV and as JSON") is produced here too, so the
+ * issue) and the components render what these functions compute; the CSV/JSON export of the
+ * issue list is produced here too, so the
  * exported content is exactly the current filtered list and the formatter is tested against
  * adversarial messages (commas, quotes, newlines, non-ASCII).
  */
@@ -14,7 +14,7 @@ import type { HashRoute } from './hashRoute';
 import type { Issue } from '../protocol/messages';
 
 /* -------------------------------------------------------------------------------------------- */
-/* Severity and kind, as the UI states them (spec section 10.3: colour is never the only carrier) */
+/* Severity and kind, as the UI states them (color is never the only carrier)                    */
 /* -------------------------------------------------------------------------------------------- */
 
 export const SEVERITIES = ['error', 'warning', 'info'] as const;
@@ -32,14 +32,14 @@ export function severityLabel(severity: string): string {
   return 'info';
 }
 
-/** The visible kind marking of spec section 8 F-VALIDATE: a rule of the SBML specification or a
+/** The visible kind marking: a rule of the SBML specification or a
  *  diagnostic of the library itself. The two must never look the same. */
 export function kindLabel(kind: string): string {
   return kind === 'lint' ? 'library lint' : 'specification rule';
 }
 
-/** The inline explanation of the `notValidated` marker, in the spec's own words (section 8
- *  F-VALIDATE: "further checks on this element were skipped because of an earlier problem"). */
+/** The inline explanation of the `notValidated` marker: further checks on the element were
+ *  skipped because of an earlier problem. */
 export const NOT_VALIDATED_EXPLANATION =
   'Not validated — further checks on this element were skipped because of an earlier problem.';
 
@@ -209,7 +209,7 @@ export function visibleIndexedIssues(
 
 /** The visible issues in display order (group by group, in the grouping's order) — the flat list
  *  the export writes out. This is what makes "the export matches the visible list" true by
- *  construction (the advisor's condition for C2), and what a filter change provably changes. */
+ *  construction, and what a filter change provably changes. */
 export function visibleIssuesInDisplayOrder(
   issues: readonly Issue[],
   filters: IssueFilters,
@@ -219,7 +219,7 @@ export function visibleIssuesInDisplayOrder(
 }
 
 /** The severity counts of a list, for the status bar and the panel header (icon + label + count,
- *  never colour alone). */
+ *  never color alone). */
 export function severityCounts(
   issues: readonly Issue[],
 ): Record<Severity, number> & { total: number } {
@@ -233,7 +233,7 @@ export function severityCounts(
 }
 
 /* -------------------------------------------------------------------------------------------- */
-/* Routing an issue to its element (spec section 8 F-VALIDATE: "the element as a link")          */
+/* Routing an issue to its element (the issue shows its element as a link)                       */
 /* -------------------------------------------------------------------------------------------- */
 
 const SEGMENT = /^([A-Za-z_][\w.-]*)(?:\[\d+\])?$/;
@@ -318,9 +318,9 @@ export function rowPathOfPath(path: string): string | null {
   }
 }
 
-/** The per-row issue counts behind the table's badge column (task C1B): an issue badges the row
+/** The per-row issue counts behind the table's badge column: an issue badges the row
  *  whose path `rowPathOfPath` resolves to — its element or anything inside it. Shared by the
- *  table's rendering hook and the table CSV export (task C4 part 2) so the badge and the exported
+ *  table's rendering hook and the table CSV export so the badge and the exported
  *  count cannot drift apart. */
 export function issueCountsByRowPath(issues: readonly Issue[]): Map<string, number> {
   const counts = new Map<string, number>();
@@ -333,8 +333,8 @@ export function issueCountsByRowPath(issues: readonly Issue[]): Map<string, numb
   return counts;
 }
 
-/** The hash route that selects an issue's element (decision D8, with the `@path` form of D15 for
- *  the elements that carry no `id` — most `speciesReference`s and all rules do not). */
+/** The hash route that selects an issue's element (the `@path` form for the elements that carry
+ *  no `id` — most `speciesReference`s and all rules do not). */
 export function routeOfIssue(issue: Issue): HashRoute {
   const kind = elementKindOfPath(issue.element.path) ?? issue.element.path;
   if (issue.element.id !== null && issue.element.id.length > 0) {
@@ -344,8 +344,8 @@ export function routeOfIssue(issue: Issue): HashRoute {
 }
 
 /** The component-group table the main pane should show for a selection route, plus the row to
- *  scroll to (spec section 8 F-VALIDATE: clicking an issue "selects the element in the inspector
- *  and scrolls the table"). An object route resolves through its `id`'s kind; the `@path` form
+ *  scroll to (clicking an issue selects the element in the inspector and scrolls the table). An
+ *  object route resolves through its `id`'s kind; the `@path` form
  *  resolves through the element's structural path, so an element nested inside a reaction (a
  *  `speciesReference`) focuses the REACTIONS table — the table that contains a row for it.
  *  `null` when no group of the document can show the selection (then the overview is shown). */
@@ -376,14 +376,12 @@ export function componentGroupForRoute(
 }
 
 /* -------------------------------------------------------------------------------------------- */
-/* The unmodelled-package / unmodelled-level explanations (spec section 8 F-VALIDATE: the panel
-/* must "explain unmodelled packages and levels"). These two lints arrive in the issue stream;
-/* the panel says in plain words what they mean for the checks. */
+/* The unmodelled-package / unmodelled-level explanations. These two lints arrive in the issue
+/* stream; the panel says in plain words what they mean for the checks. */
 /* -------------------------------------------------------------------------------------------- */
 
 /** The plain-words explanation of an `unmodelled-*` lint, or `null` for every other rule. The
- *  wording is honest about coverage (spec section 10.3): what was skipped, not a claim that the
- *  model is fine. */
+ *  wording is accurate about coverage: what was skipped, not a claim that the model is fine. */
 export function unmodelledExplanation(rule: string): string | null {
   if (rule === 'unmodelled-level') {
     return (
@@ -401,7 +399,7 @@ export function unmodelledExplanation(rule: string): string | null {
 }
 
 /* -------------------------------------------------------------------------------------------- */
-/* Export (spec section 8 F-VALIDATE: "Export the issue list as CSV and as JSON")                */
+/* Export (the issue list as CSV and as JSON)                                                     */
 /* -------------------------------------------------------------------------------------------- */
 
 const CSV_COLUMNS = [

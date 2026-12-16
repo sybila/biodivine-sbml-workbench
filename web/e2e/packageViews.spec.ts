@@ -1,33 +1,32 @@
 /**
- * The dedicated package views' e2e suite (task C8 acceptance criteria 1 and 4; workbench spec
- * section 8 F-PKG, the qual/fbc/groups items).
+ * The dedicated package views' e2e suite: the qual, fbc and groups views.
  *
- * Coverage, per the goal's acceptance criteria:
+ * Coverage:
  *
  *  - the qual view renders `test-qual/basic_example.xml` (the library fixture copy): the
  *    regulatory graph (9 edges under the counting convention — one per resolved input × output
  *    pair — with the arrow/bar heads per `sign`), the species table with the initial/maximum
- *    levels, and the transition table with the function terms rendered as math (the C3
+ *    levels, and the transition table with the function terms rendered as math (the formula
  *    pipeline: `math-rendered` per function term);
  *  - the fbc view renders `test-fbc/example_fbc.xml`: the flux bounds RESOLVED to the bound
  *    parameters' values, the objective with its coefficient, the gene products and the
- *    gene-product associations as readable boolean expressions (the spec's `b3916 or (b1723 and
- *    b0001)` shape — here over the fixture's own labels);
- *  - the MALFORMED-resilience pair (the advisor's condition, made explicit):
+ *    gene-product associations as readable boolean expressions (the `b3916 or (b1723 and b0001)`
+ *    shape — here over the fixture's own labels);
+ *  - the MALFORMED-resilience pair:
  *    `test-fbc/strict_model.xml` — the library's `unreadable_attributes` SOURCE fixture —
  *    renders with its resolved bounds and zero console errors; and the self-authored
- *    `fbc_malformed_selfauthored.xml` (the library test's malformed SHAPES materialised:
+ *    `fbc_malformed_selfauthored.xml` (the library test's malformed SHAPES materialized:
  *    `1 bad` on strict and coefficient, a malformed charge, a malformed bound value, an
  *    unresolved sid, two out-of-grammar associations) renders every broken value RAW with its
  *    marker, keeps the well-formed parts working, and stays console-error-free. A crash or a
- *    silent drop here fails the task (spec §1's "read a broken document").
+ *    silent drop here fails: the workbench must read a broken document.
  *  - the groups view renders the groups fixtures: the member links resolve (clicking one
  *    navigates to the object route), and the component species table carries the membership
  *    badges from the same walk;
- *  - the visibility gate (criterion 4): cholesterol — a document that declares no qual/fbc/groups
+ *  - the visibility gate: cholesterol — a document that declares no qual/fbc/groups
  *    (verified: its only namespaces are the core, MathML, XHTML and the annotation vocabularies)
  *    shows NO navigator entry for the three views, and the typed URL `#/package/qual` answers the
- *    honest not-declared state.
+ *    not-declared state.
  *
  * Every test asserts ZERO console errors (the suite-wide strict assertion).
  */
@@ -66,7 +65,7 @@ async function openFixture(page: Page, name: string): Promise<void> {
 /* qual                                                                                          */
 /* -------------------------------------------------------------------------------------------- */
 
-test.describe('F-PKG qual: the regulatory graph and the transition table', () => {
+test.describe('qual: the regulatory graph and the transition table', () => {
   test('renders the library fixture with the graph, the levels and the math terms', async ({
     page,
   }) => {
@@ -101,11 +100,11 @@ test.describe('F-PKG qual: the regulatory graph and the transition table', () =>
     await expect(graph.locator('[data-self-loop="true"]')).toHaveCount(1);
     await expect(graph.locator('[data-sign="positive"]')).toHaveCount(1);
     await expect(graph.locator('[data-sign="negative"]')).toHaveCount(8);
-    // Every edge also carries a <title> naming the transition and the sign (colour is never the
+    // Every edge also carries a <title> naming the transition and the sign (color is never the
     // only carrier; the data attributes above are the primary pin).
     await expect(edges.first().locator('title')).toHaveCount(1);
 
-    // The transition table: the function terms render as math through the C3 pipeline — every
+    // The transition table: the function terms render as math through the formula pipeline — every
     // functionTerm row carries a rendered MathML field (the fixture has 10 of them).
     const termRows = page.getByTestId('qual-term-row');
     await expect(termRows).toHaveCount(9); // 4 default + 5 function terms
@@ -120,7 +119,7 @@ test.describe('F-PKG qual: the regulatory graph and the transition table', () =>
 /* fbc                                                                                           */
 /* -------------------------------------------------------------------------------------------- */
 
-test.describe('F-PKG fbc: bounds, objectives and gene-product expressions', () => {
+test.describe('fbc: bounds, objectives and gene-product expressions', () => {
   test('renders the library fixture: resolved bounds, the active objective, readable GPRs', async ({
     page,
   }) => {
@@ -175,7 +174,7 @@ test.describe('F-PKG fbc: bounds, objectives and gene-product expressions', () =
   test('the library unreadable_attributes SOURCE fixture renders with its bounds resolved', async ({
     page,
   }) => {
-    // test-fbc/strict_model.xml — the source the library's unreadable_attributes test synthesises
+    // test-fbc/strict_model.xml — the source the library's unreadable_attributes test synthesizes
     // its malformed variants from. The copy itself is well-formed; the view renders it fully and
     // the console stays clean (the malformed SHAPES are the next test's explicit coverage).
     const errors = collectErrors(page);
@@ -202,8 +201,8 @@ test.describe('F-PKG fbc: bounds, objectives and gene-product expressions', () =
   test('the malformed fixture renders every broken value raw — the view stays usable', async ({
     page,
   }) => {
-    // The advisor's first-class resilience test: the library's unreadable_attributes SHAPES
-    // materialised (strict/coefficient = "1 bad"), plus a malformed charge, a malformed bound
+    // The resilience test: the library's unreadable_attributes SHAPES
+    // materialized (strict/coefficient = "1 bad"), plus a malformed charge, a malformed bound
     // value, an unresolved sid and two out-of-grammar associations. Each broken value must be
     // VISIBLE (raw + marker), nothing may crash, and the well-formed parts must keep working.
     const errors = collectErrors(page);
@@ -234,7 +233,7 @@ test.describe('F-PKG fbc: bounds, objectives and gene-product expressions', () =
     // the raw XML — never a crash, never a wrong expression.
     await expect(page.locator('[data-testid="fbc-association"][data-reaction="R1"]')).toHaveText(
       // The printer shows the LABELS (the fixture's gene products carry fbc:label geneA/geneB/
-      // geneC) — the spec's readable form over whatever the document labels its genes with.
+      // geneC) — the readable form over whatever the document labels its genes with.
       'geneA or (geneB and geneC)',
     );
     await expect(page.getByTestId('fbc-association-raw')).toHaveCount(2);
@@ -256,7 +255,7 @@ test.describe('F-PKG fbc: bounds, objectives and gene-product expressions', () =
 /* groups                                                                                        */
 /* -------------------------------------------------------------------------------------------- */
 
-test.describe('F-PKG groups: resolved members and the table badges', () => {
+test.describe('groups: resolved members and the table badges', () => {
   test('renders the fixture: the member link navigates, the species table badges', async ({
     page,
   }) => {
@@ -293,7 +292,7 @@ test.describe('F-PKG groups: resolved members and the table badges', () => {
     expect(errors, `console errors: ${errors.join(' | ')}`).toHaveLength(0);
   });
 
-  test('the nested fixture: a list member resolves unclickably; the unresolved stays honest', async ({
+  test('the nested fixture: a list member resolves unclickably; the unresolved stays marked', async ({
     page,
   }) => {
     const errors = collectErrors(page);
@@ -313,10 +312,10 @@ test.describe('F-PKG groups: resolved members and the table badges', () => {
 });
 
 /* -------------------------------------------------------------------------------------------- */
-/* The visibility gate (criterion 4)                                                             */
+/* The visibility gate                                                                          */
 /* -------------------------------------------------------------------------------------------- */
 
-test.describe('F-PKG visibility: the views appear only for a declaring document', () => {
+test.describe('package visibility: the views appear only for a declaring document', () => {
   test('cholesterol (no qual/fbc/groups) hides the navigator entries; the typed URL says so', async ({
     page,
   }) => {
@@ -332,7 +331,7 @@ test.describe('F-PKG visibility: the views appear only for a declaring document'
     await expect(page.getByTestId('nav-fbc-view')).toHaveCount(0);
     await expect(page.getByTestId('nav-groups-view')).toHaveCount(0);
 
-    // The typed URL still answers — with the honest not-declared state, per view.
+    // The typed URL still answers — with the not-declared state, per view.
     for (const name of ['qual', 'fbc', 'groups'] as const) {
       await page.evaluate((packageName) => {
         window.location.hash = `#/package/${packageName}`;

@@ -1,8 +1,8 @@
 /**
- * The API peek panel (task C9 part 2, workbench spec section 8 F-SHOWCASE: "API peek: in the
- * inspector, a small '</>' toggle shows how to obtain the selected value with the library: a Rust
- * snippet (`model.species().get()...get(12).initial_amount().get()`) and the JS binding call.
- * Generate the snippet from the manifest and the path; do not hand-write snippets.").
+ * The API peek panel: in the inspector, a small '</>' toggle shows how to obtain the selected
+ * value with the library — a Rust snippet
+ * (`model.species().get()...get(12).initial_amount().get()`) and the JS binding call, both
+ * generated from the manifest and the path.
  *
  * The panel is a pure view over `lib/apiPeek.ts`'s generator: the attribute selector lists the
  * form's visible fields (the manifest's, gated by the declared packages — the same list the form
@@ -32,7 +32,7 @@ export function ApiPeekPanel({ manifest, kind, path, fields }: ApiPeekPanelProps
   }, [fields]);
   const [selected, setSelected] = useState<string | null>(defaultAttribute);
   // The selector's value: the selected attribute when it is still a visible field, else the
-  // default (the selection outlives a column/visibility change honestly — it falls back).
+  // default (the selection outlives a column/visibility change — it falls back).
   const attributeName =
     selected !== null && fields.some((field) => field.name === selected)
       ? selected
@@ -99,7 +99,7 @@ export function ApiPeekPanel({ manifest, kind, path, fields }: ApiPeekPanelProps
         </ul>
       ) : null}
       <p className={styles.apiPeekProvenance}>
-        Generated from the section 5.5 manifest and this object&apos;s structural path (
+        Generated from the library's manifest and this object&apos;s structural path (
         <code className={styles.monoInline}>{path}</code>) — not hand-written.
       </p>
     </div>

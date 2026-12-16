@@ -1,7 +1,7 @@
 /**
- * The bundled example gallery (workbench spec, sections 8 F-OPEN and 10.3).
+ * The bundled example gallery.
  *
- * The gallery lists the models in `web/public/examples/`; each entry's source and licence are
+ * The gallery lists the models in `web/public/examples/`; each entry's source and license are
  * recorded in `web/public/examples/README.md`. The list is written here, not discovered at
  * runtime: a static site has no directory listing, and the curation is the point (only models
  * with a recorded redistribution chain are bundled).
@@ -12,7 +12,7 @@ export interface ExampleFile {
   file: string;
   /** The gallery title. */
   title: string;
-  /** One line of honest description (size, shape, what it demonstrates). */
+  /** One line of description (size, shape, what it demonstrates). */
   description: string;
 }
 
@@ -27,7 +27,7 @@ export const EXAMPLES: readonly ExampleFile[] = [
     file: 'Mukandavire2020.xml',
     title: 'Mukandavire2020 — SEIR model of early SARS-CoV-2 transmission',
     description:
-      'A 42 kB Level 3 Version 2 core model declaring the typed layout package and the untyped render package — one document, both honest coverage cases.',
+      'A 42 kB Level 3 Version 2 core model declaring the typed layout package and the untyped render package, so it shows both kinds of package support.',
   },
   {
     file: 'level1_minimal_selfauthored.xml',
@@ -43,13 +43,13 @@ export const EXAMPLES: readonly ExampleFile[] = [
   },
 ] as const;
 
-/** The URL of a bundled example, honouring the configurable base path (spec section 13, Q2). */
+/** The URL of a bundled example, honoring the configurable base path. */
 export function exampleUrl(file: string): string {
   return `${import.meta.env.BASE_URL}examples/${file}`;
 }
 
-/** Fetches a bundled example's text. Same-origin only (the app makes no other network requests,
- *  spec section 10.3). */
+/** Fetches a bundled example's text. Same-origin only (the app makes no other network
+ *  requests). */
 export async function fetchExample(file: string): Promise<string> {
   const response = await fetch(exampleUrl(file));
   if (!response.ok) {

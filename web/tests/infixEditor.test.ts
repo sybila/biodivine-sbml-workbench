@@ -1,15 +1,14 @@
 // @vitest-environment jsdom
 /**
- * The infix editor's span mapping and autocomplete scope (task C5 acceptance criteria; workbench
- * spec section 8 F-MATH).
+ * The infix editor's span mapping and autocomplete scope.
  *
  *  1. **the spans underline at exact positions** — `toDiagnostics` maps the parser's UTF-16
- *     code-unit offsets (the A3 bridge's exposed units) onto CodeMirror ranges, clamped to the
- *     document; the test pins the mapping with the library's own parser output, INCLUDING a
+ *     code-unit offsets (the units the binding layer exposes) onto CodeMirror ranges, clamped to
+ *     the document; the test pins the mapping with the library's own parser output, INCLUDING a
  *     non-ASCII formula: `😀` is four UTF-8 bytes and a surrogate pair (two UTF-16 units), `α`
  *     is two bytes and one unit — the parser's byte spans would point somewhere else, and the
  *     test slices the editor's text with the mapped ranges to prove they carry exactly the
- *     offending characters (the advisor's condition);
+ *     offending characters;
  *  2. **the mapping survives a real CodeMirror** — an `EditorView` mounted in jsdom takes the
  *     diagnostics transaction and the lint state carries the same spans (the underline is the
  *     browser's, the positions are ours);
@@ -39,7 +38,7 @@ const ASTRAL_ERRORS = [
 const GREEK_TEXT = 'k1 + \u03b1 * 2';
 const GREEK_ERRORS = [{ start: 5, end: 6, message: "the syntax does not know the character 'α'" }];
 
-describe('the editor span mapping (task GC5)', () => {
+describe('the editor span mapping', () => {
   it('maps the UTF-16 offsets onto ranges that slice exactly the offending characters', () => {
     const astral = toDiagnostics(ASTRAL_ERRORS, ASTRAL_TEXT);
     expect(astral).toHaveLength(1);
@@ -94,7 +93,7 @@ describe('the editor span mapping (task GC5)', () => {
   });
 });
 
-describe('the autocomplete scope options (task GC5)', () => {
+describe('the autocomplete scope options', () => {
   const SCOPE: MathScopeResult['identifiers'] = [
     { name: 'species_1', kind: 'species', label: 'Glucose' },
     { name: 'species_2', kind: 'species', label: null },

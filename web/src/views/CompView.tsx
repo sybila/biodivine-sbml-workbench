@@ -1,20 +1,19 @@
 /**
- * The comp package view (task C8 part 2; workbench spec section 8 F-PKG, comp item: "a tree of
- * model definitions, external model definitions and submodels; ports with what they expose;
- * replacements (`replacedElement` and `replacedBy`) shown as links between objects; an explanation
- * that the composed model is not flattened").
+ * The comp package view: a tree of model definitions, external model definitions and submodels;
+ * ports with what they expose; replacements (`replacedElement` and `replacedBy`) shown as links
+ * between objects; and an explanation that the composed model is not flattened.
  *
- * The data is the `read.comp` structural walk (decision D39; `lib/compWalk.ts`): every value
+ * The data is the `read.comp` structural walk (`lib/compWalk.ts`): every value
  * crosses as the STORED text, and the references (`comp:idRef`, `comp:portRef`, `comp:deletion`,
- * `comp:modelRef`, `comp:submodelRef` — among the reference-table rows the manifest does not type,
- * API-FINDINGS A4) are read off the raw elements and resolved STRUCTURALLY inside the walk.
+ * `comp:modelRef`, `comp:submodelRef` — among the reference-table rows the manifest does not type)
+ * are read off the raw elements and resolved STRUCTURALLY inside the walk.
  *
- * Every resolved reference is a link between objects: the view routes it through the D15 `@path`
- * form (unambiguous across definitions — the same identifier may repeat in two definitions and in
- * the model itself) or, for a carrier with an `id`, the D8 sid form. An unresolvable reference is
- * shown raw with the honest marker, never a wrong link.
+ * Every resolved reference is a link between objects: the view routes it through the hash route's
+ * `@path` form (unambiguous across definitions — the same identifier may repeat in two definitions
+ * and in the model itself) or, for a carrier with an `id`, the `#/object/<kind>/<id>` form. An
+ * unresolvable reference is shown raw with a marker, never a wrong link.
  *
- * The "not flattened" note is the spec's own honesty requirement: the workbench shows the
+ * The "not flattened" note states that the workbench shows the
  * composition as stored — it does not compose (inline) the submodels' content into the model's
  * objects.
  */
@@ -30,9 +29,9 @@ import type {
   CompSubmodelData,
 } from '../protocol/messages';
 
-/** Navigates to one resolved target: the D15 `@path` form when the target carries only a path
- *  (every definition-scoped object does — an identifier may repeat across definitions), the D8
- *  sid form when it carries an id. The store's `navigate` is the only hash writer (decision D8). */
+/** Navigates to one resolved target: the `@path` form when the target carries only a path
+ *  (every definition-scoped object does — an identifier may repeat across definitions), the sid
+ *  form when it carries an id. The store's `navigate` is the only hash writer. */
 function useTargetNavigate(): (target: {
   kind: string | null;
   path: string | null;
@@ -195,8 +194,8 @@ function ExternalCard({
       </h4>
       <p className={styles.empty}>
         An external model definition: its content lives in another file; the workbench shows the
-        reference as stored (the file is not fetched — spec section 10.3: no network requests beyond
-        the explicit open actions).
+        reference as stored (the file is not fetched: the app makes no network requests beyond the
+        explicit open actions).
       </p>
     </div>
   );

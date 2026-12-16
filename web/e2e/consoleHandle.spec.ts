@@ -1,19 +1,18 @@
 /**
- * The developer-console handle e2e suite (task C10.3.2 acceptance; workbench spec section 8
- * F-SHOWCASE P2, decision D68 — the advisor's condition: read-only BY ENFORCEMENT).
+ * The developer-console handle e2e suite: the handle is read-only BY ENFORCEMENT (a read-family
+ * allowlist at the client boundary), not merely by omission.
  *
  * The load-bearing assertions:
  *
  *  - **the refusal is real** — an edit-family request CONSTRUCTED in the page and pushed through
  *    `window.sbmlWorkbench.request` is refused with the stable `window.sbmlWorkbench is
  *    read-only` message, the session state-changers and the history movers too, and the document
- *    is provably untouched afterwards (the serialisation is byte-identical and the history did
+ *    is provably untouched afterwards (the serialization is byte-identical and the history did
  *    not move);
  *  - **the surface has no edit methods by name either** (the omission half — the enforcement
  *    above is the load-bearing one);
- *  - **representative read calls answer** — summary, issues, list and the D26 pair
- *    (`serialize`/`historyState`, the editing e2e's oracle — its byte-identity specs keep
- *    passing untouched, and this suite re-pins them here);
+ *  - **representative read calls answer** — summary, issues, list and the
+ *    `serialize`/`historyState` pair (the editing e2e's byte-identity oracle, re-pinned here);
  *  - the allowlist is introspectable and holds the read family.
  *
  * Every test also asserts ZERO console errors (the strict pattern of `inspectSweep.spec.ts`).
@@ -55,8 +54,10 @@ async function openViaPicker(page: Page, path: string): Promise<void> {
   await expect(page.getByTestId('summary-level')).toBeVisible({ timeout: 20_000 });
 }
 
-test.describe('F-SHOWCASE P2: the developer console handle (task C10.3.2)', () => {
-  test('representative read calls answer, and the D26 pair keeps working', async ({ page }) => {
+test.describe('the developer console handle', () => {
+  test('representative read calls answer, and the serialize/historyState pair keeps working', async ({
+    page,
+  }) => {
     const errors = collectErrors(page);
     await page.goto('/');
     await openViaPicker(page, resolve(FIXTURES, 'readme_compartment_selfauthored.xml'));
@@ -89,7 +90,7 @@ test.describe('F-SHOWCASE P2: the developer console handle (task C10.3.2)', () =
     });
     expect(compartments.total).toBe(1);
 
-    // The D26 pair (the editing e2e's oracle) — same shapes as before C10.3.2.
+    // The serialize/historyState pair (the editing e2e's oracle).
     const d26 = await page.evaluate(async () => {
       const handle = (window as unknown as { sbmlWorkbench?: ConsoleHandle }).sbmlWorkbench;
       if (handle === undefined) {
@@ -156,7 +157,7 @@ test.describe('F-SHOWCASE P2: the developer console handle (task C10.3.2)', () =
     }
     expect(outcome[0]?.message).toContain('allowlist');
 
-    // The document is provably untouched: byte-identical serialisation, history unmoved.
+    // The document is provably untouched: byte-identical serialization, history unmoved.
     const after = await page.evaluate(async () => {
       const handle = (window as unknown as { sbmlWorkbench?: ConsoleHandle }).sbmlWorkbench;
       if (handle === undefined) {

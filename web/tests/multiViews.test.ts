@@ -1,16 +1,15 @@
 // @vitest-environment node
 /**
- * The multi dedicated view's data tests (task C10.2.2 acceptance criterion 2; workbench spec
- * section 8 F-PKG, multi item: "species types, their features and possible values, and the
- * binding sites").
+ * The multi dedicated view's data tests: species types, their features and possible values, and
+ * the binding sites.
  *
- * WHICH DERIVATIONS ARE USED (the criterion allows "a derived unit test OR a recorded count with
- * provenance — state which"): EVERY count here is DERIVED, never hardcoded —
+ * WHICH DERIVATIONS ARE USED: EVERY count here is DERIVED, never hardcoded —
  *
  *  - the SPECIES TYPES count is derived THREE ways where the list exists: the walk's own count,
  *    the worker's `read.list('listOfSpeciesTypes')` total (the library's typed list through the
- *    object index — the same derivation packageViews.test.ts pins; addressed by the XML name per
- *    the C8-1 discipline), and an independent regex scan of the raw fixture text;
+ *    object index — the same derivation packageViews.test.ts pins; addressed by the XML name,
+ *    never a derived js name, which can diverge from the manifest's), and an independent regex
+ *    scan of the raw fixture text;
  *  - the FEATURES / POSSIBLE VALUES / BINDING SITES counts are derived from an INDEPENDENT regex
  *    scan of the raw fixture text (the compViews.test.ts derivation): the library exposes NO
  *    model-level list for them (feature types hang off species types, features and outward binding
@@ -23,14 +22,14 @@
  *    references of the deliberate PARTIAL model the library README records as "the negative case
  *    of the reference checks"; multi_example4_library.xml — the ci-annotation fixture): every
  *    count, the honest unresolved markers, the ci annotations with their reaction attribution,
- *    and the A3-verdict tie-in proving the view's degradation claim (the formulas carrying the
- *    ci annotations ARE flagged not losslessly editable by the library);
+ *    and the lossless-verdict tie-in proving the view's degradation claim (the formulas carrying
+ *    the ci annotations ARE flagged not losslessly editable by the library);
  *  - the self-authored empty fixture: `present: false` with every list empty, the library's OWN
  *    issues on it pinned by rule id (declaring the package makes its content rules apply — the
  *    compartment carries no multi:isType; recorded, not silenced), and the declaration scan
  *    classifying the package as typed (the view's gate);
- *  - the walk result parsed through `multiResultSchema` at the boundary (the C6 lesson: every
- *    field declared — an undeclared field would be silently stripped);
+ *  - the walk result parsed through `multiResultSchema` at the boundary (every field
+ *    declared — an undeclared field would be silently stripped);
  *  - a SWEEP over the library checkout's `test-inputs/multi/` directory (all four documents,
  *    including composed-species.sbml with its `bindingSiteSpeciesType` and its NAMED possible
  *    values — the only fixture whose references ALL resolve, per the library README): the counts
@@ -45,12 +44,12 @@ import init from '../src/wasm-pkg/biodivine_sbml_workbench_wasm.js';
 import { DocumentSession } from '../src/worker/document';
 import { multiResultSchema, type MultiResult } from '../src/protocol/messages';
 import type { MultiFeatureNodeData } from '../src/lib/multiWalk';
+import { libraryTestInput } from '../scripts/libraryCheckout';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const webRoot = resolve(here, '..');
-const libraryRoot = resolve(webRoot, '..', '..', 'biodivine-lib-sbml');
 const fixturesDir = resolve(webRoot, 'e2e/fixtures');
-const libraryMultiDir = resolve(libraryRoot, 'test-inputs/multi');
+const libraryMultiDir = libraryTestInput('multi');
 
 let loaded = false;
 async function ensureModule(): Promise<void> {
@@ -111,7 +110,7 @@ function bondCount(result: MultiResult): number {
 /* The boundary: the walk result must satisfy the protocol schema exactly                        */
 /* -------------------------------------------------------------------------------------------- */
 
-describe('the read.multi boundary (the C6 lesson: every field declared)', () => {
+describe('the read.multi boundary (every field declared)', () => {
   it('parses the walk result through multiResultSchema without stripping or adding', async () => {
     const { session } = await openFixture(resolve(fixturesDir, 'multi_example4_library.xml'));
     const result = session.multi();
@@ -330,7 +329,7 @@ describe('multi view data (multi_example4.xml)', () => {
     ]);
 
     // THE DEGRADATION TIE-IN: the view's note claims the library flags formulas carrying these
-    // attributes as not losslessly editable — the library's own A3 verdict on both enclosing
+    // attributes as not losslessly editable — the library's own lossless verdict on both enclosing
     // kinetic laws answers exactly that (the printer drops ci attributes from the text form, so
     // the verdict drops with them). The claim is pinned, not asserted.
     for (const reactionId of ['rc_Cis_Association', 'rc_Trans_Association']) {
@@ -502,7 +501,7 @@ describe('sweep over the library checkout\u2019s test-inputs/multi/', () => {
     const species = result.species.find((entry) => entry.speciesId === 'receptor_U_P');
     expect(species?.speciesTypeResolved).toBe(true);
     // The two features: site1 unphosphorylated (U), site2 phosphorylated (P) — the components
-    // cross verbatim (the walk resolves no component references; D63).
+    // cross verbatim (the walk resolves no component references).
     const leaves = featureLeaves(species?.features ?? []);
     expect(leaves).toBe(2);
     expect(
@@ -531,7 +530,7 @@ describe('sweep over the library checkout\u2019s test-inputs/multi/', () => {
       ['stXXtrans', 'cct', false],
     ]);
     // The compartment annotations: membrane and inter_membrane (isType true), the latter with
-    // the m1/m2 references the spec's compartment-reference example declares.
+    // the m1/m2 references the multi specification's compartment-reference example declares.
     expect(result.compartmentAnnotations.map((a) => a.compartmentId)).toEqual([
       'membrane',
       'inter_membrane',

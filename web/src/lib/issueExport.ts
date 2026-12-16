@@ -1,10 +1,10 @@
 /**
- * The validation-report export (workbench spec, section 8 F-VALIDATE: "Export the issue list as
- * CSV and as JSON"; wired into the top bar's Export menu by task C4 part 2).
+ * The validation-report export: the issue list as CSV or JSON, from the issues panel and from the
+ * top bar's Export menu.
  *
  * The export is exactly what the issues panel shows — the CURRENT VISIBLE list, filters and
- * grouping included (the C2 semantics, kept in one place so the panel's buttons and the Export
- * menu cannot drift apart). The pure content builders live in `lib/issues.ts`; this module adds
+ * grouping included (kept in one place so the panel's buttons and the Export menu cannot drift
+ * apart). The pure content builders live in `lib/issues.ts`; this module adds
  * the "compute the visible list and hand it to the download helper" step both callers share.
  */
 
@@ -26,8 +26,8 @@ export interface IssueExportParams {
   revision: number;
 }
 
-/** Downloads the visible issue list as CSV or JSON. The file name follows the C2 pattern
- *  (`<base>-issues-rev<revision>`) so the two entry points produce byte-identical files. */
+/** Downloads the visible issue list as CSV or JSON. The file name is
+ *  `<base>-issues-rev<revision>` so the two entry points produce byte-identical files. */
 export function exportIssueList(format: 'csv' | 'json', params: IssueExportParams): void {
   const visible = visibleIndexedIssues(params.issues, params.filters, params.grouping).map(
     (entry) => entry.issue,

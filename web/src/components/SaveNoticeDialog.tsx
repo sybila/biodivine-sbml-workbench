@@ -1,16 +1,14 @@
 /**
- * The first-save formatting notice (workbench spec, section 8 F-SAVE; task C4 part 2).
+ * The first-save formatting notice: the first time per session, it explains that the formatting
+ * inside tags may change (attribute order, line breaks inside tags) while the content is
+ * preserved. The notice appears BEFORE the first save of a tab session; confirming it performs the
+ * save, cancelling aborts it (and the notice will show again on the next save request). The
+ * once-per-session mechanism is a sessionStorage flag — per tab session, so a fresh browser
+ * context sees it again; the flag is set when the notice is ACKNOWLEDGED, not when it is shown.
  *
- * "The first time per session, a notice explains that the formatting inside tags may change
- * (attribute order, line breaks inside tags) while the content is preserved." The notice appears
- * BEFORE the first save of a tab session; confirming it performs the save, cancelling aborts it
- * (and the notice will show again on the next save request). The once-per-session mechanism is a
- * sessionStorage flag — per tab session, so a fresh browser context sees it again (decision D27);
- * the flag is set when the notice is ACKNOWLEDGED, not when it is shown.
- *
- * The wording is fixed by the spec's round-trip facts (section 2): the writer preserves the
- * content of notes, annotations, MathML and attribute values; the formatting inside tags is
- * normalised — attribute order changes, and attributes that were split across lines are joined.
+ * The wording follows the library's round-trip behavior: the writer preserves the content of
+ * notes, annotations, MathML and attribute values; the formatting inside tags is normalized —
+ * attribute order changes, and attributes that were split across lines are joined.
  */
 
 import { useEffect, useRef } from 'react';

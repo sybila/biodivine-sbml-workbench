@@ -1,14 +1,13 @@
 /**
- * The remote-open e2e (task C9 part 2, workbench spec section 8 F-OPEN P1): "Open from URL is P1:
- * fetch with CORS, and show a clear message when CORS blocks it."
+ * The remote-open e2e: Open from URL fetches with CORS and shows a clear message when CORS blocks
+ * it.
  *
  * The tests run REAL cross-origin fetches in the real browser against two tiny local HTTP servers
  * (node:http, ephemeral ports): one that answers with `Access-Control-Allow-Origin: *` (the model
  * opens) and one that does not (the browser blocks the response and the app shows the clear
- * message — the CORS-blocked case is real browser behaviour, not a mocked failure). The BioModels
- * feature's live-API verification is a manual run recorded in decision D50 (the automated suite
- * never touches the internet: spec section 10.3 — "Do not download models from the internet at
- * test time").
+ * message — the CORS-blocked case is real browser behavior, not a mocked failure). The BioModels
+ * feature's live API is verified by a manual run: the automated suite never downloads models from
+ * the internet at test time.
  *
  * Note on the blocked test: Chromium logs its own CORS violation to the console — that is the
  * BROWSER's message about the refused response, not an app error; this spec therefore does not
@@ -64,7 +63,7 @@ test.afterAll(async () => {
   blockedServer.close();
 });
 
-test.describe('F-OPEN P1: Open from URL (spec section 8)', () => {
+test.describe('Open from URL', () => {
   test('a model over HTTP opens through the dialog', async ({ page }) => {
     const errors: string[] = [];
     page.on('console', (message) => {
@@ -101,7 +100,7 @@ test.describe('F-OPEN P1: Open from URL (spec section 8)', () => {
     await page.getByTestId('remote-open-submit').click();
     const error = page.getByTestId('remote-open-error');
     await expect(error).toBeVisible({ timeout: 20_000 });
-    // The message is clear about WHAT happened, WHY, and that the app has no proxy (F-OPEN).
+    // The message is clear about WHAT happened, WHY, and that the app has no proxy.
     await expect(error).toContainText('blocked or failed');
     await expect(error).toContainText('CORS');
     await expect(error).toContainText('Access-Control-Allow-Origin');
@@ -125,7 +124,7 @@ test.describe('F-OPEN P1: Open from URL (spec section 8)', () => {
   });
 });
 
-test.describe('F-OPEN P1: Open from BioModels (spec section 8)', () => {
+test.describe('Open from BioModels', () => {
   test('the dialog validates the identifier before any request (a bad id never reaches the API)', async ({
     page,
   }) => {
@@ -143,8 +142,7 @@ test.describe('F-OPEN P1: Open from BioModels (spec section 8)', () => {
     expect(requests.filter((url) => url.includes('biomodels'))).toEqual([]);
   });
 
-  // The live-API run (identifier → download → open against biomodels.org) is the MANUAL test
-  // recorded in decision D50 with its evidence; the automated suite never touches the internet
-  // (spec section 10.3). The URL construction and the error mapping are pinned by
-  // tests/remoteOpen.test.ts; the dialog wiring by the two tests above.
+  // The live-API run (identifier → download → open against biomodels.org) is a MANUAL test; the
+  // automated suite never touches the internet. The URL construction and the error mapping are
+  // pinned by tests/remoteOpen.test.ts; the dialog wiring by the two tests above.
 });

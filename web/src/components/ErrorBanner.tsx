@@ -1,17 +1,15 @@
 /**
- * The error banner: the supervisor's incidents (worker crashes, timeouts, protocol violations —
- * spec section 4.5) and failed automatic validations.
+ * The error banner: the supervisor's incidents (worker crashes, timeouts, protocol violations)
+ * and failed automatic validations.
  *
- * Typed failures of *open* actions (a parse error, a file over the cap) moved to the modal
- * `ErrorDialog` at C1 (spec section 8 F-OPEN: the parser error gets a dialog, not a banner).
- * The full "report a problem" dialog with copyable incident data is task C9; this banner shows
- * the most recent incident and keeps the record in the store, and the detail block below carries
- * exactly the data that dialog will offer for copying (action, kind, message, detail).
+ * Typed failures of *open* actions (a parse error, a file over the cap) go to the modal
+ * `ErrorDialog` instead. This banner shows the most recent incident and keeps the record in the
+ * store; the detail block below carries the data a "report a problem" dialog would offer for
+ * copying (action, kind, message, detail).
  *
- * Since task C4 part 2 it also carries the two non-fatal action notices of F-SAVE: a failed
- * `saveError` (the bytes did not reach the disk — the document is untouched) and an
- * `exportNotice` (most importantly the table export's truncation report — a truncated export is
- * never silent, decision D28).
+ * It also carries two non-fatal save/export notices: a failed `saveError` (the bytes did not
+ * reach the disk — the document is untouched) and an `exportNotice` (most importantly the table
+ * export's truncation report — a truncated export is never silent).
  */
 
 import styles from './components.module.css';
@@ -46,9 +44,7 @@ export function ErrorBanner() {
             </div>
             <div className={styles.bannerDetail}>
               <details>
-                <summary>
-                  Incident details (for the future &ldquo;report a problem&rdquo; dialog)
-                </summary>
+                <summary>Incident details</summary>
                 <pre data-testid="incident-detail">{JSON.stringify(incident, null, 2)}</pre>
               </details>
             </div>

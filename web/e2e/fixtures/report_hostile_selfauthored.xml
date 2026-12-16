@@ -1,24 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  Self-authored fixture for task C10.3.2 (GC10.3.2): the self-contained HTML model report's
-  hostile-string suite. Every model-sourced string the report renders carries an HTML-hostile
-  payload, escaped the way XML requires (attribute values escape & < > "):
+  Written for this repository; nothing is copied from another source.
+  Every string the HTML model report renders carries an HTML payload, escaped as XML requires:
 
-    - the model NAME, a compartment NAME and a species NAME carry quotes, angle brackets and
-      ampersands;
-    - one species ID is a full `<script>` payload (an invalid SId on purpose — the library reads
-      documents that violate the specification and reports them; the report must escape it);
-    - the model NOTES carry the malicious-XHTML set (script, img with an external src and an
-      onerror handler, an onclick paragraph, a javascript: link) — the report renders notes
-      SANITISED (decision D67), so none of it may survive. (The `style="url(...)"` surface is
-      deliberately NOT in the fixture: the APP's own notes rendering — whose DOMPurify config
-      D67 keeps unchanged — would have the browser attempt the external background and log a
-      CSP-blocked console error on the page that opens the fixture. The report's extra
-      `style`-forbidding is pinned by the unit test `tests/reportHtml.test.ts` instead.)
+    - the model, compartment and species names carry quotes, angle brackets and ampersands;
+    - one species id is a full `<script>` payload (an invalid SId on purpose: the library reads
+      documents that violate the specification, and the report must escape it);
+    - the model notes carry a script, an image with an external src and an onerror handler, an
+      onclick paragraph and a javascript: link, none of which may survive sanitizing (a
+      `style="url(...)"` payload is left out because the app's own notes view would log a
+      CSP-blocked request; `tests/reportHtml.test.ts` covers it instead);
     - the annotation carries a hostile rdf:resource and a hostile dc:creator text.
-
-  No third-party source: self-authored for this repository (the fixtures README records the
-  provenance of every fixture).
 -->
 <sbml xmlns="http://www.sbml.org/sbml/level3/version2/core" level="3" version="2">
   <model id="report_model" name="&lt;script&gt;alert(&quot;model name&quot;)&lt;/script&gt; &amp; &quot;quoted&quot;">

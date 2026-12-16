@@ -1,26 +1,26 @@
 /**
- * The infix formula editor (task C5, workbench spec section 8 F-MATH — the editing half).
+ * The infix formula editor.
  *
- * A CodeMirror 6 field (§4.2's decided editor tech; bundled, project-local, no CDN) over the
+ * A CodeMirror 6 field (bundled, project-local, no CDN) over the
  * libSBML Level 3 formula subset:
  *
  *  - **parse on each keystroke** (debounced) through the worker's `edit.checkMath` — the library's
- *    `math::infix` parser via the A3 bridge. The findings come back as `{start, end, message}`
- *    with the spans in UTF-16 code-unit offsets (the bridge's conversion), which map 1:1 onto
+ *    `math::infix` parser via the binding layer. The findings come back as
+ *    `{start, end, message}` with the spans in UTF-16 code-unit offsets, which map 1:1 onto
  *    CodeMirror's character offsets; they are shown as lint diagnostics, underlining exactly the
  *    offending text (the span-mapping unit test pins a non-ASCII case).
  *  - **autocomplete** of the identifiers in scope — fetched once from `read.mathScope`, which the
  *    worker derives from the object index (species, parameters, compartments, reactions, function
  *    definitions) plus the kinetic law's own local parameters. Nothing is hardcoded.
  *  - **live preview** of the typeset result: the parsed tree (the same JSON shape `read.math`
- *    answers) rendered with the C3 renderer. When the text parses but the renderer cannot typeset
+ *    answers) rendered with `renderMath`. When the text parses but the renderer cannot typeset
  *    it faithfully, the editor says so instead of rendering wrong math — the Apply decision rests
  *    on the parser's findings, never on the preview.
  *  - **Apply** commits EXACTLY ONE transaction (`edit.setMath` through the store's edit funnel:
  *    one history entry, then the normal validation hook); repeated Applies without edits are
  *    disabled, not duplicate history entries.
  *
- * Failure isolation (the C3 pattern): a check or apply failure breaks only this editor — the
+ * Failure isolation: a check or apply failure breaks only this editor — the
  * message shows inline and the document does not move.
  */
 
@@ -43,8 +43,7 @@ import styles from './math.module.css';
 import type { MathCheckResult, MathScopeResult } from '../protocol/messages';
 
 /** The parse-on-keystroke debounce: long enough that a fast typist does not flood the worker
- *  with parses, short enough that the underline feels live (spec section 8 F-MATH: "parse on each
- *  keystroke in the worker, with errors underlined at their spans"). */
+ *  with parses, short enough that the underline feels live. */
 const CHECK_DEBOUNCE_MS = 250;
 
 /** The completion cap: the scope can be large (a 5 000-species model); the popup shows the best
@@ -52,12 +51,12 @@ const CHECK_DEBOUNCE_MS = 250;
 const COMPLETION_CAP = 200;
 
 export interface FormulaEditorProps {
-  /** The structural path of the OBJECT carrying the formula (spec section 4.4) — the same
+  /** The structural path of the OBJECT carrying the formula — the same
    *  address `read.math` and `edit.setMath` take. */
   path: string;
   /** The field name (`math`, `kineticLaw.math`, ...), as the object's `mathFields` carry it. */
   field: string;
-  /** The infix text the editor starts from (the A3 verdict's `text`, or `""` for a formula site
+  /** The infix text the editor starts from (the infix verdict's `text`, or `""` for a formula site
    *  that does not exist yet — a reaction without a kinetic law). */
   initialInfix: string;
   /** Called after a successful Apply: the parent closes the editor and re-fetches the field
@@ -111,8 +110,8 @@ function buildScopeSource(readScope: () => MathScopeResult['identifiers']): Comp
 }
 
 /** Maps the parser's UTF-16-offset findings onto CodeMirror diagnostics. CodeMirror's positions
- *  are UTF-16 code-unit offsets within the line — the same units the A3 bridge exposes — so the
- *  mapping is a clamp to the document (a span the editor has already moved past cannot point
+ *  are UTF-16 code-unit offsets within the line — the same units the binding layer exposes — so
+ *  the mapping is a clamp to the document (a span the editor has already moved past cannot point
  *  outside it) and nothing else. An empty span (end == start) is a point marker, which
  *  CodeMirror accepts. */
 export function toDiagnostics(
@@ -214,7 +213,7 @@ export function FormulaEditor({
 
   const apply = useCallback(async () => {
     // Apply is enabled only on a clean, un-applied text: repeated Applies without edits are
-    // disabled, never duplicate history entries (the C5 advisor's condition).
+    // disabled, never duplicate history entries.
     const view = viewRef.current;
     if (view === null) {
       return;
@@ -250,7 +249,7 @@ export function FormulaEditor({
       highlightActiveLine(),
       EditorView.lineWrapping,
       // Escape closes the completion popup first (completionKeymap owns it while open) and
-      // cancels the editor otherwise (spec section 7.2); Mod-Enter applies.
+      // cancels the editor otherwise; Mod-Enter applies.
       keymap.of([
         {
           key: 'Escape',
@@ -310,7 +309,7 @@ export function FormulaEditor({
     // exhaustive-deps rule is not configured in this repo, so no disable directive is needed.
   }, [initialInfix, scopeSource]);
 
-  // The live preview: the parsed tree rendered with the C3 renderer (DOM-built; injection-free).
+  // The live preview: the parsed tree rendered with `renderMath` (DOM-built; injection-free).
   useEffect(() => {
     const container = previewRef.current;
     if (container === null) {

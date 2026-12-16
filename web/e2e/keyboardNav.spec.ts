@@ -1,24 +1,23 @@
 /**
- * Keyboard-only navigation through every pane (task C9 polish; workbench spec section 7.2:
- * "Keyboard: Ctrl/Cmd+O, S, Z, Shift+Z, K (search), F8 (next issue), and Esc to close panels"
- * and section 10.3: "keyboard reachable everywhere").
+ * Keyboard-only navigation through every pane: Ctrl/Cmd+O, S, Z, Shift+Z, K (search), F8 (next
+ * issue) and Esc to close panels, with every pane keyboard reachable.
  *
  * The file open is setup (the OS file dialog is not part of the app's keyboard surface); EVERY
  * navigation step after it is keyboard-only:
  *
- *  1. `K` focuses the navigator's search (the shortcut of section 7.2); typing filters, Enter on
+ *  1. `K` focuses the navigator's search; typing filters, Enter on
  *     a result selects the object (the inspector follows);
  *  2. the Tab chain from the top of the document walks the top bar, the navigator and the main
  *     pane in DOM order — asserted as a RELATIVE order of the panes' key controls (an exact
  *     chain would pin every unrelated control);
- *  3. the navigator's group buttons activate with Enter; the virtualised table's rows are
- *     focusable and select with Enter (the ARIA grid pattern, decision D13);
- *  4. an inspector field is edited and committed with the keyboard alone (Enter — decision D23);
+ *  3. the navigator's group buttons activate with Enter; the virtualized table's rows are
+ *     focusable and select with Enter (the ARIA grid pattern);
+ *  4. an inspector field is edited and committed with the keyboard alone (Enter);
  *  5. the settings dialog: Enter opens it, the focus lands INSIDE it, Escape closes it and the
  *     focus returns to the button that opened it (the ARIA dialog practice);
- *  6. the notes editor is driven from the keyboard (the new surface of task C9);
- *  7. the issues drawer opens with F8 and every severity carries an icon AND a label — colour is
- *     never the only carrier (section 10.3).
+ *  6. the notes editor is driven from the keyboard;
+ *  7. the issues drawer opens with F8 and every severity carries an icon AND a label — color is
+ *     never the only carrier.
  *
  * Every step asserts ZERO console errors (the strict pattern of `inspectSweep.spec.ts`).
  */
@@ -78,7 +77,7 @@ test('keyboard-only navigation reaches every pane; the dialogs manage focus', as
     .setInputFiles(`${FIXTURES}/inspector_notes_math_selfauthored.xml`);
   await expect(page.getByTestId('summary-level')).toBeVisible({ timeout: 20_000 });
 
-  // 1. `K` (section 7.2) focuses the search; a query filters; Enter on a result selects it.
+  // 1. `K` focuses the search; a query filters; Enter on a result selects it.
   await page.keyboard.press('k');
   expect(await activeIdentifier(page)).toBe('object-search');
   await page.keyboard.type('Substrate');
@@ -87,8 +86,8 @@ test('keyboard-only navigation reaches every pane; the dialogs manage focus', as
   await firstResult.focus();
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('inspector-form')).toBeVisible({ timeout: 15_000 });
-  // The object route renders the owning group's table (decision D16); wait for its rows so the
-  // Tab chain below meets them (the virtualised grid renders no rows until it is measured).
+  // The object route renders the owning group's table; wait for its rows so the
+  // Tab chain below meets them (the virtualized grid renders no rows until it is measured).
   await expect(page.getByTestId('table-row').first()).toBeVisible({ timeout: 15_000 });
   // Clear the search: with a query active the navigator shows the results instead of the outline,
   // and the chain must walk the OUTLINE's group buttons (the navigator's real structure).
@@ -126,7 +125,7 @@ test('keyboard-only navigation reaches every pane; the dialogs manage focus', as
   expect(at('field-input-name'), chainDump).toBeGreaterThan(at('table-row')); // the inspector pane
 
   // 3. The navigator's group buttons activate with Enter; the table's rows select with Enter.
-  //    The settle-wait pattern (the C2 lesson): the activation resolves before the hashchange
+  //    Settle first: the activation resolves before the hashchange
   //    moves the store's route, and the table's rows re-render when the page fetch lands — so
   //    wait for the group's aria-current AND the row that belongs to the REACTIONS table before
   //    focusing it (a stale row from the previous table would swallow the keystroke).
@@ -143,7 +142,7 @@ test('keyboard-only navigation reaches every pane; the dialogs manage focus', as
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('inspector-form')).toBeVisible({ timeout: 15_000 });
 
-  // 4. An inspector field is edited and committed with the keyboard alone (Enter — D23).
+  // 4. An inspector field is edited and committed with the keyboard alone (Enter).
   const nameInput = page.getByTestId('field-input-name');
   await nameInput.focus();
   await nameInput.fill('Edited by keyboard');
@@ -164,7 +163,7 @@ test('keyboard-only navigation reaches every pane; the dialogs manage focus', as
   await expect(page.getByTestId('settings-dialog')).toHaveCount(0);
   expect(await activeIdentifier(page)).toBe('settings-button');
 
-  // 6. The notes editor (task C9's new surface) is driven from the keyboard.
+  // 6. The notes editor is driven from the keyboard.
   await page.evaluate(() => {
     window.location.hash = '#/object/reaction/r1';
   });
@@ -182,16 +181,16 @@ test('keyboard-only navigation reaches every pane; the dialogs manage focus', as
   await expect(page.getByTestId('inspector-notes')).toContainText('Written from the keyboard');
 
   // 7. The issues drawer: the status bar's toggle is keyboard-operable (Enter), and every
-  //    severity carries an icon AND a label — colour is never the only carrier (section 10.3).
+  //    severity carries an icon AND a label — color is never the only carrier.
   //    (F8 — the "next issue" shortcut — is a no-op on an issue-free document by design: there
-  //    is no next issue; the C2 suite drives F8 on the 300-issue cholesterol model.) The fixture
+  //    is no next issue; `issues.spec.ts` drives F8 on the 300-issue cholesterol model.) The fixture
   //    is issue-free, so the empty state shows; the severity FILTERS carry the icon+label pair.
   await page.getByTestId('issues-toggle').focus();
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('issues-panel')).toBeVisible({ timeout: 10_000 });
   for (const severity of ['error', 'warning', 'info'] as const) {
     // The filter is a checkbox inside a <label> that pairs an aria-hidden ICON with the LABEL
-    // text — colour is never the only carrier (section 10.3).
+    // text — color is never the only carrier.
     const checkbox = page.getByTestId(`severity-filter-${severity}`);
     const label = checkbox.locator('..');
     await expect(label).toContainText(severity);

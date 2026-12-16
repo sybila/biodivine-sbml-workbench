@@ -1,18 +1,17 @@
 /**
- * The comp-package structural walk (task C8 part 2; workbench spec section 8 F-PKG, comp item:
- * "a tree of model definitions, external model definitions and submodels; ports with what they
- * expose; replacements (`replacedElement` and `replacedBy`) shown as links between objects; an
- * explanation that the composed model is not flattened").
+ * The comp-package structural walk: model definitions, external model definitions and submodels;
+ * ports with what they expose; replacements (`replacedElement` and `replacedBy`) as links between
+ * objects. The composed model is not flattened.
  *
- * Like {@link ./qualWalk | qualWalk.ts}, this module is **pure** (decision D39 extending D36): it
+ * Like {@link ./qualWalk | qualWalk.ts}, this module is **pure**: it
  * walks the minimal element-tree interface and extracts the package content as plain JSON. The
  * worker runs it on the live wasm element tree (`read.comp`); the unit tests run the very same
  * code against the built wasm module AND against an independent regex scan of the fixture text.
  *
  * Every value crosses as the STORED TEXT (`null` when absent). The references the comp package
  * carries (`comp:idRef`, `comp:portRef`, `comp:deletion`, `comp:modelRef`, `comp:submodelRef`)
- * are among the reference-table rows the manifest does NOT type (the 16 unmarked rows, API-FINDINGS
- * A4) — they are read off the raw elements here, exactly as the task brief prescribes.
+ * are among the reference-table rows the manifest does NOT type, so they are read off the raw
+ * elements here.
  *
  * Resolution (what a reference POINTS at) is structural and answers here, worker-free:
  *
@@ -20,16 +19,16 @@
  *    `comp:externalModelDefinition` id;
  *  - a replacement's `comp:idRef` matches an object INSIDE the referenced definition (the
  *    definition's own subtree — the object index also carries these entries, with its
- *    `definitionPath` marker, task C6/D33);
+ *    `definitionPath` marker);
  *  - a replacement's `comp:portRef` matches a `comp:port` of the referenced definition;
  *  - a replacement's `comp:deletion` matches a `comp:deletion` of the referenced SUBMODEL.
  *
- * The resolved targets carry their structural path, so the view routes them through the D15
- * `@path` form (unambiguous across definitions — the same identifier may repeat in two
- * definitions and in the model itself). An unresolvable reference crosses raw with `null`
- * resolution; the view shows it with the honest marker, never a wrong link.
+ * The resolved targets carry their structural path, so the view routes them through the `@path`
+ * form (unambiguous across definitions — the same identifier may repeat in two definitions and in
+ * the model itself). An unresolvable reference crosses raw with `null` resolution; the view shows
+ * it with a marker, never a wrong link.
  *
- * Counting convention (ARCHITECTURE §4h extension, task C8 part 2): one entry per
+ * Counting convention: one entry per
  * `comp:modelDefinition`, `comp:externalModelDefinition`, `comp:submodel`, `comp:port`,
  * `comp:replacedElement` and `comp:replacedBy` in document order. The submodels' count equals the
  * `read.list` total of `listOfSubmodels` (the only one of the six the object index also sees —
@@ -52,7 +51,7 @@ export interface CompPortData {
   path: string;
   /** The local name of the exposed object (`species`, `reaction`, ...) when it resolved. */
   exposedKind: string | null;
-  /** The exposed object's structural path (the D15 `@path` route form's payload). */
+  /** The exposed object's structural path (the payload of the `@path` route form). */
   exposedPath: string | null;
 }
 
@@ -122,13 +121,13 @@ export interface CompReplacementData {
   targetPath: string | null;
   targetValue: string | null;
   /** The target element's local name (`species`, `port`, `deletion`, ...) when it resolved — the
-   *  D15 `@path` route form's `<kind>` segment. */
+   *  `<kind>` segment of the `@path` route form. */
   targetName: string | null;
 }
 
 /** The result of the walk. `present` is `false` when the document carries no comp content at all
- *  (no definitions, no external definitions, no submodels, no replacements) — an honest fact,
- *  never an error. */
+ *  (no definitions, no external definitions, no submodels, no replacements) — a fact, never an
+ *  error. */
 export interface CompWalkResult {
   present: boolean;
   modelDefinitions: CompModelDefinitionData[];

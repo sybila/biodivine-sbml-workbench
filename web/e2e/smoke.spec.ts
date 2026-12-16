@@ -1,20 +1,20 @@
 /**
- * The smoke e2e test (task C0 acceptance): the app loads from `vite preview`, a bundled example
+ * The smoke e2e test: the app loads from `vite preview`, a bundled example
  * opens through the worker, the summary (level, version, model id) and the issue count arrive
  * over the protocol, and **the main thread never instantiates wasm** — the hook installed by
  * `addInitScript` runs in the page's main world only, so a zero-length record proves the wasm
- * module loaded inside the worker (workbench spec, sections 4.1 and 4.5).
+ * module loaded inside the worker.
  *
- * The pinned counts come from the run-level task log: the cholesterol fixture reports 300 issues
- * (150 error, 150 info) on the library's `integration/workbench` tip `282f557`, reproduced both
- * in Node against the built cdylib and natively by the library's own tests.
+ * The pinned counts: the cholesterol fixture reports 300 issues (150 error, 150 info) with the
+ * library version the crate depends on, reproduced both in Node against the built cdylib and
+ * natively by the library's own tests.
  */
 
 import { test, expect, type Page } from '@playwright/test';
 
 declare global {
   interface Window {
-    /** The main-thread `WebAssembly` instantiation records (task C0 smoke test). */
+    /** The main-thread `WebAssembly` instantiation records. */
     __wasmInstantiations?: { name: string; at: number }[];
   }
 }
@@ -53,8 +53,7 @@ test('opens the cholesterol example through the worker and keeps wasm off the ma
   // The supervisor brought the worker up.
   await expect(page.getByTestId('worker-status')).toContainText('worker ready');
 
-  // Open the bundled example through the gallery (the file-open hook of spec section 8 F-OPEN).
-  // At C1 the gallery lives behind the File menu (spec section 7.1's file menu).
+  // Open the bundled example through the gallery, which lives behind the File menu.
   await page.getByTestId('file-menu').click();
   await page.getByTestId('examples-toggle').click();
   await page.getByTestId('example-cholesterol_metabolism_and_atherosclerosis').click();
@@ -86,11 +85,10 @@ test('creates the blank Level 3 Version 2 document with no issues', async ({ pag
   await page.getByTestId('new-document').click();
 
   await expect(page.getByTestId('summary-level')).toHaveText('Level 3 version 2');
-  // Since task C4 part 1 (spec section 8 F-EDIT: "New model (P0): a blank L3V2 document with a
-  // model and a compartment"), New opens the document the app can actually work in: the model
-  // and one compartment are there, and the checks this library implements find no issues. (The
-  // binding layer's bare `createBlank` — the empty root — is still what the library exposes; the
-  // workbench's helper builds on it, decision D22.)
+  // New opens a blank L3V2 document the app can actually work in: the model and one compartment
+  // are there, and the checks this library implements find no issues. (The binding layer's bare
+  // `createBlank` — the empty root — is what the library exposes; the workbench's helper builds
+  // on it.)
   await expect(page.getByTestId('summary-model-id')).toHaveText('model_1');
   await expect(page.getByTestId('issue-count')).toContainText(
     'No issues found by the checks this library implements.',
@@ -100,9 +98,8 @@ test('creates the blank Level 3 Version 2 document with no issues', async ({ pag
 
 test('a malformed document shows the parser error instead of crashing', async ({ page }) => {
   // Serve malformed XML in place of the cholesterol example: the fetch succeeds, the worker's
-  // parse fails, and the typed `parseError` reaches the banner (spec section 8 F-OPEN: a document
-  // that is not well-formed XML shows the parser error message, not a crash). The full dialog is
-  // C1's; this pins the protocol path end to end.
+  // parse fails, and the typed `parseError` reaches the error dialog: a document that is not
+  // well-formed XML shows the parser error message, not a crash.
   await page.route('**/examples/cholesterol_metabolism_and_atherosclerosis.xml', (route) =>
     route.fulfill({
       status: 200,
@@ -115,7 +112,7 @@ test('a malformed document shows the parser error instead of crashing', async ({
   await page.getByTestId('examples-toggle').click();
   await page.getByTestId('example-cholesterol_metabolism_and_atherosclerosis').click();
 
-  // The C1 parser-error dialog (spec section 8 F-OPEN): the typed kind, and the parser's own
+  // The parser-error dialog: the typed kind, and the parser's own
   // message verbatim.
   await expect(page.getByTestId('error-dialog')).toBeVisible();
   await expect(page.getByTestId('action-error')).toContainText('parseError');

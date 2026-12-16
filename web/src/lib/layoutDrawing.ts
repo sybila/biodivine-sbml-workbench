@@ -1,39 +1,38 @@
 /**
- * The layout-drawing builder (task C7; workbench spec section 8 F-PKG, layout item: "a read-only
- * drawing of the layout (compartment, species, reaction and text glyphs, curves) in SVG,
- * independent of F-NET. This is a faithful rendering of the stored layout.").
+ * The layout-drawing builder: a read-only SVG drawing of the stored layout (compartment, species,
+ * reaction and text glyphs, curves), independent of the network view.
  *
- * **The implementation choice** (decision D37): plain SVG built with `createElementNS` — NOT
+ * **The implementation choice**: plain SVG built with `createElementNS` — NOT
  * Cytoscape. The drawing is a faithful rendering of the STORED geometry (glyph boxes, curves,
  * text); there is no graph computation, no layout algorithm and no interaction in it, and a
  * Cytoscape instance would add weight to the bundle for nothing. The builder is DOM-built (no
- * `innerHTML` with library-sourced strings — the C3 renderer's injection-free invariant), so the
- * unit tests run it in jsdom and the e2e screenshot test queries the real elements.
+ * `innerHTML` with library-sourced strings, so the drawing is injection-free), so the unit tests
+ * run it in jsdom and the e2e screenshot test queries the real elements.
  *
- * Faithfulness rules (recorded in D37):
- *  - every glyph's bounding box is drawn at its stored coordinates, unflipped (the coordinate
- *    convention of decision D37 — the values cross exactly as stored);
+ * Faithfulness rules:
+ *  - every glyph's bounding box is drawn at its stored coordinates, unflipped (the values cross
+ *    exactly as stored);
  *  - a curve is drawn segment by segment: `LineSegment` (and any subtype without Bezier base
  *    points) as a line, `CubicBezier` with its two base points as a cubic — an UNKNOWN subtype
  *    degrades to a line between start and end and is COUNTED (`degradedSegments`), never silently
  *    drawn as something it is not;
- *  - a text glyph is placed at the CENTRE of the glyph it references (`graphicalObject`) when the
+ *  - a text glyph is placed at the CENTER of the glyph it references (`graphicalObject`) when the
  *    reference resolves — the package's semantic relation — otherwise at its own box when the box
  *    carries a position, otherwise it is unplaced and counted. (The rule's provenance: the
  *    library's layout fixture stores degenerate placeholder boxes — every text glyph's box is
  *    `(0,0,40,20)` — while its `graphicalObject` references are meaningful; a tool-written file
  *    with real boxes renders the same either way, because its text boxes sit next to their
- *    glyphs. Recorded in D37.)
+ *    glyphs.)
  *  - reference glyphs carry no geometry of their own (the layout package stores none), so the
  *    drawing does NOT invent edges between them — the curve stored on the reaction glyph is the
  *    diagram's connection, and that is what is drawn;
  *  - species glyphs take their fill from a small fixed palette by document order (a faithful
- *    drawing needs geometry fidelity, not a colour semantics the package does not define).
+ *    drawing needs geometry fidelity, not a color semantics the package does not define).
  */
 
 import type { LayoutCurveSegment, LayoutGlyph, StoredLayout } from '../protocol/messages';
 
-/** The species-glyph palette (fixed, theme-neutral; D37). */
+/** The species-glyph palette (fixed, theme-neutral). */
 const SPECIES_FILLS = [
   '#2f6fb2',
   '#2e7d32',
@@ -50,7 +49,7 @@ const CURVE_STROKE = '#20242c';
 const COMPARTMENT_STROKE = '#8a8f98';
 const GENERAL_STROKE = '#6d5b9e';
 
-/** What the builder placed and what it could not (the view reports the unplaced count honestly). */
+/** What the builder placed and what it could not (the view reports the unplaced count). */
 export interface LayoutDrawingResult {
   svg: SVGSVGElement;
   placedGlyphs: number;
@@ -232,7 +231,7 @@ export function buildLayoutDrawing(layout: StoredLayout): LayoutDrawingResult {
     'data-layout-id': layout.id ?? '',
     preserveAspectRatio: 'xMidYMid meet',
   });
-  // The intrinsic size for the rasteriser and for a sane default rendering: the stored dimensions
+  // The intrinsic size for the rasterizer and for a sane default rendering: the stored dimensions
   // when the layout declares them, else the bounds' extent.
   svg.setAttribute('width', String(Math.max(1, Math.round(viewBoxWidth))));
   svg.setAttribute('height', String(Math.max(1, Math.round(viewBoxHeight))));
@@ -286,7 +285,7 @@ export function buildLayoutDrawing(layout: StoredLayout): LayoutDrawingResult {
     });
     if (box.x === null || box.y === null) {
       unplacedGlyphs += 1;
-      // An unplaced glyph still carries its identity for the tests and the honest count; the
+      // An unplaced glyph still carries its identity for the tests and the count; the
       // drawing skips its geometry (there is nowhere to put it).
       group.setAttribute('data-unplaced', 'true');
       svg.appendChild(group);
@@ -404,7 +403,7 @@ export function buildLayoutDrawing(layout: StoredLayout): LayoutDrawingResult {
     }
   }
 
-  // Text glyphs on top: at their own box when it carries a position, else at the centre of the
+  // Text glyphs on top: at their own box when it carries a position, else at the center of the
   // glyph they reference, else unplaced (counted).
   for (const glyph of layout.glyphs) {
     if (glyph.kind !== 'textGlyph') {

@@ -1,5 +1,5 @@
 /**
- * Structural-path tests (workbench spec, section 4.4): the path parser and the path resolver are
+ * Structural-path tests: the path parser and the path resolver are
  * the handle fallback that survives undo/redo, so both are pinned here without wasm — the worker
  * feeds the same functions a live `XmlElement` root.
  */
@@ -21,8 +21,8 @@ function node(name: string, children: PathNode[] = []): PathNode {
   };
 }
 
-/** A fake element carrying a namespace prefix (task C6: the resolver matches qualified segments
- *  against `prefix:localName`). */
+/** A fake element carrying a namespace prefix (the resolver matches qualified segments against
+ *  `prefix:localName`). */
 function prefixedNode(prefix: string, name: string, children: PathNode[] = []): PathNode {
   return {
     ...node(name, children),
@@ -70,9 +70,9 @@ describe('parsePath', () => {
     expect(formatPath(parsePath(path))).toBe(path);
   });
 
-  // --- Task C6 (API-FINDINGS C4-4): the binding's `path()` qualifies package elements ---------
+  // --- The binding's `path()` qualifies package elements -----------------------------------
 
-  it('parses a namespace-qualified segment (the package elements of task C6)', () => {
+  it('parses a namespace-qualified segment (a package element)', () => {
     expect(parsePath('sbml/model/listOfTransitions/qual:transition[3]')).toEqual([
       { name: 'sbml' },
       { name: 'model' },
@@ -111,8 +111,7 @@ describe('resolveSegments', () => {
   const root = tree();
 
   it('resolves a path down to the indexed species', () => {
-    // The real shape of `XmlElement.path()`: every non-root segment carries its sibling index
-    // (docs/API-FINDINGS.md, C0-1).
+    // The real shape of `XmlElement.path()`: every non-root segment carries its sibling index.
     const segments = parsePath('sbml/model[0]/listOfSpecies[0]/species[1]');
     const found = resolveSegments(root, segments);
     expect(found).not.toBeNull();
@@ -152,12 +151,12 @@ describe('resolveSegments', () => {
     expect(resolveSegments(root, [])).toBeNull();
   });
 
-  // --- Task C6 (API-FINDINGS C4-4): qualified segments resolve through the prefix -------------
+  // --- Qualified segments resolve through the prefix ----------------------------------------
 
   it('resolves a qualified segment against a prefixed element, and only against it', () => {
     // sbml / model / listOfTransitions / qual:transition[0]; the sibling `transition` carries no
     // prefix — the qualified segment must NOT match it (and vice versa: an unqualified segment
-    // keeps the pre-C6 behaviour of matching on the local name).
+    // still matches on the local name).
     const transition = prefixedNode('qual', 'transition');
     const bare = node('transition');
     const listOfTransitions = node('listOfTransitions', [bare, transition]);
@@ -174,14 +173,14 @@ describe('resolveSegments', () => {
     expect(
       resolveSegments(pkgRoot, parsePath('sbml/model[0]/listOfTransitions[0]/qual:transition[0]')),
     ).toBeNull();
-    // The unqualified segment still matches on the local name (the pre-C6 behaviour, kept).
+    // The unqualified segment still matches on the local name.
     expect(
       resolveSegments(pkgRoot, parsePath('sbml/model[0]/listOfTransitions[0]/transition[1]')),
     ).toBe(transition);
   });
 
-  it('resolves the comp-shaped paths the references bridge answers (task C6)', () => {
-    // The exact shapes the A4 bridge's sites carry for the comp fixture: a qualified element on
+  it('resolves the comp-shaped paths the references bridge answers', () => {
+    // The exact shapes the binding layer's reference sites carry for the comp fixture: a qualified element on
     // the root (the model definitions live BESIDE the model) and qualified attribute carriers.
     const definition = node('modelDefinition', [node('listOfRules', [node('rateRule')])]);
     const definitions = prefixedNode('comp', 'listOfModelDefinitions', [definition]);

@@ -1,12 +1,12 @@
 /**
- * The exhaustiveness failure-mode demonstration (task C3; the advisor's condition).
+ * The exhaustiveness failure-mode demonstration.
  *
  * The gate (`web/tests/operatorCoverage.test.ts`) compares the renderer's checked-in operator
  * table against the library's closed `MathOperator` set, read two ways (the built wasm module's
  * `mathOperatorNames()` and `scripts/operatorSource.ts`'s parse of the library's source). This
  * script proves the mechanism actually FAILS when the operator set changes — against a SYNTHETIC
- * copy of the library source with an invented variant `Foo => "foo"`, in a temp file. The sibling
- * library checkout is NEVER modified (workbench AGENTS.md: read-only for workbench tasks).
+ * copy of the library source with an invented variant `Foo => "foo"`, in a temp file. The library
+ * source itself is NEVER modified.
  *
  * Run it with:  node scripts/demo-operator-exhaustiveness.mjs     (from `web/`)
  *

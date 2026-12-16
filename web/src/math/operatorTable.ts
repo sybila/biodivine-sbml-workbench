@@ -1,6 +1,5 @@
 /**
- * The operator, constant and csymbol tables of the formula renderer (workbench spec, section 8
- * F-MATH; task C3).
+ * The operator, constant and csymbol tables of the formula renderer.
  *
  * The library's MathML subset is a *closed* set: `MathOperator` (52 names), `MathConstant` (6) and
  * the four SBML `csymbol` URLs are enumerations in `biodivine-lib-sbml/src/math/operator.rs`, and
@@ -11,8 +10,8 @@
  * of the guarantee is `Record<OperatorName, OperatorSpec>` below: an entry missing for any name in
  * `OPERATOR_NAMES` does not typecheck, and the renderer's `never` default fails the same way.
  *
- * The precedence numbers are for *presentation only* (spec section 8 F-MATH is the display half;
- * the infix syntax is task B1/C5): an operand whose own precedence is below the context renders
+ * The precedence numbers are for *presentation only* (the infix text syntax is the library's
+ * own): an operand whose own precedence is below the context renders
  * inside parentheses, so `a + b * c` never shows as `(a + b) * c`-ambiguous text. Structural
  * constructs (fractions, superscripts, roots, function calls) are self-delimiting and sit at
  * `MAX_PRECEDENCE`.
@@ -223,10 +222,10 @@ export const CSYMBOL_URLS = {
   rateOf: 'http://www.sbml.org/sbml/symbols/rateOf',
 } as const;
 
-/** A csymbol's presentation. The spec (section 8 F-MATH) names the two distinctive forms — `t`
- *  for time and `N_A` for the Avogadro constant; `delay` and `rateOf` have no standard glyph in
- *  the subset, so they render as upright names. Every csymbol carries the `sbml-csymbol` class so
- *  the app can style them distinctly (spec: "csymbols styled distinctly"). */
+/** A csymbol's presentation. Two have distinctive forms — `t` for time and `N_A` for the
+ *  Avogadro constant; `delay` and `rateOf` have no standard glyph in the subset, so they render
+ *  as upright names. Every csymbol carries the `sbml-csymbol` class so the app can style them
+ *  distinctly. */
 export type CsymbolName = keyof typeof CSYMBOL_URLS;
 
 export const CSYMBOL_SPECS: Record<CsymbolName, { readonly text: string }> = {

@@ -1,7 +1,7 @@
 /**
- * The annotation helpers of the inspector (workbench spec, section 8 F-INSPECT): "Annotations:
- * parse the RDF (`bqbiol:*` and `bqmodel:*` qualifiers) into a qualifier → URI list with readable
- * names for common namespaces. Links go to identifiers.org."
+ * The annotation helpers of the inspector: the RDF (`bqbiol:*` and `bqmodel:*` qualifiers) is
+ * parsed into a qualifier → URI list with readable names for common namespaces, and links go to
+ * identifiers.org.
  *
  * The worker's `read.object` ships the RDF statements (qualifier, the qualifier's namespace URI,
  * resource, `rdf:about`); this module turns them into what the UI shows:
@@ -9,7 +9,7 @@
  *  - a readable name for the qualifier (its namespace is what tells `bqbiol:isDescribedBy` from
  *    `bqmodel:isAbout` and plain RDF apart);
  *  - an identifiers.org link for the resource URI where a known pattern exists, the URI itself
- *    otherwise — every link opens with `rel="noopener noreferrer"` (spec section 10.3).
+ *    otherwise — every link opens with `rel="noopener noreferrer"`.
  *
  * No network calls happen here or anywhere in the app beyond the user's explicit actions; the
  * identifiers.org mapping is a static pattern table.
@@ -21,11 +21,13 @@ export interface RenderedStatement {
   /** The readable qualifier label, e.g. `is described by (bqbiol)`. */
   qualifierLabel: string;
   /** The qualifier element's namespace URI (what tells `bqbiol:is` from plain RDF apart); the
-   *  editor's Remove button addresses the statement through it (task C10.3.1). */
+   *  editor's Remove button addresses the statement through it. */
   namespaceUri: string;
   resource: string;
-  /** The link target: the identifiers.org resolution where known, the URI itself otherwise. */
-  href: string;
+  /** The link target: the identifiers.org resolution where known, otherwise the URI itself when
+   *  it is an `http`/`https` URL, and `null` for any other URI (a `urn:`, or a scheme a document
+   *  could use to run something), which is shown as text. */
+  href: string | null;
   /** The short display text of the URI (the last meaningful segment). */
   label: string;
   about: string | null;
@@ -106,8 +108,18 @@ export function identifiersOrgLink(uri: string): string | null {
   return null;
 }
 
+/** `uri` itself when it is an `http` or `https` URL, `null` otherwise. */
+export function webLink(uri: string): string | null {
+  try {
+    const parsed = new URL(uri);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The short display text of a URI: the last meaningful segment (the part after the final `/`,
- *  `#` or `:`), which is what a reader recognises. */
+ *  `#` or `:`), which is what a reader recognizes. */
 export function shortUriLabel(uri: string): string {
   const segments = uri.split(/[/#:]/).filter((segment) => segment.length > 0);
   return segments[segments.length - 1] ?? uri;
@@ -125,14 +137,14 @@ export function renderStatement(statement: {
     qualifierLabel: qualifierLabel(statement.namespaceUri, statement.qualifier),
     namespaceUri: statement.namespaceUri,
     resource: statement.resource,
-    href: identifiersOrgLink(statement.resource) ?? statement.resource,
+    href: identifiersOrgLink(statement.resource) ?? webLink(statement.resource),
     label: shortUriLabel(statement.resource),
     about: statement.about,
   };
 }
 
 /* -------------------------------------------------------------------------------------------- */
-/* The annotation editor's inputs (task C10.3.1; spec section 8 F-EDIT "Edit annotations (P2)")   */
+/* The annotation editor's inputs                                                                 */
 /* -------------------------------------------------------------------------------------------- */
 
 /** One qualifier namespace family the add-qualifier form offers. `family` is the substring the

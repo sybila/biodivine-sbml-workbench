@@ -1,18 +1,15 @@
 /**
- * The annotation-editing and list-reordering e2e suite (task C10.3.1; workbench spec section 8
- * F-EDIT "Edit annotations (P2)" + "Reorder within a list (P2)").
+ * The annotation-editing and list-reordering e2e suite.
  *
  *  - **qualifier add/remove** — the inspector's annotation section adds a `bqbiol:` statement
  *    through the form and removes it again; every change is one undoable transaction (undo/redo
- *    walk the statement counts), and the identifiers.org link behaviour is regression-pinned
+ *    walk the statement counts), and the identifiers.org link behavior is regression-pinned
  *    (the CHEBI resource still resolves to `https://identifiers.org/chebi/17234` with
- *    `rel="noopener noreferrer"` — the C1B rails the task must not change);
+ *    `rel="noopener noreferrer"`);
  *  - **the raw annotation XML swap** — the advanced editor applies a well-formed source (the
- *    statement follows), and the ADVISOR CONDITION's UI half: a source that is not well-formed
- *    XML is refused inline ("not well-formed"), the document does not move (the raw view still
+ *    statement follows), and a source that is not well-formed XML is refused inline ("not well-formed"), the document does not move (the raw view still
  *    shows the previous annotation; zero console errors — no wasm trap, no half-applied swap);
- *  - **the reordering cycle** — the C4 AC pattern for a move: move -> undo -> redo restores
- *    BYTE-IDENTICAL serialisations (the `window.sbmlWorkbench` oracle, the editing suite's
+ *  - **the reordering cycle** — move -> undo -> redo restores BYTE-IDENTICAL serializations (the `window.sbmlWorkbench` oracle, the editing suite's
  *    pattern), the selection survives the move (the inspector still names `beta`, and the URL
  *    hash carries the NEW structural path — the index-sensitive @path route re-routed through
  *    the move result), and the issue badge survives it (rule 20623 stays on `beta` in the
@@ -39,8 +36,8 @@ function collectErrors(page: Page): string[] {
   return errors;
 }
 
-/** The serialisation oracle: the `window.sbmlWorkbench` console handle (the editing suite's
- *  pattern — the AC's byte-identity oracle). */
+/** The serialization oracle: the `window.sbmlWorkbench` console handle (the editing suite's
+ *  byte-identity pattern). */
 async function serialize(page: Page): Promise<string> {
   return await page.evaluate(async () => {
     const handle = window.sbmlWorkbench;
@@ -57,7 +54,7 @@ async function openFixture(page: Page): Promise<void> {
   await expect(page.getByTestId('summary-model-id')).toHaveText('c10Demo', { timeout: 20_000 });
 }
 
-/** Selects one species through the navigator's table (the C1 pattern). */
+/** Selects one species through the navigator's table. */
 async function selectSpecies(page: Page, id: string): Promise<void> {
   await page.locator('[data-testid="outline"] [data-testid="group-species"]').click();
   const row = page.getByTestId('table-row').filter({ hasText: id }).first();
@@ -77,7 +74,7 @@ async function tableOrder(page: Page): Promise<string[]> {
     );
 }
 
-test.describe('the annotation editing and list reordering (task C10.3.1)', () => {
+test.describe('the annotation editing and list reordering', () => {
   test('qualifier add and remove are one undoable transaction each; the identifiers.org rails hold', async ({
     page,
   }) => {
@@ -85,11 +82,11 @@ test.describe('the annotation editing and list reordering (task C10.3.1)', () =>
     await openFixture(page);
     await selectSpecies(page, 'alpha');
 
-    // The read side (task C1B, unchanged): THREE statements, the CHEBI one resolving through
-    // identifiers.org with the safe link attributes (the regression pin).
+    // The read side: THREE statements, the CHEBI one resolving through
+    // identifiers.org with the safe link attributes; plain URNs stay text, not links.
     const rdf = page.getByTestId('inspector-rdf');
     await expect(rdf).toBeVisible();
-    await expect(rdf.locator('a')).toHaveCount(3);
+    await expect(rdf.locator('dd')).toHaveCount(3);
     const chebi = rdf.locator('a', { hasText: '17234' }).first();
     await expect(chebi).toHaveAttribute('href', 'https://identifiers.org/chebi/17234');
     await expect(chebi).toHaveAttribute('rel', 'noopener noreferrer');
@@ -104,31 +101,31 @@ test.describe('the annotation editing and list reordering (task C10.3.1)', () =>
     await page.getByTestId('annotation-qualifier-resource').fill('urn:miriam:go:0009999');
     await page.getByTestId('annotation-add-apply').click();
 
-    // The statement is there: FOUR links now, and the undo button enabled (one transaction).
-    // The row shows the SHORT uri label (the C1B rendering — unchanged by this task); the full
-    // resource rides the link's title.
-    await expect(rdf.locator('a')).toHaveCount(4);
+    // The statement is there: FOUR statements now, and the undo button enabled (one transaction).
+    // The row shows the SHORT uri label; the full resource rides the title.
+    await expect(rdf.locator('dd')).toHaveCount(4);
     await expect(rdf).toContainText('0009999');
-    const addedLink = rdf.locator('a[title="urn:miriam:go:0009999"]');
-    await expect(addedLink).toHaveCount(1);
+    // A URN is not a web address, so the row shows it as text, not as a link.
+    await expect(rdf.locator('[title="urn:miriam:go:0009999"]')).toHaveCount(1);
+    await expect(rdf.locator('a[title="urn:miriam:go:0009999"]')).toHaveCount(0);
     await expect(page.getByTestId('undo-button')).toBeEnabled();
 
     // UNDO restores the previous annotation in one step (three statements again)...
     await page.getByTestId('undo-button').click();
-    await expect(rdf.locator('a')).toHaveCount(3);
+    await expect(rdf.locator('dd')).toHaveCount(3);
     // ...and REDO brings the added statement back.
     await page.getByTestId('redo-button').click();
-    await expect(rdf.locator('a')).toHaveCount(4);
+    await expect(rdf.locator('dd')).toHaveCount(4);
 
     // REMOVE: the statement's own Remove button takes it out (one transaction)...
     const added = rdf.locator('dd', { hasText: '0009999' }).first();
     await added.getByTestId('annotation-remove').click();
-    await expect(rdf.locator('a')).toHaveCount(3);
+    await expect(rdf.locator('dd')).toHaveCount(3);
     // ...undoable in one step.
     await page.getByTestId('undo-button').click();
-    await expect(rdf.locator('a')).toHaveCount(4);
+    await expect(rdf.locator('dd')).toHaveCount(4);
     await page.getByTestId('undo-button').click();
-    await expect(rdf.locator('a')).toHaveCount(3);
+    await expect(rdf.locator('dd')).toHaveCount(3);
 
     // The read-only rails are untouched by all of it.
     await expect(chebi).toHaveAttribute('href', 'https://identifiers.org/chebi/17234');
@@ -143,7 +140,7 @@ test.describe('the annotation editing and list reordering (task C10.3.1)', () =>
     await selectSpecies(page, 'alpha');
 
     const rdf = page.getByTestId('inspector-rdf');
-    await expect(rdf.locator('a')).toHaveCount(3);
+    await expect(rdf.locator('dd')).toHaveCount(3);
 
     // The advanced editor: the textarea starts from the FULL <annotation> element.
     await page.getByTestId('annotation-raw').locator('summary').click();
@@ -162,7 +159,7 @@ test.describe('the annotation editing and list reordering (task C10.3.1)', () =>
     await expect(rdf).not.toContainText('0008150');
     await expect(page.getByTestId('undo-button')).toBeEnabled();
 
-    // THE ADVISOR CONDITION'S UI HALF: a source that is not well-formed XML is refused inline,
+    // A source that is not well-formed XML is refused inline,
     // and NOTHING moves — the raw view still shows the previous annotation (the swap did not
     // half-apply), the console stays clean (no wasm trap), and the undo stack is unchanged.
     await page.getByTestId('annotation-raw-edit-toggle').click();
@@ -227,7 +224,7 @@ test.describe('the annotation editing and list reordering (task C10.3.1)', () =>
       /2 issues found by the checks this library implements/,
     );
 
-    // The C4 AC cycle: the move changed the serialisation, UNDO restores it byte-for-byte,
+    // The move changed the serialization, UNDO restores it byte-for-byte,
     // REDO re-applies it.
     const moved = await serialize(page);
     expect(moved).not.toBe(baseline);

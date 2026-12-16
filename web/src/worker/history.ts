@@ -1,16 +1,16 @@
 /**
- * The snapshot history of the document session (workbench spec, section 4.6; decision D24).
+ * The snapshot history of the document session.
  *
- * After each successful edit transaction the worker serialises the document and pushes the string
+ * After each successful edit transaction the worker serializes the document and pushes the string
  * onto this bounded history; undo re-parses the previous snapshot. The structure is a single
- * stack of serialised states with a cursor: `stack[cursor]` is always the live document's
- * serialisation. An edit pushes the new state and drops any redo tail; undo moves the cursor back
+ * stack of serialized states with a cursor: `stack[cursor]` is always the live document's
+ * serialization. An edit pushes the new state and drops any redo tail; undo moves the cursor back
  * and re-parses; redo moves it forward.
  *
  * The bounds — **100 entries or 64 MB, whichever comes first** — live in {@link HISTORY_DEFAULTS}
  * and are constructor-configurable, so the unit test (`tests/workerEdits.test.ts`) can lower the
  * byte cap and prove the "whichever comes first" eviction. Sizes are counted in **UTF-8 bytes**
- * (TextEncoder), because "64 MB" is a byte statement (decision D24). Eviction drops the OLDEST
+ * (TextEncoder), because "64 MB" is a byte statement. Eviction drops the OLDEST
  * entries from the front; when the cursor reaches the front, {@link SnapshotHistory.canUndo} goes
  * false and undo is a clean no-op — the stack always keeps at least the current state, even when
  * that single state alone exceeds the byte cap (evicting the live document is not an option).
@@ -19,14 +19,13 @@
  * the exact code path.
  */
 
-/** The default bounds of spec section 4.6: "by default 100 entries or 64 MB, whichever comes
- *  first". One place, configurable (decision D24). */
+/** The default bounds: 100 entries or 64 MB, whichever comes first. */
 export const HISTORY_DEFAULTS = Object.freeze({
   maxEntries: 100,
   maxBytes: 64 * 1024 * 1024,
 });
 
-/** The configurable bounds of one history (decision D24). */
+/** The configurable bounds of one history. */
 export interface HistoryLimits {
   /** The maximum number of snapshots kept (the current state counts as one). */
   maxEntries: number;
@@ -99,8 +98,7 @@ export class SnapshotHistory {
 
   /** Pushes the state after a successful edit transaction: the redo tail is dropped (a new edit
    *  abandons the abandoned futures), the state becomes current, and the bounds are enforced —
-   *  oldest entries evicted while the stack is over either cap (decision D24: "whichever comes
-   *  first", and never below the current state). */
+   *  oldest entries evicted while the stack is over either cap (never below the current state). */
   push(xml: string): void {
     if (this.cursor < this.stack.length - 1) {
       // Drop the redo tail.
@@ -129,7 +127,7 @@ export class SnapshotHistory {
   }
 
   /** Moves to the previous snapshot; `null` when there is nothing to undo (a clean no-op, not an
-   *  error — decision D24). */
+   *  error). */
   undo(): string | null {
     if (!this.canUndo) {
       return null;

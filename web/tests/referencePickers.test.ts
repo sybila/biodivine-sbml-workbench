@@ -1,20 +1,19 @@
 /**
- * The reference pickers are MANIFEST-DRIVEN (task C6 acceptance criterion; workbench spec section
- * 8 F-EDIT: "reference pickers for `SIdRef` attributes, which list the existing objects of the
- * target classes from `refTargets`"). This test walks EVERY class and EVERY attribute of the REAL
+ * The reference pickers are MANIFEST-DRIVEN: a picker for an `SIdRef` attribute lists the
+ * existing objects of the target classes from `refTargets`. This test walks EVERY class and EVERY attribute of the REAL
  * manifest — the built wasm module's `sbmlManifest()`, the same artifact the worker serves — and
  * asserts that `pickerPlanFor` derives exactly what the manifest states:
  *
  *  - every `SIdRef`-typed attribute's plan carries the attribute's `refTargets` verbatim (or the
- *    wildcard free-text path when `refTargets` is absent — the A4 schema's "wildcard = absence");
+ *    wildcard free-text path when `refTargets` is absent — the manifest schema's "wildcard = absence");
  *  - the plan's identifier space equals the attribute's `refKind`;
  *  - the candidate list kinds are the manifest's own `lists.itemClass` mapping of those targets —
- *    and every target the mapping does NOT cover is recorded as unmapped (the honest degradation
- *    the UI notes), so nothing about the target classes is hardcoded on either side;
+ *    and every target the mapping does NOT cover is recorded as unmapped (the degradation the UI
+ *    notes), so nothing about the target classes is hardcoded on either side;
  *  - every NON-SIdRef attribute (including the `String`-typed reference rows such as `Cn.units`)
  *    derives no picker.
  *
- * The manifest is a build artifact of the binding layer (task A4's run-time `refTargets` lookup);
+ * The manifest is a build artifact of the binding layer (its run-time `refTargets` lookup);
  * if its reference schema moves, this test moves with it — that is the point.
  */
 
@@ -47,7 +46,7 @@ async function ensureModule(): Promise<void> {
   loaded = true;
 }
 
-describe('the reference pickers derive from the manifest (task C6)', () => {
+describe('the reference pickers derive from the manifest', () => {
   beforeAll(ensureModule);
 
   it('every SIdRef attribute of the real manifest derives its plan from its own schema', () => {
@@ -74,7 +73,7 @@ describe('the reference pickers derive from the manifest (task C6)', () => {
         sidRefCount += 1;
         const where = `${clazz['class']}.${attribute.name}`;
         // (1) The target classes ARE the manifest's `refTargets` — verbatim, never a rewritten
-        // list (the wildcard's absence stays a `null`, the A4 schema's "wildcard = absence").
+        // list (the wildcard's absence stays a `null`, the manifest schema's "wildcard = absence").
         expect(plan.targetClasses, where).toEqual(attribute.refTargets ?? null);
         // (2) The identifier space is the attribute's own `refKind`.
         expect(plan.refKind, where).toBe(attribute.refKind ?? null);
@@ -118,19 +117,19 @@ describe('the reference pickers derive from the manifest (task C6)', () => {
       }
     }
 
-    // The walk found the reference space (the A4 task's figures were 74 SIdRef rows, 63 with
-    // concrete targets, 11 UnitSId — the floors below pin that the walk is not vacuous; the
+    // The walk found the reference space (the manifest has 74 SIdRef rows, 63 with concrete
+    // targets, 11 UnitSId — the floors below pin that the walk is not vacuous; the
     // manifest test in the library repo pins the schema itself).
     expect(sidRefCount).toBeGreaterThanOrEqual(70);
     expect(pickerCount).toBeGreaterThanOrEqual(50);
     expect(wildcardCount).toBeGreaterThanOrEqual(5);
     expect(unitSpaceCount).toBeGreaterThanOrEqual(5);
-    // The unmapped targets are the layout/comp families the A4 figures describe — derived, and
+    // The unmapped targets are the layout/comp families — derived, and
     // the UI's note names them; assert they were SEEN (the list itself moves with the manifest).
     expect(unmappedSeen.size).toBeGreaterThanOrEqual(1);
   });
 
-  it('the core acceptance examples derive the shapes the A4 manifest test pins', () => {
+  it('the core examples derive the shapes the library manifest test pins', () => {
     const manifest = parseManifest(sbml.sbmlManifest() as unknown[]);
     const itemClasses = buildItemClassIndex(manifest);
     const find = (clazz: string, attribute: string) => {

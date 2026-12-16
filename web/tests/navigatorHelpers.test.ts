@@ -1,6 +1,6 @@
 /**
- * The pure navigator helpers (task C1A): the URL-hash scheme (decision D8) and the identifier
- * search's subsequence match (decision D10). No wasm, no DOM — these are the pieces that decide
+ * The pure navigator helpers: the URL-hash scheme and the identifier search's subsequence
+ * match. No wasm, no DOM — these are the pieces that decide
  * what "back" does and what the search box finds.
  */
 
@@ -13,7 +13,7 @@ import {
   type ObjectIndexEntry,
 } from '../src/lib/outline';
 
-describe('the URL-hash scheme (spec section 7.2)', () => {
+describe('the URL-hash scheme', () => {
   it('round-trips every route kind', () => {
     const routes: HashRoute[] = [
       { view: 'welcome' },
@@ -21,14 +21,13 @@ describe('the URL-hash scheme (spec section 7.2)', () => {
       { view: 'group', js: 'species' },
       { view: 'object', kind: 'species', id: 'glucose' },
       { view: 'object', kind: 'species', id: 'a b/c?d' }, // ids with hash-unsafe characters
-      // The `@path` form of decision D15: the id-less objects (the rules, API-FINDINGS C1-4) are
-      // addressed by their structural path, URI-encoded into one segment.
+      // The `@path` form: the id-less objects (the rules) are addressed by their structural path, URI-encoded into one segment.
       {
         view: 'objectByPath',
         kind: 'assignmentRule',
         path: 'sbml/model[0]/listOfRules[0]/assignmentRule[0]',
       },
-      // The two view routes of task C7 (F-NET and the F-PKG layout drawing).
+      // The two view routes (the network view and the layout drawing).
       { view: 'network' },
       { view: 'layout' },
     ];
@@ -37,7 +36,7 @@ describe('the URL-hash scheme (spec section 7.2)', () => {
     }
   });
 
-  it('the @path form is the object route with an @-marked segment (decision D15)', () => {
+  it('the @path form is the object route with an @-marked segment', () => {
     expect(parseHash('#/object/assignmentRule/@sbml%2Fmodel%5B0%5D%2FlistOfRules%5B0%5D')).toEqual({
       view: 'objectByPath',
       kind: 'assignmentRule',
@@ -55,11 +54,9 @@ describe('the URL-hash scheme (spec section 7.2)', () => {
     ).toBe(false);
   });
 
-  it('parses the spec\u2019s own example', () => {
-    expect(parseHash('#/species/glucose')).toEqual({ view: 'welcome' }); // the §7.1 example is the
-    // *selection* example of the inspector era; the C1 scheme namespaces it under /object so a
-    // group and an object can never collide (decision D8). Pinned here so the deviation is
-    // visible, not silent.
+  it('namespaces an object route under /object', () => {
+    expect(parseHash('#/species/glucose')).toEqual({ view: 'welcome' }); // objects live under
+    // /object so a group and an object can never collide; the bare form is not a route.
     expect(parseHash('#/object/species/glucose')).toEqual({
       view: 'object',
       kind: 'species',
@@ -87,7 +84,7 @@ describe('the URL-hash scheme (spec section 7.2)', () => {
   });
 });
 
-describe('the identifier search (subsequence match, decision D10)', () => {
+describe('the identifier search (subsequence match)', () => {
   const element = {
     localName: () => 'species',
     attribute: () => undefined,
@@ -140,7 +137,7 @@ describe('the identifier search (subsequence match, decision D10)', () => {
   });
 });
 
-describe('listJsName (the manifest\u2019s naming convention, A2)', () => {
+describe('listJsName (the manifest\u2019s naming convention)', () => {
   it('drops the listOf prefix and lower-cases the first letter', () => {
     expect(listJsName('listOfSpecies')).toBe('species');
     expect(listJsName('listOfCompartments')).toBe('compartments');

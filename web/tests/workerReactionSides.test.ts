@@ -1,20 +1,18 @@
 /**
- * The reaction reference sides at the worker level (task GHGAPS, gap GAP-3; workbench spec
- * section 8 F-EDIT: "Reaction editor (P1): add and remove reactants, products and modifiers
- * with species pickers and stoichiometry").
+ * The reaction reference sides at the worker level: the reaction editor adds and removes
+ * reactants, products and modifiers with species pickers and stoichiometry.
  *
  * These run the REAL worker code — `DocumentSession` — against the built wasm module in Node (the
- * pattern `workerEdits.test.ts` established), so the acceptance criteria are pinned where they
- * are produced, not in the browser:
+ * `workerEdits.test.ts` pattern), so the behavior is pinned where it is produced, not in the
+ * browser:
  *
  *  1. `read.object` answers the reaction's three reference sides with the STORED text and the
  *     structural path each reference is edited by;
  *  2. **transactional integrity** — every add/remove is ONE undoable transaction: the history
  *     depth grows by exactly one per operation, and undo restores the BYTE-IDENTICAL
- *     serialisation (the advisor's condition);
- *  3. the created `speciesReference` serialises with `constant="false"` (L3V2 rule 21116) — the
- *     typed constructors do NOT set it (API-FINDINGS C4-2), so the edit op must (the advisor's
- *     condition: assert the serialised output);
+ *     serialization;
+ *  3. the created `speciesReference` serializes with `constant="false"` (L3V2 rule 21116) — the
+ *     typed constructors do NOT set it, so the edit op must (asserted on the serialized output);
  *  4. the sides re-read after each transaction (the inspector's refresh source).
  */
 
@@ -51,7 +49,7 @@ async function openCholesterol(): Promise<DocumentSession> {
   return session;
 }
 
-describe('the reaction reference sides (task GHGAPS gap GAP-3)', () => {
+describe('the reaction reference sides', () => {
   beforeAll(ensureModule);
 
   it('read.object answers the three sides of reaction_1 with stored text and edit paths', async () => {
@@ -95,8 +93,8 @@ describe('the reaction reference sides (task GHGAPS gap GAP-3)', () => {
     expect(created.path).not.toBeNull();
     expect(created.path).toContain('speciesReference');
 
-    // The serialised output carries constant="false" (rule 21116; the typed constructors do not
-    // set it — API-FINDINGS C4-2 — so the edit op must).
+    // The serialized output carries constant="false" (rule 21116; the typed constructors do not
+    // set it, so the edit op must).
     const xml = session.serialize();
     expect(xml).not.toBe(baseline);
     const raw = session.rawXml({ path: created.path as string });
@@ -116,7 +114,7 @@ describe('the reaction reference sides (task GHGAPS gap GAP-3)', () => {
       ),
     ).toBe(true);
 
-    // Undo: the byte-identical baseline (the advisor's condition). The history KEEPS both
+    // Undo: the byte-identical baseline. The history KEEPS both
     // snapshots (undo moves the cursor, it does not pop): depth stays at historyBefore + 1 and
     // the baseline is the oldest state, so nothing is left to undo.
     const undone = await session.undo();

@@ -1,7 +1,6 @@
 /**
- * The annotation-editing transactions (task C10.3.1; workbench spec section 8 F-EDIT
- * "Edit annotations (P2): add or remove qualifier URIs; edit raw annotation XML as an advanced
- * option").
+ * The annotation-editing transactions: add or remove qualifier URIs, and edit the raw annotation
+ * XML as an advanced option.
  *
  * These run the REAL worker code — `DocumentSession` — against the built wasm module in Node (the
  * `workerEdits.test.ts` pattern), so what is pinned here is the code path the UI's worker runs:
@@ -14,21 +13,21 @@
  *  3. the no-transaction cases: adding a statement that is already there, removing one that is
  *     not, and an empty source on an object without an annotation change NOTHING — no revision
  *     move, no history entry (the worker's clean no-op discipline);
- *  4. the RAW SWAP (`edit.setAnnotation`), including the advisor's condition: a source that is
+ *  4. the RAW SWAP (`edit.setAnnotation`), including the refusal: a source that is
  *     not well-formed XML is refused with the parser's message and NO history entry and NO
  *     revision move (proved for both), never a wasm trap and never a half-applied swap; a valid
- *     swap preserves position and the namespace declarations the annotation uses (the C9
- *     `op_set_notes` lesson: the writer stores declarations per node);
- *  5. the C8B lesson: a namespaced write reuses the prefix the document already binds for the
+ *     swap preserves position and the namespace declarations the annotation uses (the writer
+ *     stores declarations per node);
+ *  5. a namespaced write reuses the prefix the document already binds for the
  *     URI — a document that spells the qualifier namespace under an unconventional prefix keeps
  *     its prefix.
  *
- * The fixture is SELF-AUTHORED for this repository (the D4/D11 labelling the fixtures README
- * uses): a minimal, valid L3V2 document whose species `glucose` carries a canonical bqbiol
- * annotation, whose species `enzyme` carries the SAME qualifier namespace under an unconventional
- * prefix (`bio:` — the C8B case), and whose species `partner` has no annotation at all. It is
- * deliberately free of validation issues so the tests can tell "the annotation edit changed the
- * serialisation" from "the document changed under validation".
+ * The fixture is SELF-AUTHORED for this repository (the labeling the fixtures README uses): a
+ * minimal, valid L3V2 document whose species `glucose` carries a canonical bqbiol annotation,
+ * whose species `enzyme` carries the SAME qualifier namespace under an unconventional prefix
+ * (`bio:`), and whose species `partner` has no annotation at all. It is deliberately free of
+ * validation issues so the tests can tell "the annotation edit changed the serialization" from
+ * "the document changed under validation".
  */
 
 import { readFileSync } from 'node:fs';
@@ -115,13 +114,12 @@ async function statementsOf(session: DocumentSession, path: string) {
   return object.annotation.rdfStatements;
 }
 
-describe('the annotation edits (task C10.3.1)', () => {
+describe('the annotation edits', () => {
   beforeAll(ensureModule);
 
   it('the fixture opens clean: the baseline has no issues at all', async () => {
     const session = await openFixture();
-    // The honest baseline (the C4 editing suite's discipline): every assertion below compares
-    // against THIS state.
+    // The baseline: every assertion below compares against THIS state.
     expect(session.validate()).toEqual([]);
     const glucose = await statementsOf(session, GLUCOSE);
     expect(glucose).toEqual([
@@ -183,8 +181,8 @@ describe('the annotation edits (task C10.3.1)', () => {
     );
     expect(editResultSchema.safeParse(result).success).toBe(true);
     const after = session.serialize();
-    // The declarations a well-formed annotation needs are on the created nodes (the C9 lesson:
-    // the writer stores declarations per node).
+    // The declarations a well-formed annotation needs are on the created nodes (the writer
+    // stores declarations per node).
     expect(after).toContain(`xmlns:rdf="${RDF}"`);
     expect(after).toContain(`xmlns:bqbiol="${BQBIOL}"`);
     expect(after).toContain('rdf:about="#partner"');
@@ -236,7 +234,7 @@ describe('the annotation edits (task C10.3.1)', () => {
     expect(object.annotation.rdfStatements[0]?.about).toBe('#partner');
   });
 
-  it("add reuses the document's own prefix for the namespace (the C8B lesson)", async () => {
+  it("add reuses the document's own prefix for the namespace", async () => {
     const session = await openFixture();
     // `enzyme`'s annotation binds the qualifier namespace under `bio:`, not `bqbiol:`.
     const before = session.serialize();
@@ -412,7 +410,7 @@ describe('the annotation edits (task C10.3.1)', () => {
     const depthBefore = session.historyState().depth;
     // The source uses the `rdf:`/`bqbiol:` prefixes WITHOUT declaring them: XML well-formedness
     // requires every prefix a fragment uses to be declared WITHIN the fragment (the parser
-    // answers `UndeclaredPrefix`), so the refusal lands before the swap — the C9 lesson's
+    // answers `UndeclaredPrefix`), so the refusal lands before the swap — the
     // belt-and-braces (`ensure_subtree_namespaces` re-binds any URI the incoming subtree uses
     // that is not in scope; with a well-formed source the parser has already forced every
     // declaration to travel with it, so this is the defence for everything else).
@@ -460,7 +458,7 @@ describe('the annotation edits (task C10.3.1)', () => {
     expect(statements[0]?.resource).toBe('urn:miriam:go:0005576');
   });
 
-  it('the ADVISOR CONDITION: a malformed source is refused cleanly — no history entry, no revision move', async () => {
+  it('a malformed source is refused cleanly — no history entry, no revision move', async () => {
     const session = await openFixture();
     // One successful transaction first, so "no history entry" is a real assertion: the depth is
     // 1 and a refusal must leave it at 1.
@@ -487,7 +485,7 @@ describe('the annotation edits (task C10.3.1)', () => {
       session.setAnnotation({ path: GLUCOSE }, '<rdf:RDF xmlns:rdf="x"/>'),
     ).rejects.toThrow(/single <annotation> element/);
 
-    // BOTH halves of the condition, proved: the serialisation did not move (no half-applied
+    // BOTH halves, proved: the serialisation did not move (no half-applied
     // swap) and the history did not grow (no history entry, no revision move).
     expect(session.serialize()).toBe(baseline);
     expect(session.currentRevision).toBe(revisionBefore);

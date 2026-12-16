@@ -1,11 +1,10 @@
 /**
- * The "About this library" page (task C9 part 2, workbench spec section 8 F-SHOWCASE, section
- * 7.1: the top bar carries it).
+ * The "About this library" page, linked from the top bar.
  *
  * What it states, and where each fact comes from:
  *
- *  - what `biodivine-lib-sbml` is, with a docs.rs link (the link the spec names; `rel` per the
- *    section 10.3 rule for outbound links);
+ *  - what `biodivine-lib-sbml` is, with a docs.rs link (`rel="noopener noreferrer"`, as on every
+ *    outbound link);
  *  - **the version compiled into the app** — from the build, not hardcoded: the `read.libraryInfo`
  *    protocol message reads the wasm module's `libraryVersion()` export, whose constant
  *    `wasm/build.rs` derived from `Cargo.lock` (the test compares it against cargo's own
@@ -14,9 +13,8 @@
  *    `lib/rules.ts`'s `groupRulesByPackage`, the same derivation as the overview's coverage box);
  *  - a "how this app uses the library" section with real Rust and JS snippets. These are PROSE
  *    snippets of the calls the app actually makes (the worker's `DocumentSession` and the
- *    `wasm/src/edit.rs` helpers); the no-hand-written-snippets rule of section 8 F-SHOWCASE
- *    governs the API PEEK (the inspector's manifest-driven generator, task C9 part 2), not this
- *    page's prose.
+ *    `wasm/src/edit.rs` helpers). Only the inspector's API peek must be generated rather than
+ *    hand-written (it is manifest-driven); this page's prose is not.
  *
  * The page needs NO open document: the version and the rule table come from the wasm module
  * itself, so `#/about` renders from the welcome screen too.
@@ -28,8 +26,8 @@ import { fetchLibraryVersion } from '../lib/libraryInfo';
 import { fetchRules, groupRulesByPackage } from '../lib/rules';
 import type { RuleInfo } from '../protocol/messages';
 
-/** The library's canonical pages (its `Cargo.toml` `repository` field and the docs.rs link the
- *  spec names). Outbound links carry `rel="noopener noreferrer"` (section 10.3). */
+/** The library's canonical pages (its `Cargo.toml` `repository` field and docs.rs). Outbound
+ *  links carry `rel="noopener noreferrer"`. */
 const DOCS_RS_URL = 'https://docs.rs/biodivine-lib-sbml';
 const REPOSITORY_URL = 'https://github.com/sybila/biodivine-lib-sbml';
 
@@ -113,7 +111,7 @@ export function AboutView() {
   const [rulesError, setRulesError] = useState<string | null>(null);
 
   // Both reads are worker reads; the version is cached module-side (lib/libraryInfo.ts), the rule
-  // table too (lib/rules.ts). A failure is shown honestly and retried on the next mount.
+  // table too (lib/rules.ts). A failure is shown and retried on the next mount.
   useEffect(() => {
     let live = true;
     fetchLibraryVersion()

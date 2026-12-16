@@ -1,6 +1,6 @@
 /**
- * The Playwright configuration (workbench spec, sections 4.2 and 11.2: the e2e gate runs against
- * `vite preview`, the production build served locally).
+ * The Playwright configuration: the e2e gate runs against `vite preview`, the production build
+ * served locally.
  *
  * The bundled browser for this pinned `@playwright/test` version must be installed once per
  * project (`npx playwright install chromium`); the version is pinned exactly, not floated, so the
@@ -27,9 +27,8 @@ export default defineConfig({
       name: 'chromium',
       use: { ...devices['Desktop Chrome'] },
     },
-    // Firefox and WebKit are spec section 4.2's stated targets ("Chromium + Firefox; WebKit
-    // should pass too"); they join the gate when their browser builds are installed in the
-    // environment (recorded in docs/PROGRESS.md).
+    // Firefox and WebKit are supported targets as well; they join the gate when their browser
+    // builds are installed in the environment.
   ],
   webServer: {
     command: `npm run preview -- --port ${PORT} --strictPort --host 127.0.0.1`,

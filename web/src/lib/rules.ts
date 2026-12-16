@@ -1,10 +1,10 @@
 /**
- * The rule table, fetched once per page life (workbench spec, section 5.3 `rules()`; the
- * overview's "What the validator checked" box of section 8 F-OVERVIEW is built from it).
+ * The rule table, fetched once per page life (the overview's "What the validator checked" box is
+ * built from it).
  *
  * The table is static for the lifetime of the wasm module, so the promise is cached at module
- * level: every consumer (the coverage box today, the issue panel of C2 tomorrow) shares one
- * fetch. A failure is *not* cached — a retry on the next render is the honest behaviour.
+ * level and every consumer shares one fetch. A failure is *not* cached, so the next render
+ * retries.
  */
 
 import { supervisor } from '../state/store';

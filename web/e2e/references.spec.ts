@@ -1,12 +1,11 @@
 /**
- * The references e2e suite (task C6 acceptance criteria; workbench spec sections 6.2 and 8
- * F-EDIT/F-INSPECT):
+ * The references e2e suite:
  *
  *  - **the "Used by" list** — the inspector's reference sites on the cholesterol fixture's
- *    `species_7` (40 sites: 18 attribute + 22 MathML `<ci>`), each clickable to the referring
+ *    `species_7` (24 sites: 18 attributes + 6 MathML `<ci>`), each clickable to the referring
  *    element;
- *  - **the rename refactoring** — the dialog previews the changed sites (41: the declaration +
- *    40 references), applies as ONE transaction (the history depth moves by exactly one),
+ *  - **the rename refactoring** — the dialog previews the changed sites (25: the declaration +
+ *    24 references), applies as ONE transaction (the history depth moves by exactly one),
  *    updates the references INCLUDING the MathML `<ci>` occurrences, re-validates (the scoped
  *    comparison: cholesterol carries 300 pre-existing issues, so "clean" means the count does
  *    NOT grow — the multiset equality itself is pinned by `tests/workerReferences.test.ts`),
@@ -17,7 +16,7 @@
  *  - **the safe delete** — deleting a referenced species lists its dangling references in the
  *    confirmation;
  *  - **the comp chain** — on the self-authored comp fixture, the rename lists the chain
- *    reference with `rewritten: false` ("not rewritten (v1 scope)") and the serialisation keeps
+ *    reference with `rewritten: false` ("not rewritten (v1 scope)") and the serialization keeps
  *    its value;
  *  - **the reference picker** — the compartment field's picker is manifest-driven (its options
  *    are the document's compartments), a non-matching value shows the warning, and picking a
@@ -32,8 +31,8 @@ import { fileURLToPath } from 'node:url';
 const EXAMPLES = fileURLToPath(new URL('../public/examples', import.meta.url));
 const FIXTURES = fileURLToPath(new URL('./fixtures', import.meta.url));
 
-// Cholesterol's open + validate cycle plus a rename probe parse: the C5 suite's timeout, the
-// default 30 s is too tight for the 320 KB fixture under parallel load.
+// Cholesterol's open + validate cycle plus a rename probe parse: the default 30 s is too tight
+// for the 320 KB fixture under parallel load.
 test.describe.configure({ timeout: 120_000 });
 
 function collectErrors(page: Page): string[] {
@@ -62,8 +61,7 @@ async function openCholesterol(page: Page): Promise<void> {
   );
 }
 
-/** Navigates by assigning the hash (the store's hashchange listener moves the route — the
- *  pattern the earlier suites established). */
+/** Navigates by assigning the hash (the store's hashchange listener moves the route). */
 async function gotoHash(page: Page, hash: string): Promise<void> {
   await page.evaluate((value) => {
     window.location.hash = value;
@@ -90,8 +88,8 @@ async function historyState(page: Page): Promise<{ depth: number; canUndo: boole
   });
 }
 
-test.describe('the references features (task GC6)', () => {
-  test('the inspector\u2019s "Used by" lists all 40 sites of species_7, MathML included, and they are clickable', async ({
+test.describe('the references features', () => {
+  test('the inspector\u2019s "Used by" lists all 24 sites of species_7, MathML included, and they are clickable', async ({
     page,
   }) => {
     const errors = collectErrors(page);
@@ -101,15 +99,15 @@ test.describe('the references features (task GC6)', () => {
     const section = page.getByTestId('inspector-used-by');
     await expect(section).toBeVisible({ timeout: 30_000 });
     await expect(page.getByTestId('used-by-count')).toHaveText(
-      '40 reference sites refer to species_7:',
+      '24 reference sites refer to species_7:',
       { timeout: 30_000 },
     );
-    await expect(page.getByTestId('used-by-row')).toHaveCount(40);
-    // The MathML `<ci>` sites are there (the fixture's formulas spell species_7 22 times).
+    await expect(page.getByTestId('used-by-row')).toHaveCount(24);
+    // The MathML `<ci>` sites are there (six formulas use species_7).
     const mathRows = page.getByTestId('used-by-row').filter({
       hasText: 'formula identifier (MathML <ci>)',
     });
-    expect(await mathRows.count()).toBe(22);
+    expect(await mathRows.count()).toBe(6);
 
     // Clickable: the first MathML site's link selects the object whose formula holds it (the
     // route leaves species_7 and the inspector shows the owner).
@@ -122,7 +120,7 @@ test.describe('the references features (task GC6)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('the rename refactoring: preview 41 sites, ONE transaction, <ci> sites included, scoped validation, one-step undo', async ({
+  test('the rename refactoring: preview 25 sites, ONE transaction, <ci> sites included, scoped validation, one-step undo', async ({
     page,
   }) => {
     const errors = collectErrors(page);
@@ -138,11 +136,11 @@ test.describe('the references features (task GC6)', () => {
     const dialog = page.getByTestId('rename-dialog');
     await expect(dialog).toBeVisible({ timeout: 20_000 });
     await expect(page.getByTestId('rename-preview-count')).toHaveText(
-      '41 sites will change: the declaration of species_7 and 40 reference sites.',
+      '25 sites will change: the declaration of species_7 and 24 reference sites.',
       { timeout: 30_000 },
     );
-    await expect(page.getByTestId('rename-site-row')).toHaveCount(41);
-    // The preview names the formula sites too (the advisor's <ci> condition).
+    await expect(page.getByTestId('rename-site-row')).toHaveCount(25);
+    // The preview names the formula sites too (the MathML <ci> occurrences).
     await expect(
       page.getByTestId('rename-site-list').getByText('formula identifier (MathML <ci>)').first(),
     ).toBeVisible();
@@ -151,7 +149,7 @@ test.describe('the references features (task GC6)', () => {
     await page.getByTestId('rename-new-id').fill('species_7x');
     await page.getByTestId('rename-apply').click();
     await expect(page.getByTestId('rename-outcome')).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByTestId('rename-outcome-summary')).toContainText('41 sites changed');
+    await expect(page.getByTestId('rename-outcome-summary')).toContainText('25 sites changed');
     // No comp chain references in cholesterol: the not-rewritten section stays away.
     await expect(page.getByTestId('rename-not-rewritten')).toHaveCount(0);
     await page.getByTestId('rename-close').click();
@@ -162,17 +160,20 @@ test.describe('the references features (task GC6)', () => {
     expect(page.url()).toContain('species_7x');
 
     // The document moved: the new id is in, the old one is out (the declaration AND the
-    // references — the MathML <ci> texts included).
+    // references — the MathML <ci> texts included). The 16 `<ci>species_7</ci>` that remain are
+    // bound variables of function definitions, which only share the name.
     const xml = await serialize(page);
     expect(xml).toContain('species_7x');
-    expect(/species_7(?!x)/.test(xml)).toBe(false);
+    expect(xml).not.toContain('species="species_7"');
+    expect(xml).not.toContain('id="species_7"');
+    expect(xml.split('<ci>species_7</ci>').length - 1).toBe(16);
 
     // ONE transaction: the history depth moved by exactly one.
     const after = await historyState(page);
     expect(after.depth).toBe(before.depth + 1);
     expect(after.canUndo).toBe(true);
 
-    // SCOPED validation (the advisor's condition): cholesterol carries 300 pre-existing issues —
+    // SCOPED validation: cholesterol carries 300 pre-existing issues —
     // "validates clean" would be a lie; what must hold is that the report does NOT grow.
     await expect(page.getByTestId('status-issue-count')).toHaveText(
       '300 issues found by the checks this library implements',
@@ -197,7 +198,7 @@ test.describe('the references features (task GC6)', () => {
 
     await page.getByTestId('rename-object').click();
     await expect(page.getByTestId('rename-preview-count')).toHaveText(
-      '41 sites will change: the declaration of species_7 and 40 reference sites.',
+      '25 sites will change: the declaration of species_7 and 24 reference sites.',
       { timeout: 30_000 },
     );
     await page.getByTestId('rename-new-id').fill('species_8'); // exists in the fixture
@@ -226,7 +227,7 @@ test.describe('the references features (task GC6)', () => {
     await expect(page.getByTestId('inspector-kind')).toHaveText('species', { timeout: 30_000 });
     // The "Used by" scan lands first; the confirmation reads the same scan.
     await expect(page.getByTestId('used-by-count')).toHaveText(
-      '40 reference sites refer to species_7:',
+      '24 reference sites refer to species_7:',
       { timeout: 30_000 },
     );
 
@@ -234,10 +235,10 @@ test.describe('the references features (task GC6)', () => {
     await page.getByTestId('delete-object').click();
     await expect(page.getByTestId('confirm-dialog')).toBeVisible();
     await expect(page.getByTestId('delete-dangling-heading')).toHaveText(
-      '40 reference sites would be left dangling:',
+      '24 reference sites would be left dangling:',
       { timeout: 20_000 },
     );
-    await expect(page.getByTestId('delete-dangling-row')).toHaveCount(40);
+    await expect(page.getByTestId('delete-dangling-row')).toHaveCount(24);
 
     // Cancel leaves the document byte-identical.
     await page.getByTestId('confirm-dialog-cancel').click();
@@ -254,8 +255,9 @@ test.describe('the references features (task GC6)', () => {
     // The self-authored fixture validates cleanly (pinned by the worker unit test too).
     await expect(page.getByTestId('status-issue-count')).toHaveCount(0, { timeout: 30_000 });
 
-    // The definition's parameter is selectable by its identifier (the B2-4 index gap: the
-    // object's subtree reaches the inspector through the @path/sid routes).
+    // The definition's parameter is selectable by its identifier (the object index covers the
+    // comp model definitions: the object's subtree reaches the inspector through the @path/sid
+    // routes).
     await gotoHash(page, '#/object/parameter/p80');
     await expect(page.getByTestId('inspector-kind')).toHaveText('parameter', { timeout: 30_000 });
     await expect(page.getByTestId('used-by-count')).toHaveText('3 reference sites refer to p80:', {
@@ -291,18 +293,17 @@ test.describe('the references features (task GC6)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('package objects: the @path route form selects qual:transition, and its sites link back (C4-4)', async ({
+  test('package objects: the @path route form selects qual:transition, and its sites link back', async ({
     page,
   }) => {
     const errors = collectErrors(page);
     await openFile(page, `${FIXTURES}/qual_transition_selfauthored.xml`);
     await expect(page.getByTestId('status-issue-count')).toHaveCount(0, { timeout: 30_000 });
 
-    // The D15 `@path` route form with the structural path of a PACKAGE object. Task C6 extended
-    // the TS path parser for qualified segments (API-FINDINGS C4-4); the empirical fact recorded
-    // there is corrected by this test's fixture: the binding's `path()` emits LOCAL names even
-    // for prefixed elements (`transition[0]`, `prefix()` = `qual`), so the route form works for
-    // package objects — and keeps working if a segment ever carries a prefix.
+    // The `@path` route form with the structural path of a PACKAGE object. The binding's
+    // `path()` emits LOCAL names even for prefixed elements (`transition[0]`, `prefix()` =
+    // `qual`), so the route form works for package objects; the TS path parser also accepts
+    // qualified segments, so it keeps working if a segment ever carries a prefix.
     const transitionPath = 'sbml/model[0]/listOfTransitions[2]/transition[0]';
     await gotoHash(page, `#/object/transition/@${encodeURIComponent(transitionPath)}`);
     await expect(page.getByTestId('inspector-kind')).toHaveText('transition', { timeout: 30_000 });
@@ -335,7 +336,7 @@ test.describe('the references features (task GC6)', () => {
     await gotoHash(page, '#/object/species/species_7');
     await expect(page.getByTestId('inspector-form')).toBeVisible({ timeout: 30_000 });
 
-    // The compartment field is an SIdRef with refTargets [Compartment] (the A4 manifest schema):
+    // The compartment field is an SIdRef with refTargets [Compartment] (the manifest schema):
     // the picker's options are the document's seven compartments — derived, not hardcoded.
     const picker = page.getByTestId('field-picker-compartment');
     await expect(picker).toBeVisible({ timeout: 30_000 });
@@ -347,8 +348,7 @@ test.describe('the references features (task GC6)', () => {
     // The current value matches a candidate: no warning.
     await expect(page.getByTestId('field-picker-warning-compartment')).toHaveCount(0);
 
-    // A value that matches no target: the warning (free text stays allowed — spec section 8
-    // F-EDIT: "allow free text with a warning when the value matches no target").
+    // A value that matches no target: the warning (free text stays allowed, with a warning).
     await page.getByTestId('field-input-compartment').fill('NoSuchCompartment');
     await expect(page.getByTestId('field-picker-warning-compartment')).toContainText(
       'matches no existing',

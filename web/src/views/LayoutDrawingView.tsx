@@ -1,15 +1,14 @@
 /**
- * The layout-drawing view (task C7; workbench spec section 8 F-PKG, layout item): "a read-only
- * drawing of the layout (compartment, species, reaction and text glyphs, curves) in SVG,
- * independent of F-NET. This is a faithful rendering of the stored layout."
+ * The layout-drawing view: a read-only SVG drawing of the stored layout (compartment, species,
+ * reaction and text glyphs, curves), independent of the network view.
  *
- * The rendering is plain SVG built by `lib/layoutDrawing.ts` (decision D37 records why NOT
- * Cytoscape: there is no graph computation or interaction here, only the stored geometry). Every
+ * The rendering is plain SVG built by `lib/layoutDrawing.ts`, not Cytoscape: there is no graph
+ * computation or interaction here, only the stored geometry. Every
  * glyph's bounding box is drawn at its stored coordinates, the stored curves segment by segment,
- * and the text glyphs at the glyphs they reference — the faithfulness rules and their provenance
- * are in the builder's module doc.
+ * and the text glyphs at the glyphs they reference — the faithfulness rules are in the builder's
+ * module doc.
  *
- * A document without layout content gets the honest empty state (the `read.layout` walk answers
+ * A document without layout content gets an empty state (the `read.layout` walk answers
  * `present: false` — a fact about the document, never an error).
  */
 
@@ -100,7 +99,7 @@ export function LayoutDrawingView(): React.ReactElement {
   );
 }
 
-/** One stored `<layout>`: its faithful SVG, its honest counts, and the dimensions the document
+/** One stored `<layout>`: its faithful SVG, its counts, and the dimensions the document
  *  declares. */
 function LayoutDrawingCard({
   layout,
@@ -122,7 +121,7 @@ function LayoutDrawingCard({
       return;
     }
     // The builder is DOM-built (createElementNS — no innerHTML with document-sourced strings);
-    // mounting the element it built is the injection-free hand-off (the C3 renderer's pattern).
+    // mounting the element it built keeps the hand-off injection-free.
     host.replaceChildren(drawing.svg);
     return () => {
       drawing.svg.remove();

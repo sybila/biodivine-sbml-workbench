@@ -82,7 +82,7 @@
   margin: 0 auto 1rem;
 }
 
-/* ---- task C1: counts grid, notes, the unmodelled-level notice, the inspector pane ---- */
+/* ---- Counts grid, notes, the unmodelled-level notice, the inspector pane ---- */
 
 .countGrid {
   display: grid;
@@ -159,7 +159,7 @@
 }
 
 /* -------------------------------------------------------------------------------------------- */
-/* The inspector's object view (task C1B, spec section 8 F-INSPECT).                             */
+/* The inspector's object view.                                                                 */
 /* -------------------------------------------------------------------------------------------- */
 
 .inspectorObject {
@@ -333,7 +333,7 @@
   color: var(--text-muted);
 }
 
-/* ── Raw-XML gutter markers (task C2, spec section 8 F-VALIDATE) ───────────────────────────── */
+/* ── Raw-XML gutter markers ─────────────────────────────────────────────────────────────────── */
 
 .xmlIssueLine {
   background: var(--warning-soft);
@@ -343,7 +343,7 @@
   margin-right: 0.35em;
 }
 
-/* The maths section's label-mode toggle (task C3, spec section 7.2: names or ids). */
+/* The maths section's label-mode toggle (names or ids). */
 .labelToggle {
   font: inherit;
   font-size: 0.78rem;
@@ -364,7 +364,7 @@
   background: var(--bg-sunken);
 }
 
-/* ── Object actions (task C4 part 1, spec section 8 F-EDIT: delete/duplicate) ──────────────── */
+/* ── Object actions (delete/duplicate) ──────────────────────────────────────────────────────── */
 
 .objectActions {
   display: flex;
@@ -385,7 +385,7 @@
   margin: 0.35rem 0;
 }
 
-/* ── The overview's "Create an object" section (task C4 part 1, spec section 8 F-EDIT) ─────── */
+/* ── The overview's "Create an object" section ─────────────────────────────────────────────── */
 
 .createRow {
   display: flex;
@@ -399,7 +399,7 @@
   margin-top: 0.5rem;
 }
 
-/* ---- Task C7: the reaction network view and the layout drawing (F-NET, F-PKG layout) ------- */
+/* ---- The reaction network view and the layout drawing ---------------------------------------- */
 
 .networkView {
   display: flex;
@@ -481,7 +481,7 @@
 
 .graphPane {
   /* The graph is a drawing: a white sheet in both themes (the exported SVG is white too), so the
-     canvas colours need no theme coupling. */
+     canvas colors need no theme coupling. */
   background: #ffffff;
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -594,8 +594,8 @@
   height: auto;
 }
 
-/* The "Save positions…" dialog of the network view (task C10.2.1, spec section 8 F-NET P2): the
-   same dialog shape the component dialogs use (the ConfirmDialog pattern — the classes are
+/* The "Save positions…" dialog of the network view: the same dialog shape the component dialogs
+   use (the ConfirmDialog pattern — the classes are
    duplicated here because CSS modules are per-file and the view must not import the component
    sheet's hashed names). */
 .dialogBackdrop {

@@ -1,15 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  Self-authored fixture (task C1B): a well-formed SBML document whose species carries MALICIOUS
-  XHTML notes and RDF annotations. It exists for the F-INSPECT acceptance criteria:
-    * the DOMPurify sanitising must neutralise the notes (no script element, no event-handler
-      attribute, no `javascript:` URL, no external resource is ever inserted — spec section
-      10.3). The e2e asserts the injected script never ran (`window.__xssFired` stays unset)
-      and the rendered DOM carries none of the payloads;
-    * the annotation section renders the `bqbiol:`/`bqmodel:` statements as qualifier → URI
-      lists with identifiers.org links;
-    * species `s2` carries an SBO term so the inspector's bundled label table is exercised.
-  Provenance: written for this repository; see web/e2e/fixtures/README.md.
+  Written for this repository; nothing is copied from another source.
+    * The notes carry a script element, an event-handler attribute, a `javascript:` URL and an
+      external resource; sanitizing must remove all of them, and the injected script must never
+      run (`window.__xssFired` stays unset).
+    * The `bqbiol:`/`bqmodel:` annotations render as qualifier and URI lists with
+      identifiers.org links.
+    * Species `s2` carries an SBO term for the inspector's label table.
 -->
 <sbml xmlns="http://www.sbml.org/sbml/level3/version2/core"
       xmlns:qual="http://www.sbml.org/sbml/level3/version2/qual/version1"
@@ -22,7 +19,7 @@
     <annotation>
       <rdf:RDF>
         <rdf:Description rdf:about="#maliciousNotes">
-          <dc:title>Malicious notes fixture (task C1B)</dc:title>
+          <dc:title>Malicious notes fixture</dc:title>
         </rdf:Description>
       </rdf:RDF>
     </annotation>

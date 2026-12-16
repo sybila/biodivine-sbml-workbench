@@ -1,5 +1,5 @@
 /**
- * The type declaration of the deterministic share-model generator (task C10.1.2) — the e2e
+ * The type declaration of the deterministic share-model generator — the e2e
  * imports it under `tsc -p tsconfig.json` (which covers `e2e/`), so the `.mjs` module needs
  * this declaration to typecheck. The implementation documents itself in its own header.
  */

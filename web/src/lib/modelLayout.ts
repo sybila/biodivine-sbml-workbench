@@ -1,23 +1,20 @@
 /**
- * The "Use model layout" position mapping (task C7; workbench spec section 8 F-NET: "If the model
- * has a **layout** (layout package), offer 'Use model layout', which places nodes from the glyph
- * bounding boxes").
+ * The "Use model layout" position mapping: a model with a layout-package layout can place the
+ * network view's nodes from the glyph bounding boxes.
  *
  * This module is a **pure function** with an exact-match unit test on the library's
- * `test-inputs/test-layout/layout_example.xml` (the acceptance criterion): glyph coordinates →
- * node positions, with the coordinate convention recorded — decision D37.
+ * `test-inputs/test-layout/layout_example.xml`: glyph coordinates → node positions.
  *
  * **The convention**: the layout package's coordinates are consumed as they are stored, in an
  * SVG-native space (x right, y DOWN). A node's position is the CENTER of its glyph's bounding
  * box (`x + width/2`, `y + height/2`) — the same point the layout-drawing view renders the glyph
- * around, so the two views agree by construction. No flip is applied; D37 records the research
- * trail (the authoritative spec text could not be fetched in this environment) and the one-line
- * reversal point should the maintainer's knowledge contradict the choice.
+ * around, so the two views agree by construction. No flip is applied; should the convention prove
+ * wrong, reversing it is a one-line change in `boxCenter` (plus the test's expected values).
  *
- * Coverage is honest: a species or reaction WITHOUT a glyph keeps its automatic (fcose) position
- * — the mapping reports what it placed (`placedSpecies`, `placedReactions`) and the view says so.
- * Compartment compounds are not placed by the mapping (Cytoscape sizes a compound around its
- * children; a stored compartment glyph would fight that — recorded in D37).
+ * A species or reaction WITHOUT a glyph keeps its automatic (fcose) position — the mapping
+ * reports what it placed (`placedSpecies`, `placedReactions`) and the view says so. Compartment
+ * compounds are not placed by the mapping (Cytoscape sizes a compound around its children; a
+ * stored compartment glyph would fight that).
  */
 
 import type { LayoutBox, StoredLayout } from '../protocol/messages';
@@ -48,7 +45,7 @@ export interface ModelLayoutPositions {
   placedSpecies: number;
   placedReactions: number;
   /** Species/reaction nodes the graph has but no glyph covers (they keep their automatic
-   *  position — the view reports the number honestly). */
+   *  position — the view reports the number). */
   unplacedSpecies: number;
   unplacedReactions: number;
 }
@@ -78,7 +75,7 @@ export function modelLayoutPositions(
             ? 'reaction'
             : null;
       if (kind === null) {
-        continue; // compartment/text/general glyphs carry no node placement (D37)
+        continue; // compartment/text/general glyphs carry no node placement
       }
       const nodeId = `${kind}:${glyph.refersTo}`;
       if (!nodeIds.has(nodeId) || positions.has(nodeId)) {

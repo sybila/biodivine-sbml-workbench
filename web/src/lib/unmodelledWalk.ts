@@ -1,10 +1,9 @@
 /**
- * The unmodelled-package raw-XML walk (task C8 part 2; workbench spec section 8 F-PKG, the
- * render/spatial item: "a raw XML section with the library's `unmodelled-package` explanation",
- * and section 1.2: "Rendering-package styling and Spatial Processes. These are untyped in the
- * library. Show their content only as raw XML").
+ * The unmodelled-package raw-XML walk: the render and spatial packages are untyped in the
+ * library, so their content is shown only as raw XML, beside the library's `unmodelled-package`
+ * explanation.
  *
- * Pure like the other package walks (decision D39 extending D36): the worker runs it on the live
+ * Pure like the other package walks: the worker runs it on the live
  * wasm element tree (`read.unmodelledPackage`); the unit tests run the very same code against the
  * built wasm module.
  *
@@ -16,8 +15,8 @@
  *    other namespaced attribute the root carries);
  *  - every element ANYWHERE in the document whose namespace URI is the package's — with its
  *    structural path and its serialized subtree. A document that declares the package but carries
- *    no elements in it answers an empty `elements` list (the honest empty state: "declared, no
- *    content found"), never an error.
+ *    no elements in it answers an empty `elements` list (the empty state: "declared, no content
+ *    found"), never an error.
  *
  * The namespace match is the declaration classification's own spelling
  * ({@link ./outline | outline.ts}'s `untypedPackageOfUrl`), so what the navigator badges "untyped"
@@ -32,7 +31,7 @@ import { untypedPackageOfUrl, type OutlineElement } from './outline';
 
 /** One element of the untyped package, with its raw XML. */
 export interface UnmodelledElementData {
-  /** The structural path (the D15 `@path` route form's payload). */
+  /** The structural path (the payload of the `@path` route form). */
   path: string;
   /** The element's local name (the raw section shows it next to the XML). */
   name: string;

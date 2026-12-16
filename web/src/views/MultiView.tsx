@@ -1,16 +1,16 @@
 /**
- * The multi package view (task C10.2.2; workbench spec section 8 F-PKG, multi item: "species
- * types, their features and possible values, and the binding sites").
+ * The multi package view: species types, their features and possible values, and the binding
+ * sites.
  *
- * The data is the `read.multi` structural walk (decision D39 extended by D63; `lib/multiWalk.ts`):
- * every value crosses as the STORED text, and the view parses what it can display and shows what it
- * cannot raw with a marker (the C1B pattern), so a single broken attribute never breaks the view.
+ * The data is the `read.multi` structural walk (`lib/multiWalk.ts`): every value crosses as the
+ * STORED text, and the view parses what it can display and shows what it cannot raw with a marker,
+ * so a single broken attribute never breaks the view.
  *
- * The four sections the spec names — species types, features, possible values, binding sites — are
- * four `<section>` blocks with their own honest empty states: a document that declares the package
+ * The four sections — species types, features, possible values, binding sites — are four
+ * `<section>` blocks with their own empty states: a document that declares the package
  * but carries no content of one kind says so plainly ("No species types are declared.") instead of
  * inventing claims. A document that declares the package but carries NO multi content at all
- * answers `present: false` — the honest absent state (the self-authored
+ * answers `present: false` — the absent state (the self-authored
  * `multi_empty_selfauthored.xml` fixture pins it; the library's own rules on that document are
  * pinned in `tests/multiViews.test.ts`).
  *
@@ -20,18 +20,17 @@
  *    `listOfCompartmentReferences` content;
  *  - **ci annotations** — the package's MathML extension (`multi:speciesReference`,
  *    `multi:representationType` on `ci` elements, rules multi-10201..10203). These are read off
- *    the RAW elements by the walk and degraded HONESTLY here: the library's text verdict flags any
- *    formula whose `ci` carries attributes as NOT losslessly editable (the text form drops the
+ *    the RAW elements by the walk and degraded explicitly here: the library's text verdict flags
+ *    any formula whose `ci` carries attributes as NOT losslessly editable (the text form drops the
  *    attributes — `src/math/infix/printer.rs`), so this view never claims an infix rendering for
- *    them; it links to the reaction, where the workbench's raw-XML view is the sanctioned
- *    fallback (spec section 8 F-MATH; the C5 pipeline).
+ *    them; it links to the reaction, where the workbench's raw-XML view is the fallback.
  *
- * Links go into the generic inspector for the related objects (the task brief: "links into the
- * generic inspector for related objects where sensible"): a resolved `multi:speciesType` reference
- * opens the species type (its real local name — `speciesType` or `bindingSiteSpeciesType`, so the
- * inspector shows the right manifest class), a species reference opens the species, a compartment
- * annotation opens the compartment, and a ci annotation opens its reaction. A reference the walk
- * could NOT resolve shows the stored text with the honest unresolved marker — never a wrong link
+ * Links go into the generic inspector for the related objects: a resolved `multi:speciesType`
+ * reference opens the species type (its real local name — `speciesType` or
+ * `bindingSiteSpeciesType`, so the inspector shows the right manifest class), a species reference
+ * opens the species, a compartment annotation opens the compartment, and a ci annotation opens its
+ * reaction. A reference the walk
+ * could NOT resolve shows the stored text with the unresolved marker — never a wrong link
  * (the partial-model fixtures name species types they do not declare; the library README records
  * them as the negative case of the reference checks).
  */
@@ -52,8 +51,8 @@ import type {
 } from '../protocol/messages';
 import type { HashRoute } from '../lib/hashRoute';
 
-/** Navigates to one object route: the D8 sid form when the target carries an id, the D15 `@path`
- *  form otherwise (the store's `navigate` is the only hash writer, decision D8). */
+/** Navigates to one object route: the sid form when the target carries an id, the `@path` form
+ *  otherwise (the store's `navigate` is the only hash writer). */
 function useTargetNavigate(): (target: {
   kind: string;
   id?: string | null;
@@ -81,7 +80,7 @@ function speciesTypeKinds(result: MultiResult): Map<string, string> {
   return kinds;
 }
 
-/** One reference cell: the stored text, linked when the walk resolved it, marked honestly when it
+/** One reference cell: the stored text, linked when the walk resolved it, marked when it
  *  did not (the groups/comp pattern — never a wrong link). `resolved === null` means the attribute
  *  is absent (shown as "—"); `false` means present but unresolvable in this document. */
 function TypeRefCell({
@@ -606,8 +605,8 @@ function CompartmentCard({
 }
 
 /** One ci-annotation row: the package's MathML extension, read off the raw element. The formula
- *  carrying it is degraded honestly — the link opens the reaction, where the workbench's raw-XML
- *  view is the sanctioned fallback (the library's text verdict flags these formulas). */
+ *  carrying it is degraded explicitly — the link opens the reaction, where the workbench's raw-XML
+ *  view is the fallback (the library's text verdict flags these formulas). */
 function CiAnnotationRow({
   annotation,
 }: {
@@ -916,7 +915,7 @@ export function MultiView(): React.ReactElement {
             multi-10203). The library's text form DROPS these attributes, so a formula carrying one
             is flagged <strong>not losslessly editable</strong> — this view never claims an infix
             rendering for it. Open the reaction to inspect the stored formula: the workbench's
-            raw-XML view is the sanctioned fallback for such formulas (spec section 8 F-MATH).
+            raw-XML view shows such formulas exactly.
           </p>
           <table className={styles.table} data-testid="multi-ci-table">
             <thead>

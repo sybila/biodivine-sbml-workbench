@@ -1,5 +1,5 @@
 /**
- * The fbc-package structural walk (task C8; workbench spec section 8 F-PKG, fbc item).
+ * The fbc-package structural walk.
  *
  * Pure, like {@link ./qualWalk | qualWalk.ts} and {@link ./layoutWalk | layoutWalk.ts}: it walks
  * the minimal element-tree interface and extracts the constraint-based content as plain JSON —
@@ -11,14 +11,13 @@
  *
  * **Every value crosses as the STORED TEXT.** The fixture that motivates this (`test-fbc/
  * strict_model.xml`, the library's `unreadable_attributes` source) proves the point: the view
- * parses what it can and shows what it cannot raw with a marker (the C1B malformed-value
- * pattern; spec §1's "read a broken document"). Package-qualified attributes (`fbc:charge`,
- * `fbc:lowerFluxBound`, ...) are read by LOCAL name with a namespace-tolerance scan (the
- * `identifierOf`/layout-walk pattern, API-FINDINGS C1B).
+ * parses what it can and shows what it cannot raw with a marker, so a broken document still
+ * reads. Package-qualified attributes (`fbc:charge`, `fbc:lowerFluxBound`, ...) are read by LOCAL
+ * name with a namespace-tolerance scan (the `identifierOf`/layout-walk pattern).
  *
  * Bound resolution is sid → parameter `value`, worker-side: the walk collects the model's
  * parameters once and resolves each bound against them. A bound whose sid names no parameter
- * crosses `resolved: false` with the sid kept — the view shows it unresolved, honestly. A bound
+ * crosses `resolved: false` with the sid kept — the view shows it unresolved. A bound
  * parameter with a MALFORMED value still resolves (the sid matched); the raw text crosses and the
  * view marks it.
  */
@@ -89,7 +88,7 @@ export interface FbcSpeciesData {
 }
 
 /** The result of the walk. `present` is `false` when the model carries no fbc content at all —
- *  an honest fact, never an error. */
+ *  a fact, never an error. */
 export interface FbcWalkResult {
   present: boolean;
   strict: string | null;
@@ -166,7 +165,7 @@ export function walkFbc(root: OutlineElement): FbcWalkResult {
   // The parameters: the bound-resolution source. They are collected for EVERY document (they are
   // a core list; the sweep compares them wherever the document has them) even when the model
   // carries no other fbc content — `present` gates what the VIEW offers, not what the walk
-  // reports honestly. `identifierOf` reads a namespaced `id` too
+  // reports. `identifierOf` reads a namespaced `id` too
   // (the package's own fixtures qualify some identifiers).
   const parameters = itemsOf(parameterList).map((parameter) => ({
     id: identifierOf(parameter, 'id'),

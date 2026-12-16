@@ -4,26 +4,25 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <!--
-      The strict Content Security Policy of the workbench spec, section 10.3:
+      The strict Content Security Policy:
         * `script-src 'self' 'wasm-unsafe-eval'` — the app's own scripts and the wasm module, no
           inline script and no `eval` (the bindings cannot construct a custom error subclass
           without it, which is why they throw marked `Error` instances instead);
-        * nothing is loaded from third-party CDNs; everything is bundled (section 10.3);
-        * `connect-src 'self' http: https:` — widened DELIBERATELY for task C9 part 2
-          (decision D49): the "Open URL" and "Open from BioModels" actions of F-OPEN fetch a
-          user-named address, whose origin cannot be known in advance, so the scheme-level sources
-          http: and https: are the narrowest form the feature allows. Everything else about the
-          policy stays strict: `script-src 'self' 'wasm-unsafe-eval'` (no injected scripts from
-          any origin), `default-src 'self'`, and the app makes NO other network requests — the
-          privacy audit (`e2e/privacy.spec.ts`) proves a normal session touches same-origin only,
-          and these two explicit actions are the sanctioned exceptions (section 10.3);
-        * `style-src 'self' 'unsafe-inline'` — widened deliberately for task C5 (decision D29):
-          CodeMirror 6 mounts its theme through runtime-injected `<style>` elements, which
-          `style-src 'self'` would block (the editor would render unstyled and the console would
-          report the violation). The widening is style-only: `script-src` stays strict, so the
-          injection surface remains "CSS that cannot run scripts".
+        * nothing is loaded from third-party CDNs; everything is bundled;
+        * `connect-src 'self' http: https:` — widened DELIBERATELY: the "Open URL" and "Open from
+          BioModels" actions fetch a user-named address, whose origin cannot be known in advance,
+          so the scheme-level sources http: and https: are the narrowest form the feature allows.
+          Everything else about the policy stays strict: `script-src 'self' 'wasm-unsafe-eval'`
+          (no injected scripts from any origin), `default-src 'self'`, and the app makes NO other
+          network requests — the privacy audit (`e2e/privacy.spec.ts`) proves a normal session
+          touches same-origin only, and these two explicit actions are the sanctioned exceptions;
+        * `style-src 'self' 'unsafe-inline'` — widened deliberately: CodeMirror 6 mounts its theme
+          through runtime-injected `<style>` elements, which `style-src 'self'` would block (the
+          editor would render unstyled and the console would report the violation). The widening
+          is style-only: `script-src` stays strict, so the injection surface remains "CSS that
+          cannot run scripts".
       Note: in `vite dev` the HMR websocket needs `connect-src` to allow it; the policy above is
-      the production one, and the gates run against `vite preview` (section 11.2).
+      the production one, and the gates run against `vite preview`.
     -->
     <meta
       http-equiv="Content-Security-Policy"

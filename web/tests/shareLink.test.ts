@@ -1,20 +1,20 @@
 /**
- * The share-link unit tests (task C10.1.2; workbench spec section 8 F-SHARE, P2).
+ * The share-link unit tests.
  *
  * Covers the pure module `lib/shareLink.ts`:
  *  - the base64url encode/decode round trip (hand-written, no environment dependencies) and its
  *    refusal of a corrupted tail;
  *  - the gzip round trip through the REAL `CompressionStream`/`DecompressionStream` (Node ≥ 18
- *    provides both as globals — no polyfill needed here; the note for jsdom-style environments
- *    lives in DECISIONS.md D58);
+ *    provides both as globals — no polyfill needed here; an environment without them, such as
+ *    an old jsdom, would polyfill from `node:stream/web`);
  *  - cross-implementation interoperability: a gzip stream made by Node's `zlib` decompresses
  *    through the app's `gzipDecompress` (the browser stream and zlib agree on the format), and
  *    vice versa — the e2e builds links with `zlib` in Node and the browser opens them;
- *  - the THRESHOLD on both sides (the advisor's condition): the decision is made against the
- *    GZIP BYTE COUNT (decision D58), strictly under 200 × 1024 — 204 799 accepted, 204 800
+ *  - the THRESHOLD on both sides: the decision is made against the
+ *    GZIP BYTE COUNT, strictly under 200 × 1024 — 204 799 accepted, 204 800
  *    (the limit itself) and above refused;
  *  - the fragment readers: the reserved prefix, the corrupt-payload cases (bad characters,
- *    malformed tail, non-gzip stream) each answering an honest typed error.
+ *    malformed tail, non-gzip stream) each answering a typed error.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -86,7 +86,7 @@ describe('the gzip round trip (the real CompressionStream/DecompressionStream)',
   });
 });
 
-describe('the threshold (decision D58: the gzip byte count, strictly under the limit)', () => {
+describe('the threshold (the gzip byte count, strictly under the limit)', () => {
   it('accepts just under the limit', () => {
     expect(decideShareSize(SHARE_LIMIT_BYTES - 1)).toBe('ok');
   });
@@ -120,7 +120,7 @@ describe('the threshold (decision D58: the gzip byte count, strictly under the l
     if (outcome.status !== 'ok') {
       throw new Error('unreachable');
     }
-    // The old fragment is dropped, the (configurable) base path survives (spec section 13 Q2).
+    // The old fragment is dropped, the (configurable) base path survives.
     expect(outcome.link.startsWith('http://localhost:4173/workbench/#share-')).toBe(true);
   });
 });

@@ -1,11 +1,11 @@
 /**
- * The group route's main view (task C1B): the component table of the selected group
- * (spec section 8 F-TABLES), with the honest fallbacks — the outline still reading, or the
- * document not having the group the hash names (a stale URL after a document switch).
+ * The group route's main view: the component table of the selected group, with fallbacks for
+ * the outline still reading or the document not having the group the hash names (a stale URL
+ * after a document switch).
  *
- * An object route may also land here (task C2): the App resolves which group contains the
- * selected element and passes it with a `focus` row, so that clicking an issue "selects the
- * element in the inspector and scrolls the table" (spec section 8 F-VALIDATE).
+ * An object route may also land here: the App resolves which group contains the selected element
+ * and passes it with a `focus` row, so that clicking an issue selects the element in the inspector
+ * and scrolls the table.
  */
 
 import { GroupTableView } from '../components/GroupTableView';

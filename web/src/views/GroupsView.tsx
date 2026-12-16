@@ -1,14 +1,14 @@
 /**
- * The groups package view (task C8; workbench spec section 8 F-PKG, groups item: "groups with
- * kind and members (member links resolved to clickable references)").
+ * The groups package view: groups with their kind and members, member links resolved to clickable
+ * references.
  *
- * The data is the `read.groups` structural walk (decision D39; `lib/groupsWalk.ts`): every group
+ * The data is the `read.groups` structural walk (`lib/groupsWalk.ts`): every group
  * with its `groups:kind` (the enum verbatim — an unknown kind is shown raw, never dropped) and
  * its members, each member's `idRef`/`metaIdRef` RESOLVED worker-side against the object index.
  * A resolved member is a clickable link to its object route (`#/object/<kind>/<id>`); a member
  * that resolves to a `groups:id`-carrying container (a `listOfMembers` — legal, but not an object
- * with a route) is shown resolved-but-unclickable; an unresolved member is shown raw with an
- * honest marker. The component tables carry the membership badges from the same walk
+ * with a route) is shown resolved-but-unclickable; an unresolved member is shown raw with a
+ * marker. The component tables carry the membership badges from the same walk
  * (`groupMemberships`).
  */
 

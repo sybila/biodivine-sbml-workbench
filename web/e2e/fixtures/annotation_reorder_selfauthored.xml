@@ -1,16 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  Self-authored for this repository (task C10.3.1; the D4/D11 labelling the fixtures README
-  uses): a minimal Level 3 Version 2 document that drives BOTH halves of the task in one file —
-  the annotation editing (species `alpha` carries a canonical bqbiol annotation with TWO
-  statements, one identifiers.org resource and one plain URN; species `beta` and `gamma` carry
-  none) and the list reordering (three species in a known order, so the inspector's up/down
-  controls have a list to move within).
-
-  Deliberate imperfection: `beta` omits the required `constant` attribute, so the library reports
-  rule 20623 on it (plus its not-validated companion) — the issue the badges key off while the
-  reorder tests move it. Nothing is copied from another source; no third-party licence chain
-  applies.
+  Written for this repository; nothing is copied from another source.
+  Species `alpha` carries a bqbiol annotation with two statements (one identifiers.org resource,
+  one plain URN); `beta` and `gamma` carry none. The three species sit in a known order for the
+  inspector's reordering controls. `beta` omits the required `constant` attribute on purpose, so
+  the library reports rule 20623 on it and a moved row carries an issue badge.
 -->
 <sbml xmlns="http://www.sbml.org/sbml/level3/version2/core" level="3" version="2">
   <model id="c10Demo" name="Annotation and reorder demo">

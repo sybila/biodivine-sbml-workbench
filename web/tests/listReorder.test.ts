@@ -1,29 +1,27 @@
 /**
- * The list-reordering machinery at the worker level (task C10.3.1; workbench spec section 8
- * F-EDIT P2 "Reorder within a list", sections 4.4 and 4.6).
+ * The list-reordering machinery at the worker level ("reorder within a list").
  *
- * `edit.move` landed with C4 part 1 (protocol + op + the byte-identity cycle in
- * `workerEdits.test.ts`); task C10.3.1 wires it into the UI. What this suite pins is the
- * index-sensitive machinery the advisor's conditions name, AFTER a move:
+ * `edit.move` itself (protocol, op and the byte-identity cycle) is tested in
+ * `workerEdits.test.ts`. What this suite pins is the index-sensitive machinery AFTER a move:
  *
  *  1. the move result carries the moved element's NEW structural path, and the OLD path now
- *     resolves to whatever slid into that slot (the D15 @path routing is index-sensitive by
+ *     resolves to whatever slid into that slot (the `@path` routing is index-sensitive by
  *     design — the UI re-routes the selection through the result's path, and the store's
  *     stale-selection guard is the backstop for a route that stops resolving);
  *  2. handle path-fallback resolution survives the move AND the undo re-parse: a handle stamped
- *     at the old revision resolves through its recorded path after the document re-parsed
- *     (spec section 4.4), landing on the element the PATH names — which mid-move is NOT the
- *     element the handle was made for (the honest consequence of index paths; pinned so nobody
+ *     at the old revision resolves through its recorded path after the document re-parsed,
+ *     landing on the element the PATH names — which mid-move is NOT the
+ *     element the handle was made for (the consequence of index paths; pinned so nobody
  *     "fixes" it by making handles identity-based: they are not);
  *  3. issue-badge mapping: the validation issue's element path carries the NEW index after a
  *     move + revalidate (the navigator/table badges key off `issue.element.path`);
- *  4. the C4 AC cycle for a move: move -> validate -> undo -> redo restores byte-identical
- *     serialisations, with the issue paths following the element back;
+ *  4. the editing cycle for a move: move -> validate -> undo -> redo restores byte-identical
+ *     serializations, with the issue paths following the element back;
  *  5. the no-op guard: a move that would leave the element at its current position changes
- *     NOTHING — not even the whitespace around it (task C10.3.1 added the guard; without it the
- *     detach+re-insert churns the text nodes).
+ *     NOTHING — not even the whitespace around it (without the guard the detach+re-insert churns
+ *     the text nodes).
  *
- * The fixture is SELF-AUTHORED for this repository (the D4/D11 labelling): a minimal L3V2
+ * The fixture is SELF-AUTHORED for this repository: a minimal L3V2
  * document with three species — `beta` omits the required `constant` attribute, so the library
  * reports rule 20623 on it (the core validator does NOT check a species' compartment reference —
  * that check does not exist in the library's rule table; the missing-required-attribute rule is
@@ -54,7 +52,7 @@ async function ensureModule(): Promise<void> {
 }
 
 /** listOfCompartments is the model's FIRST element child, so listOfSpecies is `[1]` (the
- *  structural path indexes among ALL element children — API-FINDINGS C0-1). */
+ *  structural path indexes among ALL element children). */
 const SPECIES = 'sbml/model[0]/listOfSpecies[1]';
 const ALPHA = `${SPECIES}/species[0]`;
 const BETA = `${SPECIES}/species[1]`;
@@ -82,12 +80,12 @@ async function openFixture(): Promise<DocumentSession> {
   return session;
 }
 
-/** The species ids in document order, read off the serialisation (the independent derivation). */
+/** The species ids in document order, read off the serialization (the independent derivation). */
 function speciesOrder(xml: string): string[] {
   return [...xml.matchAll(/<species[^>]*id="([^"]+)"/g)].map((match) => match[1] as string);
 }
 
-describe('the list reordering machinery (task C10.3.1)', () => {
+describe('the list reordering machinery', () => {
   beforeAll(ensureModule);
 
   it('the fixture opens with the 20623 issue on `beta` (plus its not-validated companion)', async () => {
@@ -113,7 +111,7 @@ describe('the list reordering machinery (task C10.3.1)', () => {
     // The result carries the moved element's NEW structural path...
     expect(result.path).toBe(`${SPECIES}/species[0]`);
     // ...and the OLD path now resolves to a DIFFERENT element (beta slid into slot 2): the
-    // D15 @path routing is index-sensitive by design, so a stale route names the wrong object —
+    // `@path` routing is index-sensitive by design, so a stale route names the wrong object —
     // the reason the UI re-routes through the result's path after a move.
     const atOldPath = await session.object({ path: GAMMA });
     expect(atOldPath.id).toBe('beta');
@@ -140,7 +138,7 @@ describe('the list reordering machinery (task C10.3.1)', () => {
     expect(session.historyState().canUndo).toBe(false);
   });
 
-  it('handle path-fallback survives the move and the undo re-parse (spec section 4.4)', async () => {
+  it('handle path-fallback survives the move and the undo re-parse', async () => {
     const session = await openFixture();
     // A handle for `gamma`, stamped at the current revision (the rows carry these).
     const rows = await session.list('species');
@@ -183,7 +181,7 @@ describe('the list reordering machinery (task C10.3.1)', () => {
     // Slot 1 (gamma) carries no issue: the badge did not stay behind on the old path.
     expect(issuesAfter.some((issue) => issue.element.path === `${SPECIES}/species[1]`)).toBe(false);
 
-    // The C4 AC cycle: undo restores the serialisation byte-for-byte AND the issue path back.
+    // The editing cycle: undo restores the serialization byte-for-byte AND the issue path back.
     const afterMove = session.serialize();
     await session.undo();
     expect(
@@ -198,7 +196,7 @@ describe('the list reordering machinery (task C10.3.1)', () => {
     );
   });
 
-  it('the undo of a move restores the baseline byte-for-byte (the C4 AC cycle)', async () => {
+  it('the undo of a move restores the baseline byte-for-byte', async () => {
     const session = await openFixture();
     const baseline = session.serialize();
     await session.move({ path: ALPHA }, 2);

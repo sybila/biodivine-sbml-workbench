@@ -1,12 +1,11 @@
 /**
- * The model overview (workbench spec, section 8 F-OVERVIEW, in full as of task C1): level and
- * version, model id and name, the declared packages with their required flag and the
- * typed/untyped/not-modelled badge of section 7.1, the counts per component type, the validation
- * summary, the rendered model notes (sanitised with DOMPurify, section 10.3), the creators and
+ * The model overview: level and version, model id and name, the declared packages with their
+ * required flag and the typed/untyped/not-modelled badge, the counts per component type, the
+ * validation summary, the rendered model notes (sanitized with DOMPurify), the creators and
  * dates from the model annotation when present, and the "What the validator checked" coverage
  * box built from the library's rule table.
  *
- * The honest wording is load-bearing (section 10.3): the app never says a model "is valid"; an
+ * The wording is load-bearing: the app never says a model "is valid"; an
  * empty report means *no issues found by the checks this library implements*, and the coverage
  * box says what those checks are and what they skip.
  */
@@ -21,9 +20,9 @@ import { EnablePackageDialog } from '../components/EnablePackageDialog';
 import type { OutlineGroup, RuleInfo } from '../protocol/messages';
 import type { HashRoute } from '../lib/hashRoute';
 
-/** The core component kinds the overview's "Create an object" section offers (task C4 part 1).
+/** The core component kinds the overview's "Create an object" section offers.
  *  The group objects are synthetic: a blank document has no `listOfSpecies` yet, and the create
- *  request is what brings the container into existence. Package kinds arrive with C8. */
+ *  request is what brings the container into existence. */
 const CREATABLE_CORE_GROUPS: OutlineGroup[] = [
   { listName: 'listOfSpecies', js: 'species', itemKind: 'species', packageName: 'core', count: 0 },
   {
@@ -64,9 +63,9 @@ export function OverviewView({ route }: { route: HashRoute }) {
 
   const [rules, setRules] = useState<RuleInfo[] | null>(null);
   const [rulesError, setRulesError] = useState<string | null>(null);
-  /** The group of the open "Create an object" dialog (task C4 part 1). */
+  /** The group of the open "Create an object" dialog. */
   const [creating, setCreating] = useState<OutlineGroup | null>(null);
-  /** The open "Enable a package" dialog (task C8 part 2, spec section 8 F-EDIT). */
+  /** The open "Enable a package" dialog. */
   const [enableOpen, setEnableOpen] = useState(false);
   useEffect(() => {
     let live = true;
@@ -104,8 +103,8 @@ export function OverviewView({ route }: { route: HashRoute }) {
           info: issues.filter((issue) => issue.severity === 'info').length,
         };
 
-  // The `unmodelled-level` lint (spec section 8 F-OPEN: a Level 1 document opens with the
-  // library's notice prominent and the views read-only). It arrives in the issue stream — the
+  // The `unmodelled-level` lint (a Level 1 document opens with the library's notice prominent
+  // and the views read-only). It arrives in the issue stream — the
   // library has no other channel for it — so the overview reads it from there.
   const unmodelledLevel = issues?.find((issue) => issue.rule === 'unmodelled-level') ?? null;
 
@@ -135,7 +134,7 @@ export function OverviewView({ route }: { route: HashRoute }) {
           <h2 className={styles.cardTitle}>
             ⚠️ This document declares a level the library does not model
           </h2>
-          {/* The library's own message, verbatim (spec section 8 F-OPEN). */}
+          {/* The library's own message, verbatim. */}
           <p data-testid="unmodelled-level-message">{unmodelledLevel.message}</p>
           <p className={styles.coverageNote}>
             The views for this document are <strong>read-only</strong>: no object model resolves for
@@ -219,11 +218,11 @@ export function OverviewView({ route }: { route: HashRoute }) {
         )}
       </section>
 
-      {/* The create entry points of task C4 part 1 (spec section 8 F-EDIT: "Add species/reaction/…").
-          The overview carries them because a BLANK document has no `listOfSpecies`/`listOfReactions`
-          group yet — the navigator and the tables only show the groups the document HAS, and the
-          create request is what brings the container into existence. An unmodelled level stays
-          read-only (spec section 8 F-OPEN), so the section hides there. */}
+      {/* The create entry points ("Add species/reaction/…"). The overview carries them because a
+          BLANK document has no `listOfSpecies`/`listOfReactions` group yet — the navigator and
+          the tables only show the groups the document HAS, and the create request is what brings
+          the container into existence. An unmodelled level stays read-only, so the section hides
+          there. */}
       {summary.hasModel ? (
         <section className={styles.card} aria-label="Create an object">
           <h2 className={styles.cardTitle}>Create an object</h2>
@@ -318,7 +317,7 @@ export function OverviewView({ route }: { route: HashRoute }) {
       {outline?.notesXml !== null && outline?.notesXml !== undefined ? (
         <section className={styles.card} aria-label="Model notes">
           <h2 className={styles.cardTitle}>Model notes</h2>
-          {/* Sanitised with DOMPurify before insertion (spec section 10.3: no scripts, no event
+          {/* Sanitized with DOMPurify before insertion (no scripts, no event
               handlers, no external resources). The XSS guard in the e2e suite proves it. */}
           <div
             className={styles.notes}
@@ -336,11 +335,11 @@ export function OverviewView({ route }: { route: HashRoute }) {
   );
 }
 
-/** The declared packages with the required flag and the typed/untyped/not-modelled badge (spec
- *  sections 7.1 and 8 F-OVERVIEW). The source is the outline's namespace-declaration scan — the
+/** The declared packages with the required flag and the typed/untyped/not-modelled badge. The
+ *  source is the outline's namespace-declaration scan — the
  *  library's `packages()` answers only for the packages it types and only for URLs it knows, so
  *  a document declaring an untyped or unknown package would otherwise vanish from the report;
- *  the scan shows every declaration and badges it honestly. */
+ *  the scan shows every declaration and badges it accordingly. */
 function PackageBadges() {
   const outline = useWorkbench((state) => state.outline);
   const document = useWorkbench((state) => state.document);

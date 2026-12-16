@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "The SBML Workbench web application (workbench spec, sections 3.2 and 7).",
+  "description": "The SBML Workbench web application.",
   "license": "MIT",
   "scripts": {
     "dev": "vite",

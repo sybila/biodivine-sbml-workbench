@@ -1,6 +1,5 @@
 /**
- * The settings view end to end (task C9; workbench spec section 8 F-SETTINGS): "Changes take
- * effect live and persist across reload."
+ * The settings view end to end: changes take effect live and persist across reload.
  *
  *  1. theme: dark pins the document element live, survives the reload; SYSTEM follows
  *     `prefers-color-scheme` (emulated both ways);
@@ -266,7 +265,7 @@ test('the currency-metabolite list edits, persists and resets', async ({ page })
   await page.getByTestId('settings-button').click();
   await expect(page.getByTestId('settings-currency')).toHaveValue('ATP\nH2O\nTestCurrencyX');
 
-  // Reset restores the spec's default list (F-NET — including its NAD(P)(H) expansion).
+  // Reset restores the default list (including its NAD(P)(H) expansion).
   await page.getByTestId('settings-currency-reset').click();
   const stored = await localStorageValue(page, 'sbml-workbench:currency-metabolites');
   expect(stored).not.toBeNull();

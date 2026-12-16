@@ -1,7 +1,6 @@
 /**
- * The layout-drawing e2e suite (task C7 acceptance criterion 5; workbench spec section 8 F-PKG,
- * layout item): "a read-only drawing of the layout ... in SVG ... a faithful rendering of the
- * stored layout", rendered for the library's `test-inputs/test-layout/layout_example.xml` (copied
+ * The layout-drawing e2e suite: a read-only SVG drawing that faithfully renders the stored
+ * layout, rendered for the library's `test-inputs/test-layout/layout_example.xml` (copied
  * to `e2e/fixtures/layout_example_library.xml` with its provenance recorded in the fixtures
  * README) — with a screenshot and ZERO console errors.
  *
@@ -37,7 +36,7 @@ async function openFixture(page: Page, name: string): Promise<void> {
   await expect(page.getByTestId('summary-level')).toBeVisible({ timeout: 30_000 });
 }
 
-test.describe('F-PKG layout: the stored-layout drawing (spec section 8)', () => {
+test.describe('layout: the stored-layout drawing', () => {
   test('renders the fixture\u2019s glyphs with the faithful counts and a screenshot', async ({
     page,
   }) => {
@@ -65,11 +64,11 @@ test.describe('F-PKG layout: the stored-layout drawing (spec section 8)', () => 
     await expect(host.locator('[data-glyph-kind="textGlyph"]')).toHaveCount(8);
     // The fixture stores a curve on rg0 (LineSegment) and rg1 (CubicBezier); rg2 has none.
     await expect(host.locator('path[data-curve-for]')).toHaveCount(2);
-    // sg0's stored box: (50,50) 40×20 — the faithful-rendering pin (decision D37's convention).
+    // sg0's stored box: (50,50) 40×20 — the faithful-rendering pin (x right, y down, no flip).
     await expect(host.locator('[data-glyph-id="sg0"] rect').first()).toHaveAttribute('x', '50');
     await expect(host.locator('[data-glyph-id="sg0"] rect').first()).toHaveAttribute('y', '50');
 
-    // The screenshot (the milestone report refreshes from these; test-results is gitignored).
+    // The screenshot (test-results is gitignored).
     mkdirSync(SHOTS, { recursive: true });
     await page.screenshot({
       path: resolve(SHOTS, 'layout-drawing.png'),

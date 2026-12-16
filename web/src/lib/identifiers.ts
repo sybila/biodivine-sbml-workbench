@@ -1,12 +1,12 @@
 /**
- * Identifier and value syntax helpers for the editing UI (task C4 part 1; workbench spec section
- * 8 F-EDIT: "text inputs for SId/SIdRef with syntax validation on input").
+ * Identifier and value syntax helpers for the editing UI (SId/SIdRef inputs validate their
+ * syntax on input).
  *
  * The patterns mirror the library's validation layer (`src/core/validation`: SId = a letter or
  * `_`, then letters, digits and `_`; metaid = an XML ID, whose character rule is the NCName rule;
  * sboTerm = `SBO:` plus seven digits). The worker's edit helpers validate the SAME patterns
- * authoritatively (`wasm/src/edit.rs`); this module is the input-time feedback — decision D23:
- * validation runs on input, an invalid value simply does not commit.
+ * authoritatively (`wasm/src/edit.rs`); this module is the input-time feedback: validation runs on
+ * input, and an invalid value simply does not commit.
  */
 
 /** The SId pattern (the library's `matches_sid_pattern`). */
@@ -24,8 +24,7 @@ export function isValidSboTerm(value: string): boolean {
 }
 
 /** A number in the syntax SBML accepts for `double`/`integer` attributes: an optional sign,
- *  digits with an optional fraction, and an optional e-notation exponent (spec section 8 F-EDIT:
- *  "numeric inputs that accept scientific notation for doubles"). */
+ *  digits with an optional fraction, and an optional e-notation exponent. */
 const NUMBER_PATTERN = /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/;
 
 export function isValidSbmlNumber(value: string): boolean {
@@ -52,7 +51,7 @@ export function idPrefixFor(itemKind: string): string {
 }
 
 /** The first free suggested id: `<prefix><n>` for the smallest `n >= 1` that none of `taken`
- *  holds (the dialog's "sensible default suggestions", spec section 8 F-EDIT). */
+ *  holds (the create dialog's default suggestion). */
 export function suggestId(prefix: string, taken: ReadonlySet<string>): string {
   for (let n = 1; ; n += 1) {
     const candidate = `${prefix}${n}`;

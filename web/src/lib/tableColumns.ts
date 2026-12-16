@@ -1,18 +1,15 @@
 /**
- * The component table's column model (workbench spec, section 8 F-TABLES; task C1B).
- *
- * "Columns come from the manifest, with a sensible default set per class and the rest available
- * through a column picker." This module builds that model: the available columns of a component
+ * The component table's column model: columns come from the manifest, with a default set per
+ * class and the rest available through a column picker. The available columns of a component
  * group are the manifest attributes of the group's item class (deduplicated, each with the
- * package that contributes it — spec section 5.5 keeps the origin, and the UI shows package
- * attributes only when the document declares that package), plus the special columns
+ * package that contributes it — the UI shows package attributes only when the document declares
+ * that package), plus the special columns
  * (`equation`/`rateLaw` of reactions, `mathXml` of the MathML-carrying types). The default set
  * per class is a hand-picked table; the fallback is `id`, `name` and the first core attributes,
- * so an unknown package class still gets a usable table (the generic view of spec section 8
- * F-PKG).
+ * so an unknown package class still gets a usable table.
  *
- * The math columns (task GHGAPS, closing gaps GAP-1/GAP-2): the reaction table's `rate law`
- * column shows the kinetic law as INFIX text (the A3 bridge, computed worker-side inside the
+ * The math columns: the reaction table's `rate law` column shows the kinetic law as INFIX text
+ * (the binding layer's `MathNode.toInfix`, computed worker-side inside the
  * one-request-per-page batch), the `math (stored)` column keeps the raw MathML reachable through
  * the column picker, and the MathML-carrying kinds get a `formula` column rendering
  * `x = f(...)` / `d(x)/dt = f(...)` (`lib/ruleFormula.ts`).
@@ -42,23 +39,21 @@ export interface TableColumn {
 export const EQUATION_COLUMN = 'equation';
 export const RATE_LAW_COLUMN = 'rateLaw';
 export const MATH_XML_COLUMN = 'mathXml';
-/** The `x = f(...)` / `d(x)/dt = f(...)` column of the MathML-carrying kinds (gap GAP-2, task
- *  GHGAPS; spec section 8 F-TABLES). The value is computed WORKER-SIDE: the row's `values` record
- *  carries it like any requested column, the infix text coming from the A3 bridge
- *  (`MathNode.toInfix`) inside the same one-request-per-page batch (spec section 4.4). The
- *  formatter is `lib/ruleFormula.ts`; the kinds without a left-hand side (algebraic rules,
- *  constraints) answer the honest empty state, and the stored source stays reachable through
+/** The `x = f(...)` / `d(x)/dt = f(...)` column of the MathML-carrying kinds. The value is
+ *  computed WORKER-SIDE: the row's `values` record carries it like any requested column, the
+ *  infix text coming from the binding layer's `MathNode.toInfix` inside the same
+ *  one-request-per-page batch. The formatter is `lib/ruleFormula.ts`; the kinds without a
+ *  left-hand side (algebraic rules, constraints) answer the empty state, and the stored source stays reachable through
  *  the `mathXml` column. */
 export const MATH_FORMULA_COLUMN = 'mathFormula';
 
 /** The item kinds whose objects carry MathML the table shows as the `mathXml` column (the stored
  *  source) and as the `mathFormula` column (the `x = f(...)` form where the kind has a
  *  left-hand side). The set is DERIVED from `lib/ruleFormula.ts`'s coverage list, so the two can
- *  never diverge. The typeset rendering of a formula lives in the inspector's maths section
- *  (task C3, spec section 8 F-MATH). */
+ *  never diverge. The typeset rendering of a formula lives in the inspector's math section. */
 export const MATH_COLUMN_KINDS: ReadonlySet<string> = new Set(FORMULA_BEARING_KINDS);
 
-/** The sensible default set per class (spec section 8 F-TABLES). Keys must name columns the
+/** The default column set per class. Keys must name columns the
  *  manifest (or the special set) actually offers; `defaultVisibleColumns` filters whatever is
  *  not available, so a stale entry degrades instead of breaking. */
 const DEFAULT_TABLE_COLUMNS: Readonly<Record<string, readonly string[]>> = {
@@ -76,7 +71,7 @@ const DEFAULT_TABLE_COLUMNS: Readonly<Record<string, readonly string[]>> = {
   reaction: ['id', 'name', 'reversible', EQUATION_COLUMN, RATE_LAW_COLUMN],
   assignmentRule: ['variable', MATH_FORMULA_COLUMN, 'name'],
   rateRule: ['variable', MATH_FORMULA_COLUMN, 'name'],
-  // No left-hand side: the formula cell would be honestly empty, so the stored source is the
+  // No left-hand side: the formula cell would be empty, so the stored source is the
   // default here (the `mathFormula` column stays available through the column picker).
   algebraicRule: [MATH_XML_COLUMN, 'name'],
   event: ['id', 'name', 'useValuesFromTriggerTime'],
@@ -112,7 +107,7 @@ export function availableColumns(
     columns.push(
       { key: EQUATION_COLUMN, label: 'equation', origin: 'special', typed: false },
       { key: RATE_LAW_COLUMN, label: 'rate law', origin: 'special', typed: false },
-      // The stored MathML source of the kinetic law (gap GAP-1): the rate-law column shows the
+      // The stored MathML source of the kinetic law: the rate-law column shows the
       // infix text by default, and this column keeps the raw source reachable through the column
       // picker — no information is lost by the infix default.
       { key: MATH_XML_COLUMN, label: 'math (stored)', origin: 'special', typed: false },
@@ -144,8 +139,8 @@ export function availableColumns(
   });
 }
 
-/** The per-class default columns a DECLARED package adds (task C8, spec section 8 F-PKG fbc:
- *  "species charge and chemical-formula columns in the species table when fbc is declared").
+/** The per-class default columns a DECLARED package adds (e.g. the species table's charge and
+ *  chemical-formula columns when fbc is declared).
  *  The manifest already offers the columns (its per-member package provenance); this is only the
  *  default-set extension, gated on the declaration scan. */
 const PACKAGE_DEFAULT_COLUMNS: ReadonlyArray<{
@@ -156,7 +151,7 @@ const PACKAGE_DEFAULT_COLUMNS: ReadonlyArray<{
 
 /** The default visible column keys of one item kind: the hand-picked set, filtered to what the
  *  group actually offers; an unknown kind falls back to `id`, `name` and the first core
- *  attributes (the generic view of spec section 8 F-PKG). When the document declares a package
+ *  attributes (the generic view). When the document declares a package
  *  that extends the class's defaults (`PACKAGE_DEFAULT_COLUMNS`), those columns join the set. */
 export function defaultVisibleColumns(
   itemKind: string,
@@ -209,9 +204,9 @@ export function defaultVisibleColumns(
 }
 
 /** `true` when the attribute column may show by default: core attributes always, package
- *  attributes only when the document declares that package (spec section 8 F-INSPECT/F-TABLES;
- *  the declaration source is the outline's namespace scan — API-FINDINGS C1-2, `mathml` is not a
- *  package and `core` is never gated: `lib/packages.ts`). */
+ *  attributes only when the document declares that package (the declaration source is the
+ *  outline's namespace scan; `mathml` is not a package and `core` is never gated:
+ *  `lib/packages.ts`). */
 export function columnVisibleByDefault(
   column: TableColumn,
   declaredPackages: ReadonlySet<string>,

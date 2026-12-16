@@ -1,14 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Self-authored fixture for the workbench's package-object reference tests (task C6).
+<!-- Written for this repository; nothing is copied from another source.
 
-     NOT copied from any third party: a minimal Level 3 Version 1 document declaring the typed
-     `qual` package with two qualitative species and ONE transition whose input and output
-     reference them. It exercises the reference features on PACKAGE objects: the "Used by"
-     sites of `qual:input`/`qual:output` (whose carrying elements live below the transition,
-     not directly in the model), the route form's qualified structural path
-     (`qual:transition[0]` — API-FINDINGS C4-4), and the picker targets of the qual
-     attributes (`refTargetPackage "qual"`). Written for this repository; see
-     web/e2e/fixtures/README.md. -->
+     A minimal Level 3 Version 1 document declaring the typed `qual` package, with two
+     qualitative species and one transition whose input and output name them. It exercises the
+     references of package objects: the sites of `qual:input`/`qual:output` (below the
+     transition, not directly in the model), the qualified structural path in the route
+     (`qual:transition[0]`), and the picker targets of the qual attributes. -->
 <sbml xmlns="http://www.sbml.org/sbml/level3/version1/core"
       xmlns:qual="http://www.sbml.org/sbml/level3/version1/qual/version1"
       qual:required="true" level="3" version="1">

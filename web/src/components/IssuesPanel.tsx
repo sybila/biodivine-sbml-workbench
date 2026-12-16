@@ -1,22 +1,21 @@
 /**
- * The issues panel — the bottom drawer of spec section 8 F-VALIDATE (task C2).
+ * The issues panel — the validation bottom drawer.
  *
- * A labelled region (not a modal dialog: it is a persistent, toggleable drawer, so focus is never
+ * A labeled region (not a modal dialog: it is a persistent, toggleable drawer, so focus is never
  * trapped) holding:
  *
- *  - the severity summary (icon + label + count, never colour alone — spec section 10.3);
+ *  - the severity summary (icon + label + count, never color alone);
  *  - the grouping selector (severity | rule | package) and the three filters (severity, rule,
  *    package — "filter by any of them");
  *  - the issue list, grouped: every issue shows its rule id, the rule-table summary, the message,
  *    a visible kind marking (specification rule vs library lint), the `notValidated` marker with
  *    its inline explanation, and the element as a link that selects it (the inspector and the
- *    table follow — spec section 8 F-VALIDATE);
+ *    table follow);
  *  - the CSV / JSON export of the CURRENT VISIBLE list (the export is exactly what the panel
  *    shows, filters and grouping included).
  *
  * The `unmodelled-package` / `unmodelled-level` lints carry a plain-words explanation
- * (`unmodelledExplanation`), so the panel never claims more coverage than the library has
- * (spec section 10.3: honest UI copy).
+ * (`unmodelledExplanation`), so the panel never claims more coverage than the library has.
  */
 
 import { useEffect, useMemo, useRef } from 'react';
@@ -64,7 +63,7 @@ export function IssuesPanel() {
   const ruleOptions = useMemo(() => distinctRules(issues ?? []), [issues]);
   const packageOptions = useMemo(() => distinctPackages(issues ?? []), [issues]);
 
-  /** Scroll the F8-selected issue into view (spec section 7.2: F8 = next issue). */
+  /** Scroll the F8-selected issue (F8 = next issue) into view. */
   const listRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (activeIssueIndex === null) {

@@ -1,22 +1,19 @@
 /**
- * The save-to-disk helpers (workbench spec, section 8 F-SAVE; task C4 part 2).
- *
- * "Download as `.xml` with the original filename (or `model.xml`). The first time per session, a
- * notice explains that the formatting inside tags may change (attribute order, line breaks inside
- * tags) while the content is preserved. Use the File System Access API where available (Chromium)
- * for 'Save' back to the same file, and fall back to download elsewhere."
+ * The save-to-disk helpers. A save downloads `.xml` with the original filename (or `model.xml`);
+ * the first time per session, a notice explains that the formatting inside tags may change
+ * (attribute order, line breaks inside tags) while the content is preserved. Where the File
+ * System Access API is available (Chromium), "Save" writes back to the same file.
  *
  * This module holds the file-side of that: the filename rules, the once-per-session notice flag
- * (sessionStorage — per tab session, so a fresh browser context sees the notice again; decision
- * D27), and the two write paths (File System Access API when the browser offers it, anchor
+ * (sessionStorage — per tab session, so a fresh browser context sees the notice again), and the
+ * two write paths (File System Access API when the browser offers it, anchor
  * download otherwise). The save *flow* (notice dialog, dirty-marker reset) lives in the store,
  * which is what the unit and e2e tests drive.
  *
  * The File System Access API is deliberately NOT cached at module load: the feature detection
  * runs at save time, so a test (or a browser without the API) can swap `showSaveFilePicker`
  * before the click. The types are declared here rather than pulled in — TypeScript 5.9's DOM lib
- * does not include `showSaveFilePicker`, and the workbench only needs the two methods it uses
- * (decision D27).
+ * does not include `showSaveFilePicker`, and the workbench only needs the two methods it uses.
  */
 
 import { downloadTextFile } from './download';
@@ -30,7 +27,7 @@ export type SaveOutcome =
   | { kind: 'cancelled' }
   | { kind: 'error'; message: string };
 
-/** The sessionStorage key of the once-per-session formatting notice (decision D27). */
+/** The sessionStorage key of the once-per-session formatting notice. */
 export const SAVE_NOTICE_SESSION_KEY = 'sbml-workbench:save-notice-shown';
 
 /** `true` when the formatting-change notice has already been acknowledged in this tab session.
@@ -53,11 +50,11 @@ export function markSaveNoticeSeen(): void {
   }
 }
 
-/** The filename a save suggests for a document: the name the open path remembered (decision
- *  D27 — the file picker and the gallery remember it; drag-and-drop and paste do not), or
- *  `model.xml`. A remembered name keeps its `.xml`/`.sbml` extension; any other name gets `.xml`
- *  appended (the spec's "download as `.xml`"); path separators and control characters are
- *  stripped, and a name that sanitises to nothing falls back to `model.xml`. */
+/** The filename a save suggests for a document: the name the open path remembered (the file
+ *  picker and the gallery remember it; drag-and-drop and paste do not), or `model.xml`. A
+ *  remembered name keeps its `.xml`/`.sbml` extension; any other name gets `.xml` appended; path
+ *  separators and control characters are stripped, and a name that sanitizes to nothing falls
+ *  back to `model.xml`. */
 export function saveFileNameFor(saveFileName: string | null): string {
   const raw = (saveFileName ?? '').trim();
   if (raw.length === 0) {
@@ -120,7 +117,7 @@ function isAbortError(error: unknown): boolean {
 }
 
 /** Writes `xml` to disk under `suggestedName`: the File System Access picker when the browser
- *  offers it (the spec's "Save back to the same file" path — the handle's own name then updates
+ *  offers it (saving back to the same file — the handle's own name then updates
  *  the remembered filename so the next save suggests it again), the anchor download otherwise. A
  *  picker failure that is not a user cancellation falls back to the download, so a save never
  *  fails merely because the picker did. */

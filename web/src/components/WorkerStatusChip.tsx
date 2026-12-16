@@ -1,6 +1,6 @@
 /**
- * The worker status chip: the supervisor's lifecycle state, with an icon and a label (colour is
- * never the only carrier of meaning, spec section 10.3).
+ * The worker status chip: the supervisor's lifecycle state, with an icon and a label (color is
+ * never the only carrier of meaning).
  */
 
 import styles from './components.module.css';

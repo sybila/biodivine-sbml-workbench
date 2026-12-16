@@ -1,10 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  Self-authored fixture (task C1A): a minimal SBML Level 3 Version 1 document that declares the
-  typed `qual` package and contains one qualitative species. It exercises the navigator's
-  package section (which appears only when the document declares the package) without bundling a
-  third-party model — no licence chain is needed because nothing was copied. Written for this
-  repository; see web/e2e/fixtures/README.md.
+  Written for this repository; nothing is copied from another source.
+  A minimal Level 3 Version 1 document declaring the typed `qual` package with one qualitative
+  species; the navigator shows a package section only for a declared package.
 -->
 <sbml xmlns="http://www.sbml.org/sbml/level3/version1/core" xmlns:qual="http://www.sbml.org/sbml/level3/version1/qual/version1" qual:required="false" level="3" version="1">
   <model id="qualMinimal">

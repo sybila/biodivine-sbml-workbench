@@ -1,13 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  Self-authored fixture (task C1B): a WELL-FORMED, readable SBML document whose attribute VALUES
-  are malformed. It exists to prove the workbench's core "read a broken document" behaviour
-  (spec section 8 F-INSPECT): a typed getter throws `SbmlValueError` for `initialAmount="oops"`
-  and `hasOnlySubstanceUnits="perhaps"`, and the app must show those two fields raw with a red
-  marker and the parse error, while the rest of the species (and the other objects) stay fully
-  usable. Well-formed XML on purpose — the C1A `malformed_attributes.xml` fixture is a *parse*
-  error and never reaches the inspector. Provenance: written for this repository; see
-  web/e2e/fixtures/README.md.
+  Written for this repository; nothing is copied from another source.
+  A well-formed document whose attribute values are malformed: the typed getters throw
+  `SbmlValueError` for `initialAmount="oops"` and `hasOnlySubstanceUnits="perhaps"`, and the app
+  must show those two fields raw and correctable while the rest of the objects stay usable.
+  (`malformed_attributes.xml` covers the other case, a document that does not parse.)
 -->
 <sbml xmlns="http://www.sbml.org/sbml/level3/version2/core" level="3" version="2">
   <model id="brokenValues">

@@ -1,7 +1,6 @@
 /**
- * The formula display e2e (task C3 acceptance; workbench spec section 8 F-MATH, display half):
- * "kinetic laws and rules in at least two example fixtures render as typeset MathML in the
- * inspector with no console errors".
+ * The formula display e2e: kinetic laws and rules in at least two example fixtures render as
+ * typeset MathML in the inspector with no console errors.
  *
  * Fixtures and targets (verified against the files before writing the assertions):
  *
@@ -10,14 +9,14 @@
  *  - cholesterol's `reaction_1` kinetic law is `k1 * species_1` — an `mrow` with the `×` glyph;
  *  - Mukandavire2020's `Susceptible_to_Exposed` kinetic law calls the model-defined function
  *    `Rate_Law_for_reaction` — the ci-operator call form. The test FIRST asserts the fixture
- *    actually contains `<math>` content (count > 0 read from the file), per the honesty
- *    condition: a fixture without formulas must not be used to "prove" rendering.
+ *    actually contains `<math>` content (count > 0 read from the file): a
+ *    fixture without formulas must not be used to "prove" rendering.
  *
  * Also covered: the not-representable fallback on the self-authored `math_fallbacks_selfauthored`
  * fixture (the `<semantics>`, `<gcd/>` and `rational`-`cn` rules show the raw XML with the
  * worker's explanation, while the rest of the inspector keeps working — failure isolation), the
  * representable control rule on the same fixture, the label-mode toggle (names ↔ ids, the store
- * setting the renderer reads), and the disabled infix placeholder (C5).
+ * setting the renderer reads), and the infix editor control.
  */
 
 import { test, expect, type Page } from '@playwright/test';
@@ -46,7 +45,7 @@ async function openFile(page: Page, path: string): Promise<void> {
 }
 
 /** Navigates by assigning the hash (the same thing pasting a URL does; the store's hashchange
- *  listener moves the route — spec section 7.2: selection is linkable). */
+ *  listener moves the route — selection is linkable). */
 async function gotoHash(page: Page, hash: string): Promise<void> {
   await page.evaluate((value) => {
     window.location.hash = value;
@@ -69,7 +68,7 @@ async function openMathField(page: Page, field: string) {
   return details;
 }
 
-test.describe('F-MATH display (spec section 8): typeset formulas in the inspector', () => {
+test.describe('math display: typeset formulas in the inspector', () => {
   test('a cholesterol rule with divide and exp renders as MathML, with no console errors', async ({
     page,
   }) => {
@@ -120,7 +119,7 @@ test.describe('F-MATH display (spec section 8): typeset formulas in the inspecto
   test('the second bundled example renders too — after proving it HAS formulas', async ({
     page,
   }) => {
-    // Honesty condition (the advisor's): assert the fixture actually contains <math> content
+    // Assert the fixture actually contains <math> content
     // BEFORE asserting rendered MathML for it.
     const text = readFileSync(resolve(EXAMPLES, 'Mukandavire2020.xml'), 'utf8');
     const mathCount = (text.match(/<math[\s>]/g) ?? []).length;
@@ -151,7 +150,7 @@ test.describe('F-MATH display (spec section 8): typeset formulas in the inspecto
   });
 });
 
-test.describe('F-MATH fallbacks and controls (spec section 8): the self-authored fixture', () => {
+test.describe('math fallbacks and controls: the self-authored fixture', () => {
   test('an unrepresentable formula shows the raw XML with the explanation; the rest of the inspector keeps working', async ({
     page,
   }) => {
@@ -218,7 +217,7 @@ test.describe('F-MATH fallbacks and controls (spec section 8): the self-authored
     expect(errors, `console errors: ${errors.join(' | ')}`).toHaveLength(0);
   });
 
-  test('the raw-XML view shows the stored source, and the infix control opens the C5 editor for a lossless formula', async ({
+  test('the raw-XML view shows the stored source, and the infix control opens the editor for a lossless formula', async ({
     page,
   }) => {
     const errors = collectErrors(page);
@@ -234,8 +233,8 @@ test.describe('F-MATH fallbacks and controls (spec section 8): the self-authored
     await details.getByRole('button', { name: 'Typeset' }).click();
     await expect(details.getByTestId('math-rendered')).toBeVisible();
 
-    // Task C5: the infix control is live — this formula (`p1 + 1`) is losslessly editable, so
-    // the button opens the CodeMirror editor seeded with the A3 verdict's text.
+    // This formula (`p1 + 1`) is losslessly editable, so the infix control opens the CodeMirror
+    // editor seeded with the formula's infix text.
     const infix = details.getByTestId('math-infix-button');
     await expect(infix).toBeEnabled();
     await infix.click();

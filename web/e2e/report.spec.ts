@@ -1,8 +1,7 @@
 /**
- * The self-contained HTML model report e2e suite (task C10.3.2 acceptance; workbench spec
- * section 8 F-SAVE P2, decision D67).
+ * The self-contained HTML model report e2e suite.
  *
- * The load-bearing assertions, per the advisor's conditions:
+ * The load-bearing assertions:
  *
  *  - **self-containedness, specifically** — the downloaded file is parsed and asserted to carry
  *    no loadable external reference: no `<script>`/`<link>`/`<iframe>`/`<object>`/`<embed>`
@@ -47,7 +46,7 @@ async function openViaPicker(page: Page, path: string): Promise<void> {
   await expect(page.getByTestId('summary-level')).toBeVisible({ timeout: 20_000 });
 }
 
-/** Waits for the automatic validation (debounced 400 ms, spec section 8 F-VALIDATE) to have
+/** Waits for the automatic validation (debounced 400 ms) to have
  *  produced its results, so the export reads the settled issue list — the status bar's summary
  *  is the app's own "validation answered" signal. */
 async function waitValidationSettled(page: Page, text: string): Promise<void> {
@@ -70,12 +69,12 @@ async function exportReport(page: Page): Promise<{ download: Download; text: str
   return { download, text: readFileSync(path as string, 'utf8') };
 }
 
-/** The self-containedness assertions on the report's TEXT (the advisor's "specific" condition).
+/** The self-containedness assertions on the report's TEXT.
  *  Model-sourced strings are escaped, so a raw `<` or a raw `="` can only come from generated
  *  markup — which is exactly what this checks tag by tag. */
 function assertSelfContained(html: string): void {
   const lower = html.toLowerCase();
-  // No executable or linkable elements at all — the report carries NO JavaScript (decision D67).
+  // No executable or linkable elements at all — the report carries NO JavaScript.
   expect(lower).not.toContain('<script');
   expect(lower).not.toContain('<link');
   expect(lower).not.toContain('<iframe');
@@ -86,7 +85,7 @@ function assertSelfContained(html: string): void {
   expect(lower).not.toContain('@import');
   expect(lower).not.toContain('srcset');
   // Walk the REAL tags (escaped model text carries no raw `<`, so every match is generated
-  // markup or sanitised-note output): no loadable attribute, no event handler, and every href
+  // markup or sanitized-note output): no loadable attribute, no event handler, and every href
   // sits on an anchor.
   const tags = html.match(/<[a-zA-Z][^>]*>/g) ?? [];
   expect(tags.length).toBeGreaterThan(0);
@@ -104,7 +103,7 @@ function assertSelfContained(html: string): void {
   expect(html).toContain('<meta charset="utf-8">');
 }
 
-test.describe('F-SAVE P2: the self-contained HTML model report (task C10.3.2)', () => {
+test.describe('the self-contained HTML model report', () => {
   test('the hostile fixture exports a self-contained file whose payloads appear only escaped', async ({
     page,
   }) => {
@@ -119,7 +118,7 @@ test.describe('F-SAVE P2: the self-contained HTML model report (task C10.3.2)', 
       /^report_hostile_selfauthored-report-rev\d+\.html$/,
     );
 
-    // 1. Self-containedness (the specific parse-and-assert condition).
+    // 1. Self-containedness, parsed and asserted tag by tag.
     assertSelfContained(text);
 
     // 2. The hostile payloads appear ONLY in escaped form.
@@ -127,7 +126,7 @@ test.describe('F-SAVE P2: the self-contained HTML model report (task C10.3.2)', 
     expect(text).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
     expect(text).toContain('&lt;iframe');
     expect(text).toContain('&lt;img src=x onerror=alert(1)&gt;');
-    // The malicious notes were SANITISED (decision D67): the payload is gone, the content stays.
+    // The malicious notes were SANITIZED: the payload is gone, the content stays.
     // (`onerror` DOES appear elsewhere — as ESCAPED text of the hostile dc:creator — which is
     // inert; the tag walk above is what proves no event-handler ATTRIBUTE survives anywhere.)
     expect(text.toLowerCase()).not.toContain('__reportxss');
@@ -181,7 +180,7 @@ test.describe('F-SAVE P2: the self-contained HTML model report (task C10.3.2)', 
     const { download, text } = await exportReport(page);
     expect(download.suggestedFilename()).toMatch(/^document-report-rev\d+\.html$/);
     assertSelfContained(text);
-    // The honest copy rail (spec sections 10.3 and 8 F-VALIDATE): never "valid".
+    // The honest copy rule: never "valid".
     expect(text).toContain('No issues found by the checks this library implements.');
     expect(text).not.toMatch(/\bis valid\b/i);
     // The blank model's own facts: one compartment, level 3.

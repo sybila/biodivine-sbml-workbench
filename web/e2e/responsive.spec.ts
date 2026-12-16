@@ -1,6 +1,6 @@
 /**
- * The responsive single-column layout (task C9 polish; workbench spec section 7.1: "A three-pane
- * desktop layout, with a single column and tab switching below 900 px").
+ * The responsive single-column layout: three panes on the desktop, a single column with tab
+ * switching below 900 px.
  *
  * Below 900 px the pane tab bar appears and exactly ONE pane shows at a time (the shell's
  * `data-tab` attribute drives it); at desktop width the three panes show side by side and the tab

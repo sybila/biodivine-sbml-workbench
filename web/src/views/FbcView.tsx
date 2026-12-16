@@ -1,16 +1,16 @@
 /**
- * The fbc package view (task C8; workbench spec section 8 F-PKG, fbc item): the flux bounds
+ * The fbc package view: the flux bounds
  * table with the bound parameters RESOLVED to values, the objectives with their coefficients,
  * the gene products, and the gene-product associations rendered as readable boolean expressions
- * (`b3916 or (b1723 and b0001)` — the spec's own example shape; the parser/printer is the pure
+ * (`b3916 or (b1723 and b0001)`; the parser/printer is the pure
  * `lib/geneAssociations.ts`).
  *
- * The data is the `read.fbc` structural walk (decision D39; `lib/fbcWalk.ts`): every value
+ * The data is the `read.fbc` structural walk (`lib/fbcWalk.ts`): every value
  * crosses as the STORED text. The view parses what it can display (numbers, booleans) and shows
- * what it cannot raw with a red ⚠ marker and the parse complaint (the C1B malformed-value
- * pattern). This is the "read a broken document" showcase the library's own
- * `unreadable_attributes` fixture motivates: a malformed coefficient, charge or bound value
- * renders as raw text in its cell — the view stays usable and the console stays clean.
+ * what it cannot raw with a red ⚠ marker and the parse complaint. This is the "read a broken
+ * document" showcase the library's own `unreadable_attributes` fixture motivates: a malformed
+ * coefficient, charge or bound value renders as raw text in its cell — the view stays usable and
+ * the console stays clean.
  *
  * The species charge / chemical-formula columns live in the COMPONENT SPECIES TABLE (the
  * manifest-driven columns, extended per class when fbc is declared — `lib/tableColumns.ts`);
@@ -48,8 +48,8 @@ function NumberCell({ raw }: { raw: string | null }): React.ReactElement {
   );
 }
 
-/** One flux bound cell: the resolved VALUE first (the spec's "resolved to values"), the parameter
- *  sid as secondary text; an unresolved sid is shown as stored with an honest marker. */
+/** One flux bound cell: the resolved VALUE first, the parameter sid as secondary text; an
+ *  unresolved sid is shown as stored with a marker. */
 function BoundCell({ bound }: { bound: FluxBoundData }): React.ReactElement {
   if (bound.sid === null) {
     return <span className={styles.empty}>no bound stated</span>;

@@ -1,5 +1,5 @@
 /**
- * The document-outline logic (workbench spec, sections 7.1 and 8 F-OVERVIEW; task C1).
+ * The document-outline logic (the navigator and the overview).
  *
  * This module is **pure**: it walks a minimal element-tree interface and computes the navigator's
  * facts — the component groups with their counts, the object index the identifier search runs
@@ -9,7 +9,7 @@
  * its counts to the library's typed list lengths, so the numbers the UI shows cannot drift from
  * the numbers the library reports.
  *
- * Why a structural walk and not the typed lists (decision D9 in `docs/DECISIONS.md`): the walk
+ * Why a structural walk and not the typed lists: the walk
  * answers for every document the library reads — including the ones whose level it does not
  * model, where no typed model resolves at all — and it is the only source that also sees the
  * untyped packages' containers. The counts of a well-formed document are the list lengths; the
@@ -42,17 +42,17 @@ export interface OutlineElement {
   /** The element's namespace URI (the empty string when it is in none). */
   namespaceUri(): string;
   /** A stable identifier of the element while the document is live (the wasm layer's node id):
-   *  the worker registers handles by it (spec section 4.4). The outline walk itself does not
+   *  the worker registers handles by it. The outline walk itself does not
    *  read it; it is part of the interface so index entries can carry handle-ready elements. */
   nodeId(): string;
   /** The parent element, or `undefined` for the root. Optional: the outline walk does not need
-   *  it; the inspector reads of task C1B do. The wasm `XmlElement` satisfies it. */
+   *  it; the inspector reads do. The wasm `XmlElement` satisfies it. */
   parent?(): OutlineElement | undefined;
   /** The element's position among its parent's ELEMENT children (the wasm layer's node index —
    *  the one the structural path carries), or `undefined` for the root. Optional for the same
-   *  reason as `parent`; the inspector's reordering controls of task C10.3.1 read it. */
+   *  reason as `parent`; the inspector's reordering controls read it. */
   indexInParent?(): number | undefined;
-  /** Dispatch to the element's typed wrapper class (spec section 5.2), or `undefined` for an
+  /** Dispatch to the element's typed wrapper class, or `undefined` for an
    *  untyped element; throws the binding layer's error when the element was freed. Optional for
    *  the same reason as `parent`. */
   typed?(): unknown;
@@ -76,7 +76,7 @@ export interface ObjectIndexEntry {
   /** The live element (worker side); the search turns it into rows with handles. */
   element: OutlineElement;
   /** Set when the entry comes from a `comp` model definition rather than the top-level model
-   *  (task C6, API-FINDINGS B2-4): the definition's structural path. The component tables
+   *  the definition's structural path. The component tables
    *  (`read.list`) stay model-scoped so their row count matches the navigator's group count; the
    *  search, the formula scope and the reference owners reach the definition entries through
    *  this marker. */
@@ -85,7 +85,7 @@ export interface ObjectIndexEntry {
 
 /** The manifest-style `js` name of a list: the XML name without the `listOf` prefix, first letter
  *  lower-case (`listOfSpecies` → `species`, `listOfCompartments` → `compartments`). The manifest
- *  states the same convention (A2); the manifest's own `js` values win when they are known. */
+ *  states the same convention; the manifest's own `js` values win when they are known. */
 export function listJsName(listName: string): string {
   const bare = listName.startsWith('listOf') ? listName.slice('listOf'.length) : listName;
   return bare.charAt(0).toLowerCase() + bare.slice(1);
@@ -105,7 +105,7 @@ function isListOf(localName: string): boolean {
  * The `id`/`name`/`metaid` of an element, reading namespaced attributes too. Core attributes are
  * unqualified, but a package qualifies its own identifiers (`qual:id` in the qual fixture), and
  * the unqualified `element.attribute('id')` answers `undefined` for them — the object index and
- * the tables' rows would then show no identifier at all for package objects (task C1B). The
+ * the tables' rows would then show no identifier at all for package objects. The
  * fallback scans the element's full attribute list for the local name.
  */
 export function identifierOf(
@@ -173,8 +173,7 @@ export function buildGroups(
  *  search simply cannot match one by identifier. A depth-first descent through nested `model`
  *  elements lets `comp` submodels join the index too.
  *
- *  The `comp` package's **model definitions** join the index as well (task C6, API-FINDINGS
- *  B2-4): the library's reference scan and rename walk the model AND the root's
+ *  The `comp` package's **model definitions** join the index as well: the library's reference scan and rename walk the model AND the root's
  *  `comp:listOfModelDefinitions` subtree, so an index that stopped at the model would miss
  *  exactly the objects the reference features talk about (the `p80` parameter of a
  *  `comp:modelDefinition` is referenced by a `rateRule` inside the definition). Each
@@ -243,7 +242,7 @@ export function buildObjectIndex(root: OutlineElement): ObjectIndexEntry[] {
 /* -------------------------------------------------------------------------------------------- */
 
 /** The model's `<notes>` subtree as XML text, or `null`. The raw subtree (wrapper included) is
- *  returned; the UI sanitises and renders it with DOMPurify (spec section 10.3). */
+ *  returned; the UI sanitizes and renders it with DOMPurify. */
 export function extractNotesXml(model: OutlineElement | null): string | null {
   if (model === null) {
     return null;
@@ -258,7 +257,7 @@ export function extractNotesXml(model: OutlineElement | null): string | null {
 
 /** RDF structural elements: not qualifiers themselves. `annotation` is the container element the
  *  workbench looks for; when a document writes its qualifiers directly under it (no `rdf:RDF`
- *  wrapper), the container must not become the qualifier (task C1B). */
+ *  wrapper), the container must not become the qualifier. */
 const RDF_STRUCTURAL = new Set([
   'RDF',
   'Description',
@@ -274,7 +273,7 @@ const RDF_STRUCTURAL = new Set([
   'parseType',
 ]);
 
-/** Dublin Core term names the overview reads as creators and dates (spec section 8 F-OVERVIEW). */
+/** Dublin Core term names the overview reads as creators and dates. */
 const ANNOTATION_TEXT_TERMS = new Set(['creator', 'date', 'created', 'modified', 'issued']);
 
 /** The annotation statements of the model: every qualifier element with a resource somewhere
@@ -302,7 +301,7 @@ export function extractAnnotation(model: OutlineElement | null): {
   }
 
   /** An attribute read by LOCAL name, namespaced or not: `rdf:resource` and `rdf:about` are
-   *  qualified attributes, and the unqualified read answers `undefined` for them (task C1B). */
+   *  qualified attributes, and the unqualified read answers `undefined` for them. */
   const attributeByLocalName = (element: OutlineElement, localName: string): string | undefined => {
     const direct = element.attribute(localName);
     if (direct !== undefined) {
@@ -343,7 +342,7 @@ export function extractAnnotation(model: OutlineElement | null): {
     if (nextQualifier === null && !RDF_STRUCTURAL.has(name)) {
       nextQualifier = name;
       // The qualifier element's own namespace is what tells `bqbiol:isDescribedBy` from
-      // `bqmodel:isAbout` and plain RDF apart (task C1B's annotation parsing).
+      // `bqmodel:isAbout` and plain RDF apart.
       nextNamespace = element.namespaceUri();
     }
 
@@ -399,7 +398,7 @@ export function buildPackageAtlas(manifest: unknown[]): PackageAtlas {
     if (packageName === null) {
       continue;
     }
-    // `mathml` is not an SBML package (A2, `lib/packages.ts`): it never gates a declaration.
+    // `mathml` is not an SBML package (`lib/packages.ts`): it never gates a declaration.
     if (packageName !== 'mathml') {
       const element = asRecord(record.element);
       const namespaces = element?.['namespaces'];
@@ -528,21 +527,21 @@ export function declarationsFromRoot(root: OutlineElement): Array<{ prefix: stri
   return out;
 }
 
-/** The untyped-package URL patterns (render, spatial — spec section 1.2: untyped in the library,
- *  shown as raw XML only). Matched against sbml.org package URLs. */
+/** The untyped-package URL patterns (render, spatial — untyped in the library, shown as raw XML
+ *  only). Matched against sbml.org package URLs. */
 const UNTYPED_PACKAGE_URL =
   /sbml\.org\/sbml\/level[0-9]+(?:\/version[0-9]+)?\/(render|spatial)(\/version[0-9]+)?$/;
 
 /** The untyped package name (render, spatial) of a namespace URL, or `null` when the URL is not
- *  one of the two untyped packages (task C8 part 2: the raw-XML sections of F-PKG). The single
+ *  one of the two untyped packages (which get raw-XML sections). The single
  *  spelling both the declaration classification and the unmodelled-package walk use. */
 export function untypedPackageOfUrl(url: string): 'render' | 'spatial' | null {
   const match = UNTYPED_PACKAGE_URL.exec(url);
   return match === null ? null : (match[1] as 'render' | 'spatial');
 }
 
-/** Classifies one namespace declaration for the navigator's package badges (spec section 7.1:
- *  "a badge saying whether the package is typed, untyped/raw, or not modelled"). */
+/** Classifies one namespace declaration for the navigator's package badges (typed, untyped/raw,
+ *  or not modeled). */
 export function classifyDeclaration(
   url: string,
   atlas: PackageAtlas,
@@ -561,7 +560,7 @@ export function classifyDeclaration(
 }
 
 /* -------------------------------------------------------------------------------------------- */
-/* The identifier search (spec section 7.1; decision D10: a subsequence match, no dependency)    */
+/* The identifier search (a subsequence match, no dependency)                                    */
 /* -------------------------------------------------------------------------------------------- */
 
 /** `true` when every character of `needle` appears in `haystack` in order (case-insensitive). */
@@ -584,8 +583,8 @@ export interface SearchHit {
 }
 
 /** Runs the search over the index: a match is a case-insensitive substring of the id, the name
- *  or the metaid; a weaker second tier accepts a subsequence (the "fuzzy" of spec section 7.1,
- *  implemented without a dependency — decision D10). Substring hits rank first, then document
+ *  or the metaid; a weaker second tier accepts a subsequence (a "fuzzy" match without a
+ *  dependency). Substring hits rank first, then document
  *  order. An empty query matches nothing. */
 export function searchEntries(
   entries: ObjectIndexEntry[],

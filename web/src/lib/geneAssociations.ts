@@ -1,7 +1,6 @@
 /**
- * The fbc gene-product association language: a pure parser and printer (task C8; workbench spec
- * section 8 F-PKG, fbc item: "gene products, with gene-product associations rendered as a
- * readable boolean expression (`b3916 or (b1723 and b0001)`)").
+ * The fbc gene-product association language: a pure parser and printer, so the fbc view renders
+ * an association as a readable boolean expression (`b3916 or (b1723 and b0001)`).
  *
  * The stored form is an XML tree of `<fbc:geneProductRef>`, `<fbc:and>` and `<fbc:or>` elements
  * under a reaction's `<fbc:geneProductAssociation>`. {@link parseGeneAssociation} turns that tree
@@ -14,18 +13,17 @@
  * parser cannot read — a container with zero or two expressions, an unknown child element, an
  * empty `and`/`or`, a ref without its `geneProduct` attribute — answers `null`, and the caller
  * shows the stored XML instead. A malformed association therefore degrades to the raw view; it
- * never crashes the fbc view and never renders a wrong expression (the "read a broken document"
- * rule, spec §1).
+ * never crashes the fbc view and never renders a wrong expression.
  *
- * The printer's parentheses follow one rule: **a child is parenthesised when its kind differs
+ * The printer's parentheses follow one rule: **a child is parenthesized when its kind differs
  * from its parent's** — `and` binds tighter than `or` in the printed form, so an `and` under an
- * `or` reads `a or (b and c)` (the spec's own example shape) while same-kind children stay flat
+ * `or` reads `a or (b and c)` while same-kind children stay flat
  * (`a and b and c`, `a or b or c`). The unit tests pin this against the library fixture's three
  * associations plus the crafted cases.
  *
  * Attribute reading is namespace-tolerant on purpose: the package qualifies its own attributes
  * (`fbc:geneProduct`), and an unqualified attribute read cannot see them — the parser scans the
- * element's attributes by LOCAL name, the `identifierOf`/layout-walk pattern (API-FINDINGS C1B).
+ * element's attributes by LOCAL name, the `identifierOf`/layout-walk pattern.
  */
 
 /* -------------------------------------------------------------------------------------------- */
@@ -121,8 +119,8 @@ export function parseGeneAssociation(
 
 /** Prints the AST as a readable boolean expression. `displayName` maps a gene-product id to the
  *  text shown for it (the fbc view passes the label when the product carries one, the id
- *  otherwise — the spec's example shows the labels: `b3916 or (b1723 and b0001)`). A child is
- *  parenthesised when its kind differs from its parent's (the module doc's one rule). */
+ *  otherwise: `b3916 or (b1723 and b0001)`). A child is parenthesized when its kind differs from
+ *  its parent's (the module doc's one rule). */
 export function formatGeneAssociation(
   node: GeneAssociationNode,
   displayName: (geneProduct: string) => string,

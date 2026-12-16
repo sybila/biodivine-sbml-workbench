@@ -1,17 +1,13 @@
 /**
- * The notes editor (workbench spec, section 8 F-EDIT "Edit notes (P1)"; task C9).
- *
- * The spec allows two shapes — "a minimal rich-text editor that produces valid XHTML in the
- * XHTML namespace, or a plain textarea for XHTML source with live preview". This is the LIGHTER
- * allowed shape (decision D45): a plain textarea holding the `<notes>` CONTENT as XHTML source,
- * with a live preview of what the browser will render. The preview is DOMPurify-sanitised with
- * the same `lib/sanitize` rules as the read-only rendering — an unsanitised note is never
- * inserted, not even as a preview (spec section 10.3).
+ * The notes editor: a plain textarea holding the `<notes>` CONTENT as XHTML source (no rich-text
+ * dependency, and the XHTML written is exactly the XHTML stored), with a live preview of what the
+ * browser will render. The preview is DOMPurify-sanitized with the same `lib/sanitize` rules as
+ * the read-only rendering — an unsanitized note is never inserted, not even as a preview.
  *
  * Apply is ONE transaction (`edit.setNotes` → one history entry; undo restores the previous
- * notes in one step). The stored bytes are the source as written — sanitising happens at RENDER
+ * notes in one step). The stored bytes are the source as written — sanitizing happens at RENDER
  * time, never on the store — so the round trip is the library's own: the helper puts unqualified
- * elements in the XHTML namespace, and serialise → re-open → serialise leaves the content
+ * elements in the XHTML namespace, and serialize → re-open → serialize leaves the content
  * byte-stable (pinned by `tests/workerSetNotes.test.ts`).
  *
  * A source that is not well-formed XML is refused by the worker with the parser's message, shown
@@ -23,7 +19,7 @@ import styles from './components.module.css';
 import { useWorkbench } from '../state/store';
 import { sanitizeNotes } from '../lib/sanitize';
 
-/** Strips the `<notes>` wrapper from the serialised notes element, leaving its content — the
+/** Strips the `<notes>` wrapper from the serialized notes element, leaving its content — the
  *  source the textarea starts from. `null` (no notes yet) yields ''. */
 export function notesContentOf(notesXml: string | null): string {
   if (notesXml === null) {
@@ -32,7 +28,7 @@ export function notesContentOf(notesXml: string | null): string {
   const open = notesXml.indexOf('>');
   const close = notesXml.lastIndexOf('</notes>');
   if (open === -1 || close === -1 || close < open) {
-    // Not the shape we expect (it always is — the worker serialises the element): show it whole
+    // Not the shape we expect (it always is — the worker serializes the element): show it whole
     // rather than lose it.
     return notesXml;
   }
@@ -88,8 +84,8 @@ export function NotesEditor({
         onChange={(event) => setSource(event.target.value)}
       />
       <div aria-label="Notes preview" data-testid="notes-preview">
-        {/* The preview goes through the SAME sanitiser as the read-only rendering: an unsanitised
-            note is never inserted, not even here (spec section 10.3). */}
+        {/* The preview goes through the SAME sanitizer as the read-only rendering: an unsanitized
+            note is never inserted, not even here. */}
         <div className={styles.notes} dangerouslySetInnerHTML={{ __html: sanitizeNotes(source) }} />
       </div>
       {error !== null ? (

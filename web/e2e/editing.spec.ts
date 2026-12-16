@@ -1,24 +1,21 @@
 /**
- * The editing e2e suite (task C4 part 1 acceptance criteria; workbench spec sections 4.6 and 8
- * F-EDIT).
+ * The editing e2e suite.
  *
- *  - **the AC cycle** — create a species, create a reaction referencing it, delete the reaction,
- *    undo, redo: the document serialisation matches at each step (compared byte-for-byte through
- *    the `window.sbmlWorkbench` console handle — the read-only subset of F-SHOWCASE's developer
- *    handle that landed with this task, and the oracle the AC needs), and the CREATE actions
- *    introduce no validation issues. The advisor's scoping condition is honoured explicitly: the
- *    baseline is stated (a fresh blank model reports "no issues found by the checks this library
- *    implements" — zero issues), and every create must leave that state untouched. The
- *    kinetic-law-from-infix half of the AC's create clause is task C5's (noted in PROGRESS.md);
- *    a reaction without a kinetic law validates cleanly, so the cycle does not need it.
+ *  - **the editing cycle** — create a species, create a reaction referencing it, delete the
+ *    reaction, undo, redo: the document serialization matches at each step (compared
+ *    byte-for-byte through the read-only `window.sbmlWorkbench` console handle), and the CREATE
+ *    actions introduce no validation issues. The baseline is stated explicitly (a fresh blank
+ *    model reports "no issues found by the checks this library implements" — zero issues), and
+ *    every create must leave that state untouched. A reaction without a kinetic law validates
+ *    cleanly, so the cycle needs no kinetic law (the formula editing suite covers those).
  *  - **the stale-selection guard** — select the created object, undo its creation: the UI lands
- *    on a clean overview state with zero console errors (the advisor's condition).
+ *    on a clean overview state with zero console errors.
  *  - **the 20517 repair** — the library README's example (a compartment missing `constant`)
- *    repaired through the inspector's form clears the rule (spec section 9.1 row 9's AC).
+ *    repaired through the inspector's form clears the rule.
  *  - **the dirty marker and the close guard** — the title/tab marker appears after an edit and
- *    the `beforeunload` handler is registered and exercised (the method is recorded in the
- *    TASK-LOG block: Playwright cannot show the native prompt headless, so the test verifies the
- *    handler's registration AND calls it with a synthetic event, asserting the signal it sets).
+ *    the `beforeunload` handler is registered and exercised: Playwright cannot show the native
+ *    prompt headless, so the test verifies the handler's registration AND calls it with a
+ *    synthetic event, asserting the signal it sets.
  *
  * Every test also asserts ZERO console errors (the strict pattern of `inspectSweep.spec.ts`).
  */
@@ -41,8 +38,7 @@ function collectErrors(page: Page): string[] {
   return errors;
 }
 
-/** The serialisation oracle: the `window.sbmlWorkbench` console handle (the read-only subset of
- *  spec section 8 F-SHOWCASE's developer handle, landed with task C4 part 1 as the AC's oracle). */
+/** The serialization oracle: the read-only `window.sbmlWorkbench` console handle. */
 async function serialize(page: Page): Promise<string> {
   const xml = await page.evaluate(async () => {
     const handle = window.sbmlWorkbench;
@@ -59,7 +55,7 @@ async function newBlankModel(page: Page): Promise<void> {
   await page.getByTestId('file-menu').click();
   await page.getByTestId('new-document').click();
   await expect(page.getByTestId('summary-model-id')).toHaveText('model_1', { timeout: 20_000 });
-  // The baseline, stated explicitly (the advisor's scoping condition): a fresh blank model
+  // The baseline, stated explicitly: a fresh blank model
   // reports no issues found by the checks this library implements.
   await expect(page.getByTestId('issue-count')).toContainText(
     'No issues found by the checks this library implements.',
@@ -67,8 +63,8 @@ async function newBlankModel(page: Page): Promise<void> {
   );
 }
 
-/** The virtualised table renders no rows until its scroll element is measured (an async
- *  ResizeObserver; it lags seconds under parallel load — the pattern the C2 suite established),
+/** The virtualized table renders no rows until its scroll element is measured (an async
+ *  ResizeObserver; it lags seconds under parallel load),
  *  so every row count waits for the settled state first: a row, the empty note, or the error. */
 async function expectTableSettled(page: Page): Promise<void> {
   const settled = page
@@ -87,7 +83,7 @@ async function createFromOverview(page: Page, kind: string): Promise<void> {
   await expect(page.getByTestId('create-dialog')).toBeVisible();
 }
 
-test.describe('the C4 editing cycle (task GC4A)', () => {
+test.describe('the editing cycle', () => {
   test('create species -> create reaction -> delete -> undo -> redo, serialisation matching at each step', async ({
     page,
   }) => {
@@ -110,9 +106,9 @@ test.describe('the C4 editing cycle (task GC4A)', () => {
     await expect(page.getByTestId('create-dialog')).toBeHidden();
     await expect(page.getByTestId('inspector-kind')).toHaveText('species', { timeout: 20_000 });
     await expect(page.getByTestId('inspector-name')).toHaveCount(0);
-    // The create introduced no issues: the baseline state (zero) holds (the advisor's scoping).
-    // The status bar carries the honest wording (the overview's issue-count lives behind the
-    // object route's table view — decision D16).
+    // The create introduced no issues: the baseline state (zero) holds. The status bar carries
+    // the wording (the object route renders the group's table, so the overview's issue-count is
+    // not on screen).
     await expect(page.getByText(NO_ISSUES).first()).toBeVisible({ timeout: 20_000 });
     const afterSpecies = await serialize(page);
     expect(afterSpecies).not.toBe(baseline);
@@ -135,8 +131,8 @@ test.describe('the C4 editing cycle (task GC4A)', () => {
     expect(afterReaction).toContain('<reaction');
     expect(afterReaction).toContain('species="s1"');
 
-    // --- delete the reaction (task C6: the confirmation lists the references that would be
-    //     left dangling — this one has none, and the dialog says so honestly) ---
+    // --- delete the reaction (the confirmation lists the references that would be left
+    //     dangling — this one has none, and the dialog says so) ---
     await page.getByTestId('delete-object').click();
     await expect(page.getByTestId('confirm-dialog')).toBeVisible();
     await expect(page.getByTestId('delete-dangling-none')).toContainText(
@@ -176,7 +172,7 @@ test.describe('the C4 editing cycle (task GC4A)', () => {
   test('selecting the created object and undoing its creation leaves a usable UI', async ({
     page,
   }) => {
-    // The advisor's stale-handle condition: after an undo re-parses the document, a selection
+    // The stale-handle guard: after an undo re-parses the document, a selection
     // that no longer resolves must clear or re-resolve — here it clears to the overview, with no
     // console errors and no crash.
     const errors = collectErrors(page);
@@ -272,11 +268,11 @@ test.describe('the C4 editing cycle (task GC4A)', () => {
     await page.getByTestId('field-input-name').fill('Test model');
     await page.getByTestId('field-input-name').press('Enter');
 
-    // The dirty marker (spec section 8 F-EDIT: "The window title and tab show a dirty marker").
+    // The dirty marker: the window title and tab show it.
     await expect.poll(async () => page.title()).toMatch(/^● /);
-    // The close guard: the handler is registered AND it sets the signal (the method is recorded
-    // in the TASK-LOG block — Playwright cannot show the native prompt headless, so the test
-    // exercises the handler's own logic instead of the browser chrome).
+    // The close guard: the handler is registered AND it sets the signal (Playwright cannot show
+    // the native prompt headless, so the test exercises the handler's own logic instead of the
+    // browser chrome).
     const guard = await page.evaluate(() => {
       const handler = window.onbeforeunload as ((event: Event) => unknown) | null;
       if (handler === null) {
@@ -294,7 +290,7 @@ test.describe('the C4 editing cycle (task GC4A)', () => {
     expect(guard.prevented).toBe(true);
     expect(guard.returnValue).toContain('not saved');
 
-    // A reload drops the session (autosave is task C9's F-PERSIST) and the title is clean again.
+    // A reload drops the session and the title is clean again.
     await page.reload();
     await expect(page.locator('[data-document-open="no"]')).toBeVisible({ timeout: 20_000 });
     expect(await page.title()).not.toMatch(/^● /);
@@ -318,7 +314,7 @@ test.describe('the C4 editing cycle (task GC4A)', () => {
       timeout: 20_000,
     });
     // The id field carries a valid SId; replacing it with an invalid one and pressing Enter is
-    // refused inline (decision D23: validation on input, an invalid value does not commit).
+    // refused inline (validation on input: an invalid value does not commit).
     const before = await serialize(page);
     await page.getByTestId('field-input-id').fill('9 bad id');
     await page.getByTestId('field-input-id').press('Enter');

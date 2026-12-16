@@ -1,20 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  SELF-AUTHORED fixture (task C10.2.2, labelled per the D4/D11 precedent): no third-party
-  source, no licence chain, nothing downloaded at test time.
-
-  Purpose: pin the honest EMPTY state of the dedicated multi view (`#/package/multi`).
-  The document DECLARES the multi package (xmlns:multi on the root + multi:required="true",
-  the value the package's own rule multi-20103 demands) but carries NO multi content at all:
-  no multi:listOfSpeciesTypes, no species features, no outward binding sites, no compartment
-  type annotations, no ci annotations. The workbench's structural walk answers `present:
-  false` — a fact, never an error — and the view says so plainly instead of inventing claims.
-
-  Known and intended: declaring the multi package makes its content rules apply to the
-  existing objects — the compartment below carries no multi:isType, so the library reports
-  its isType rules on this document (recorded, not silenced; the dedicated view reports
-  CONTENT, the issues panel reports the rules). The unit test
-  `tests/multiViews.test.ts` pins exactly what the library reports on this fixture.
+  Written for this repository; nothing is copied from another source.
+  The document declares the multi package (`multi:required="true"`, as rule multi-20103
+  demands) and has no multi content at all, so the multi view must report the empty state.
+  Declaring the package makes its rules apply to the existing objects: the compartment has no
+  `multi:isType`, so the library reports its isType rules here; `tests/multiViews.test.ts`
+  checks exactly what it reports.
 -->
 <sbml xmlns="http://www.sbml.org/sbml/level3/version1/core"
       xmlns:multi="http://www.sbml.org/sbml/level3/version1/multi/version1"

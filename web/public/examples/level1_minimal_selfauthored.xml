@@ -1,11 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  Self-authored fixture (task C1A of the SBML Workbench build plan). Written for this repository,
-  not copied from another source; its provenance and licence position are recorded in
-  web/public/examples/README.md. It is a minimal SBML Level 1 Version 2 document — the level this
-  library does not model — so that the workbench can demonstrate its unmodelled-level handling:
-  the document opens, the library's `unmodelled-level` lint is shown prominently, and the views
-  are read-only.
+  Written for this repository; web/public/examples/README.md records it. A minimal SBML Level 1
+  Version 2 document, a level the library does not model: it opens read-only, with the library's
+  `unmodelled-level` notice.
 -->
 <sbml xmlns="http://www.sbml.org/sbml/level1" level="1" version="2">
   <model name="Self-authored minimal Level 1 document">

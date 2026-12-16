@@ -1,19 +1,17 @@
 /**
- * The inspector sweep (task C1B acceptance; workbench spec section 8 F-INSPECT: "selecting each
- * object type in the examples shows a form with no runtime errors (e2e sweep over all objects of
- * two fixture models)").
+ * The inspector sweep: selecting each object type of two fixture models shows a form with no
+ * runtime errors.
  *
  * The sweep is driven from the OUTLINE (the navigator's group list — `lib/outline.ts`'s groups,
  * the same source the table and the form are generated from): every component group of a fixture
  * gets its table opened and its first row selected, so a new library class can't slip through
  * untested — whatever the document declares is swept. The swept kinds are logged per fixture,
  * and the second fixture must contribute object types the first lacks (the qual fixture's
- * `qualitativeSpecies`; the test asserts that, per the advisor's sweep-coverage-honesty
- * condition).
+ * `qualitativeSpecies`; the test asserts that, so the second fixture adds real coverage).
  *
- * Also in this file: the package-visibility criterion on the FORM (a declared package's
+ * Also in this file: the package-visibility check on the FORM (a declared package's
  * attributes show by default, an undeclared one does not, "Show all attributes" reveals it), and
- * the malicious-notes criterion (the DOMPurify fixture renders neutralised: no script element,
+ * the malicious-notes check (the DOMPurify fixture renders neutralized: no script element,
  * no event-handler attribute, the injected script never ran).
  */
 
@@ -25,7 +23,7 @@ const FIXTURES = fileURLToPath(new URL('fixtures', import.meta.url));
 const EXAMPLES = fileURLToPath(new URL('../public/examples', import.meta.url));
 
 /** Collects every console error and page error of the session (the "no runtime errors" half of
- *  the F-INSPECT acceptance criterion). */
+ *  the sweep). */
 function collectErrors(page: Page): string[] {
   const errors: string[] = [];
   page.on('console', (message) => {
@@ -67,7 +65,7 @@ async function sweptGroups(page: Page): Promise<string[]> {
   return testIds.map((testId) => testId.slice('group-'.length));
 }
 
-test.describe('F-INSPECT: the inspector sweep (spec section 8)', () => {
+test.describe('the inspector sweep', () => {
   test('selecting every object type of cholesterol and of the qual fixture shows a form, with no console errors', async ({
     page,
   }) => {
@@ -103,10 +101,9 @@ test.describe('F-INSPECT: the inspector sweep (spec section 8)', () => {
         // Wait for the page to settle (the first page is a worker request; reading the row
         // count mid-flight would misreport an empty group).
         await expect(page.getByTestId('table-loading')).toHaveCount(0, { timeout: 15_000 });
-        // The virtualised table renders its rows only once the scroll window has been MEASURED
-        // (an async ResizeObserver step that can lag seconds under parallel load — a latent race
-        // exposed by task C2's re-render fan-out). Wait for one of the table's honest settled
-        // states — the empty notice, the error notice, or at least one rendered row — so that a
+        // The virtualized table renders its rows only once the scroll window has been MEASURED
+        // (an async ResizeObserver step that can lag seconds under parallel load). Wait for one of
+        // the table's settled states — the empty notice, the error notice, or at least one rendered row — so that a
         // row count of 0 truly means "empty group" and not "not measured yet".
         await expect(
           page
@@ -118,7 +115,7 @@ test.describe('F-INSPECT: the inspector sweep (spec section 8)', () => {
         const rows = page.getByTestId('table-row');
         const rowCount = await rows.count();
         if (rowCount === 0) {
-          // An empty group still renders honestly (the table says so); there is no object to
+          // An empty group still renders (the table says so); there is no object to
           // select, and the sweep records that.
           await expect(
             page.locator('[data-testid="table-empty"], [data-testid="table-error"]'),
@@ -141,10 +138,10 @@ test.describe('F-INSPECT: the inspector sweep (spec section 8)', () => {
       );
     }
 
-    // No runtime errors anywhere in the sweep (the acceptance criterion's other half).
+    // No runtime errors anywhere in the sweep (the other half).
     expect(errors, `console errors during the sweep: ${errors.join(' | ')}`).toHaveLength(0);
 
-    // Sweep-coverage honesty: the qual fixture contributes a type cholesterol lacks, and the
+    // Sweep coverage: the qual fixture contributes a type cholesterol lacks, and the
     // cholesterol sweep covers the core types the qual fixture does not.
     const cholesterol = kindsByFixture.get('cholesterol') ?? new Set<string>();
     const qual = kindsByFixture.get('qual-minimal') ?? new Set<string>();
@@ -240,7 +237,7 @@ test.describe('F-INSPECT: the inspector sweep (spec section 8)', () => {
     await expect(page.getByTestId('inspector-sbo')).toContainText('SBO:0000247');
     await expect(page.getByTestId('inspector-sbo')).toContainText('simple chemical');
 
-    // The issues section is honest about what it is (the full panel is C2).
+    // The issues section renders (the full list is the issues panel).
     await expect(page.getByTestId('inspector-issues')).toBeVisible();
 
     expect(errors, `console errors: ${errors.join(' | ')}`).toHaveLength(0);

@@ -1,12 +1,9 @@
 /**
- * The API peek generator's golden strings (task C9 part 2, workbench spec section 8 F-SHOWCASE:
- * "a test generates snippets for several object types from manifest+path and asserts they match
- * golden strings; snippets are correct Rust/JS for the selected value").
+ * The API peek generator's golden strings: snippets for several object types, generated from
+ * manifest+path, are correct Rust/JS for the selected value.
  *
- * CORRECTNESS is checked mechanically, not by eye (the advisor's condition: "every golden
- * string's Rust and JS forms are verified against the sys crate's BINDINGS.md/generated .d.ts
- * signatures … note the check in each test's comment, covering at least one core class (e.g.
- * Species) and one package class"):
+ * CORRECTNESS is checked mechanically, not by eye, for at least one core class (Species) and one
+ * package class, and each test's comment notes the check:
  *
  *  - every JS method name a golden string uses MUST exist in the built binding's `.d.ts`
  *    (`web/src/wasm-pkg/biodivine_sbml_workbench_wasm.d.ts` — the wasm-bindgen output of the
@@ -26,13 +23,13 @@
  *    (src/core/parameter.rs:29), `XmlList::get_checked` (src/xml/xml_list.rs:98),
  *    `XmlSupertype::try_downcast` (src/xml/xml_inheritance.rs).
  *
- * The generator stays manifest+path-driven (the "no frozen strings" condition): the mutation
+ * The generator stays manifest+path-driven (no frozen strings): the mutation
  * tests prove the snippets change with the object, the path's index and the selected attribute.
  */
 
 // @vitest-environment node
 
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
@@ -41,11 +38,10 @@ import init from '../src/wasm-pkg/biodivine_sbml_workbench_wasm.js';
 import { DocumentSession } from '../src/worker/document';
 import { parseManifest, type ManifestClass } from '../src/lib/manifest';
 import { generateApiPeek, toSnakeCase } from '../src/lib/apiPeek';
+import { libraryRoot } from '../scripts/libraryCheckout';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const webRoot = resolve(here, '..');
-const repoRoot = resolve(webRoot, '..');
-const libraryRoot = resolve(repoRoot, '../biodivine-lib-sbml');
 
 let manifest: ManifestClass[];
 
@@ -93,18 +89,13 @@ function dtsHasMethod(name: string): boolean {
   return new RegExp(`\\b${name}\\s*\\(`).test(dts);
 }
 
-/** The library sources carry the accessor (`pub fn name(` or a trait's `fn name(`). Skips
- *  honestly when the sibling checkout is absent (a clean checkout without it fails the Rust
- *  gates anyway — GC0's note). */
+/** The library sources carry the accessor (`pub fn name(` or a trait's `fn name(`). */
 function libraryHasAccessor(name: string): boolean {
-  if (!existsSync(libraryRoot)) {
-    return true; // the check is unavailable; the .d.ts check still ran
-  }
   // A recursive grep over the library's src/ — small, and it does not depend on git. grep's
   // exit code IS the answer (0 = found); spawnSync never throws on a non-zero exit.
   const result = spawnSync(
     'grep',
-    ['-rqE', `(^|[^_a-z])fn ${name}\\b`, resolve(libraryRoot, 'src')],
+    ['-rqE', `(^|[^_a-z])fn ${name}\\b`, resolve(libraryRoot(), 'src')],
     {
       encoding: 'utf-8',
     },
@@ -112,7 +103,7 @@ function libraryHasAccessor(name: string): boolean {
   return result.status === 0;
 }
 
-describe('the API peek generator (spec section 8 F-SHOWCASE)', () => {
+describe('the API peek generator', () => {
   it('toSnakeCase is exact for the SBML camelCase attribute names', () => {
     expect(toSnakeCase('initialAmount')).toBe('initial_amount');
     expect(toSnakeCase('constant')).toBe('constant');

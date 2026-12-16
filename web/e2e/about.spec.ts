@@ -1,15 +1,14 @@
 /**
- * The "About this library" page e2e (task C9 part 2, workbench spec section 8 F-SHOWCASE):
+ * The "About this library" page e2e:
  *
  *  - the top bar carries it and `#/about` is a real, linkable route — the page renders WITHOUT an
  *    open document (the version and the rule table come from the wasm module, not from a
  *    document);
  *  - the compiled version it shows equals the version cargo resolved in `wasm/Cargo.lock` (the
- *    acceptance criterion: "the compiled library version matching the actual dependency version" —
- *    compared here against the lockfile read from disk, never a hardcoded string);
+ *    lockfile is read from disk, never a hardcoded string);
  *  - the coverage numbers are the rule table's: the per-package counts sum to the printed total,
- *    and the GB3 buckets (`core`, `lint`) are present;
- *  - the docs.rs link carries `rel="noopener noreferrer"` (spec section 10.3);
+ *    and the `core` and `lint` buckets are present;
+ *  - the docs.rs link carries `rel="noopener noreferrer"`;
  *  - the strict console-error assertion runs over the whole flow.
  */
 
@@ -46,7 +45,7 @@ function trackConsoleErrors(page: Page): string[] {
   return errors;
 }
 
-test.describe('F-SHOWCASE: About this library (spec section 8)', () => {
+test.describe('About this library', () => {
   test('the top bar opens the page, without a document', async ({ page }) => {
     const errors = trackConsoleErrors(page);
     await page.goto('/');
@@ -70,7 +69,7 @@ test.describe('F-SHOWCASE: About this library (spec section 8)', () => {
     await page.goto('/#/about');
     const versionCell = page.getByTestId('about-library-version');
     await expect(versionCell).toContainText(/\d+\.\d+\.\d+/);
-    // The acceptance criterion: the page's version IS the dependency version cargo resolved.
+    // The page's version IS the dependency version cargo resolved.
     await expect(versionCell).toContainText(lockfileVersion());
     expect(errors, `console errors: ${errors.join(' | ')}`).toEqual([]);
   });
@@ -98,8 +97,8 @@ test.describe('F-SHOWCASE: About this library (spec section 8)', () => {
       packages.push(match?.[1] ?? '');
     }
     expect(sum).toBe(Number(totalMatch?.[1]));
-    // The GB3 buckets (task B3): core and lint are always there; the lint bucket is not a
-    // package — the page groups "by the package they belong to" and the lint entry is honest.
+    // The core and lint buckets are always there; the lint bucket is not a package, and the
+    // page labels it as such.
     expect(packages).toContain('core');
     expect(packages).toContain('lint');
     expect(errors, `console errors: ${errors.join(' | ')}`).toEqual([]);

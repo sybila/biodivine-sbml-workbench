@@ -1,8 +1,8 @@
 /**
- * The repair walkthrough's derivation (task C9 part 2, workbench spec section 8 F-SHOWCASE):
+ * The repair walkthrough's derivation:
  * the steps come from the guidance table crossed with the CURRENT issue list — a step closes
  * when its planted rule id stops appearing — and the completion criterion is the planted rule
- * ids resolved (the advisor's condition: NOT a blanket zero-issues claim). The route helper
+ * ids resolved (NOT a blanket zero-issues claim). The route helper
  * truncates a formula issue's path at its rule element (the `<ci>` carries no editable form of
  * its own; the rule's formula field does).
  */

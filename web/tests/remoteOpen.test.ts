@@ -1,14 +1,12 @@
 /**
- * The remote-open paths' unit tests (task C9 part 2, workbench spec section 8 F-OPEN P1): URL
- * validation, the BioModels identifier validation and URL construction, the name suggestion, and
- * the error messages — above all the CORS-blocked one, which must be CLEAR (the spec's wording:
- * "show a clear message when CORS blocks it") and must not promise a workaround the app does not
- * have (no proxy).
+ * The remote-open paths' unit tests: URL validation, the BioModels identifier validation and URL
+ * construction, the name suggestion, and the error messages — above all the CORS-blocked one,
+ * which must be CLEAR and must not promise a workaround the app does not have (no proxy).
  *
  * The fetch itself is stubbed (`vi.stubGlobal`): these tests pin the messages and the URL shapes;
  * the real-browser behaviour (a CORS-allowed server opens, a blocked one shows the message) is
  * `e2e/remoteOpen.spec.ts`, and the BioModels API's CORS support is verified against the live
- * service (decision D50 records the curl evidence and the manual browser run).
+ * service (with curl and a manual browser run).
  */
 
 import { describe, it, expect, afterEach, vi } from 'vitest';

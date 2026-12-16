@@ -1,14 +1,12 @@
 // @vitest-environment jsdom
 /**
- * The network SVG export's tests (task C7 acceptance criterion: "SVG and PNG export produce files
- * from a fixture model" — the SVG half's CONTENT is pinned here; the e2e pins the download and
- * the PNG's magic bytes).
+ * The network SVG export's tests: the SVG's CONTENT is pinned here; the e2e pins the download and
+ * the PNG's magic bytes.
  *
- * The serializer (`lib/networkSvg.ts`) is pure and deterministic: the same input serialises to
- * the same bytes. These tests parse the output as XML (jsdom's DOMParser — the acceptance
- * criterion's "the SVG parses as XML") and assert the node/edge markers, the dashed modifier
- * edges, the issue overlay (colour is never the only carrier: the `⚠` suffix), and the
- * determinism.
+ * The serializer (`lib/networkSvg.ts`) is pure and deterministic: the same input serializes to
+ * the same bytes. These tests parse the output as XML (jsdom's DOMParser) and assert the
+ * node/edge markers, the dashed modifier edges, the issue overlay (color is never the only
+ * carrier: the `⚠` suffix), and the determinism.
  */
 
 import { describe, it, expect } from 'vitest';

@@ -1,16 +1,14 @@
 /**
- * The dedicated package views' gate and router (task C8; workbench spec section 8 F-PKG).
+ * The dedicated package views' gate and router.
  *
  * The route `#/package/<qual|fbc|groups|comp|multi>` always parses (the hash router stays total),
  * but the view OFFERS itself only when the document DECLARES the package: the declaration scan of
  * the outline (`read.outline`'s `declarations` — NOT `packages()`, which lists only typed packages
- * at known URLs; API-FINDINGS C1-2), the same source the navigator's package sections and the
- * tables' column gating use (decision D40). An undeclared package reached by a typed URL gets the
- * honest not-declared state — the same honesty rule as the views' empty states. (`multi` joined
- * the set at task C10.2.2; the gate is the same declaration scan.)
+ * at known URLs, so a declared package can vanish from it), the same source the navigator's package
+ * sections and the tables' column gating use. An undeclared package reached by a typed URL gets an
+ * explicit not-declared state.
  *
- * The views are one lazy boundary (App.tsx): they stay out of the initial-JS budget (the
- * D34 accounting; C9 owns the headroom).
+ * The views are one lazy boundary (App.tsx), so they stay out of the initial JS bundle.
  */
 
 import styles from './packageViews.module.css';

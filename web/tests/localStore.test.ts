@@ -1,18 +1,17 @@
 // @vitest-environment jsdom
 
 /**
- * The persistence facade's logic (task C9; workbench spec sections 4.6 and 8 F-PERSIST/F-SETTINGS).
+ * The persistence facade's logic (recent files, autosave, clearing local data).
  *
  * The facade is pure logic over a backend interface, so these tests drive it with an in-memory
  * fake and the browser tests (e2e/persistence.spec.ts) drive the real IndexedDB. The
  * load-bearing facts:
  *
- *  - the recent-files list caps at 10 entries, newest first, reopening a name REPLACES its entry
- *    (the spec's "keeps up to 10 entries");
- *  - a snapshot over the cap is recorded WITHOUT the snapshot and with the honest reason
- *    (decision D45) — the list stays usable, the disk does not fill;
+ *  - the recent-files list caps at 10 entries, newest first, reopening a name REPLACES its entry;
+ *  - a snapshot over the cap is recorded WITHOUT the snapshot and with the stated reason
+ *    — the list stays usable, the disk does not fill;
  *  - "clearing local data" wipes BOTH IndexedDB stores and every `sbml-workbench:` localStorage
- *    key — and only those keys (the advisor's persistence-fidelity and privacy conditions);
+ *    key — and only those keys;
  *  - the unavailable backend (private mode, no IndexedDB) degrades to "nothing stored" without
  *    throwing.
  */
@@ -59,7 +58,7 @@ function memoryBackend(): LocalDataBackend {
   };
 }
 
-describe('the recent-files list (F-PERSIST)', () => {
+describe('the recent-files list', () => {
   let backend: ReturnType<typeof memoryBackend>;
   let data: ReturnType<typeof createLocalData>;
 
@@ -114,7 +113,7 @@ describe('the recent-files list (F-PERSIST)', () => {
   });
 });
 
-describe('the autosave record (spec section 4.6)', () => {
+describe('the autosave record', () => {
   it('writes, reads back and clears', async () => {
     const backend = memoryBackend();
     const data = createLocalData(backend);
@@ -165,7 +164,7 @@ describe('the autosave record (spec section 4.6)', () => {
   });
 });
 
-describe('clearing all local data (F-SETTINGS)', () => {
+describe('clearing all local data', () => {
   beforeEach(() => {
     ensureLocalStorageShim();
     window.localStorage.clear();

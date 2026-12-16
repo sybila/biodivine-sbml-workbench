@@ -1,15 +1,15 @@
 /**
- * The component-table e2e suite (task C1B acceptance; workbench spec section 8 F-TABLES).
+ * The component-table e2e suite.
  *
  * The load-bearing assertions:
  *
  *  - **one request per table page** — the page counts every `read.list` message the UI sends the
  *    worker (a `Worker.prototype.postMessage` hook installed before the app loads): a reaction
- *    page with its equation column arrives in EXACTLY ONE request (the advisor's invariant,
- *    equations included), a filter change issues exactly ONE bounded request, and a sort toggle
- *    issues exactly ONE request carrying the sort;
+ *    page with its equation column arrives in EXACTLY ONE request (equations included), a filter
+ *    change issues exactly ONE bounded request, and a sort toggle issues exactly ONE request
+ *    carrying the sort;
  *  - the **equation column** renders `⇌`/`→` between the sides, and the rate-law column shows the
- *    MathML source read-only (C3 renders it typeset);
+ *    kinetic law's infix text;
  *  - **package visibility**: a model that declares a package shows its attributes (the qual
  *    fixture's qualitative-species table carries `initialLevel`/`maxLevel` by default); one that
  *    does not, does not (cholesterol's species table hides `speciesType`, a `multi` attribute,
@@ -78,7 +78,7 @@ async function resetRequestCounter(page: Page): Promise<void> {
   });
 }
 
-/** Opens a file through the picker and waits for the summary (the open path of C1A). */
+/** Opens a file through the picker and waits for the summary (the picker open path). */
 async function openFile(page: Page, path: string): Promise<void> {
   await page.getByTestId('file-input').setInputFiles(path);
   await expect(page.getByTestId('summary-level')).toBeVisible({ timeout: 20_000 });
@@ -94,7 +94,7 @@ async function gotoGroup(page: Page, js: string): Promise<void> {
   await expect(page.getByTestId('table-loading')).toHaveCount(0, { timeout: 10_000 });
 }
 
-test.describe('F-TABLES: the component tables (spec section 8)', () => {
+test.describe('the component tables', () => {
   test.beforeEach(async ({ page }) => {
     await installRequestCounter(page);
   });
@@ -121,11 +121,10 @@ test.describe('F-TABLES: the component tables (spec section 8)', () => {
     // The equation column: `⇌` or `→` between the sides...
     const firstRowText = await rows.first().innerText();
     expect(firstRowText).toMatch(/(⇌|→)/);
-    // ...and the rate-law column shows the kinetic law's INFIX text (task GHGAPS, gap GAP-1:
-    // the A3 bridge computed worker-side inside this same one-request page). The fixture's
-    // reaction_1 rate law is `k1 * species_1` (the C5 suite pins the same formula). reaction_1
-    // is the document's first reaction and the table sorts by index — the first row. (A
-    // `hasText` locator on the id would also match reaction_10…reaction_19.)
+    // ...and the rate-law column shows the kinetic law's INFIX text (computed worker-side inside
+    // this same one-request page). The fixture's reaction_1 rate law is `k1 * species_1`.
+    // reaction_1 is the document's first reaction and the table sorts by index — the first row.
+    // (A `hasText` locator on the id would also match reaction_10…reaction_19.)
     await expect(rows.first().getByTestId('rate-law-infix')).toContainText('k1 * species_1', {
       timeout: 5_000,
     });

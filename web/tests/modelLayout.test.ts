@@ -1,7 +1,6 @@
 /**
- * The "Use model layout" position mapping's tests (task C7 acceptance criterion 2; workbench
- * spec section 8 F-NET: "If the model has a layout ... offer 'Use model layout', which places
- * nodes from the glyph bounding boxes").
+ * The "Use model layout" position mapping's tests: when the model has a layout, the network
+ * view can place its nodes from the glyph bounding boxes.
  *
  * The mapping (`lib/modelLayout.ts`) is a PURE function; this test asserts it EXACTLY on the
  * library's own `test-inputs/test-layout/layout_example.xml`, through the worker's own
@@ -9,14 +8,15 @@
  *
  *  - the walk's output is pinned against the fixture's known glyph coordinates (the fixture is a
  *    fixed file in the sibling checkout; its coordinates are facts, not inventions);
- *  - the mapping places every species glyph at its bounding-box CENTRE and every reaction glyph
+ *  - the mapping places every species glyph at its bounding-box CENTER and every reaction glyph
  *    at its bounding-box centre — exact coordinates, no tolerance;
  *  - the `__s0` case: the fixture's species `__s0` (referenced from reaction r0, whose
- *    speciesReferenceGlyph `srg0` links it to species glyph `sg0`) is placed at sg0's centre;
+ *    speciesReferenceGlyph `srg0` links it to species glyph `sg0`) is placed at sg0's center;
  *  - a document WITHOUT layout content answers `present: false` (the network view then offers
- *    only the automatic layout — the honest absence).
+ *    only the automatic layout).
  *
- * The coordinate convention (no flip; the values cross exactly as stored) is decision D37.
+ * The coordinate convention: no flip; the values cross exactly as stored (SVG, like the layout
+ * package's renderers, is y-down).
  */
 
 import { readFileSync } from 'node:fs';
@@ -27,14 +27,11 @@ import init from '../src/wasm-pkg/biodivine_sbml_workbench_wasm.js';
 import { DocumentSession } from '../src/worker/document';
 import { boxCenter, modelLayoutPositions } from '../src/lib/modelLayout';
 import { buildNetworkGraph } from '../src/lib/networkGraph';
+import { libraryTestInput } from '../scripts/libraryCheckout';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const webRoot = resolve(here, '..');
-const repoRoot = resolve(webRoot, '..');
-const LAYOUT_FIXTURE = resolve(
-  repoRoot,
-  '../biodivine-lib-sbml/test-inputs/test-layout/layout_example.xml',
-);
+const LAYOUT_FIXTURE = libraryTestInput('test-layout', 'layout_example.xml');
 
 let loaded = false;
 async function ensureModule(): Promise<void> {
@@ -131,8 +128,7 @@ describe('the model-layout position mapping (the library\u2019s layout fixture)'
       expect(positions.unplacedSpecies).toBe(0);
       expect(positions.unplacedReactions).toBe(0);
 
-      // The exact-match assertions: the bounding-box centres (the fixture's coordinates, decision
-      // D37's convention — no flip).
+      // The exact-match assertions: the bounding-box centers (the fixture's coordinates, no flip).
       expect(positions.positions.get('species:__s0')).toEqual({ x: 70, y: 60 }); // sg0 (50,50,40,20)
       expect(positions.positions.get('species:__s1')).toEqual({ x: 140, y: 60 }); // sg1 (120,50)
       expect(positions.positions.get('species:__s5')).toEqual({ x: 220, y: 130 }); // sg5 (200,120)
@@ -141,8 +137,8 @@ describe('the model-layout position mapping (the library\u2019s layout fixture)'
       expect(positions.positions.get('reaction:r1')).toEqual({ x: 190, y: 80 }); // rg1 (160,70)
       expect(positions.positions.get('reaction:r2')).toEqual({ x: 250, y: 110 }); // rg2 (220,100)
 
-      // The `__s0` case the brief names: the species referenced from reaction r0 (its reference
-      // glyph srg0 links sg0 to __sr0) is placed at sg0's centre — the glyph reference and the
+      // The `__s0` case: the species referenced from reaction r0 (its reference
+      // glyph srg0 links sg0 to __sr0) is placed at sg0's center — the glyph reference and the
       // reaction reference agree through the species id.
       const r0 = graph.nodes.find((n) => n.id === 'reaction:r0');
       expect(r0).toBeDefined();

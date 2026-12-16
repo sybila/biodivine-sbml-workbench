@@ -1,15 +1,15 @@
 /**
- * The bundle-size budget gate (workbench spec, sections 10.3 and 11.2):
+ * The bundle-size budget gate:
  *
  *   - INITIAL JS under 400 KB gzipped, excluding wasm;
  *   - wasm under 900 KB gzipped.
  *
- * Run after `npm run build` (task C0's `scripts/verify.sh` does exactly that).
+ * Run after `npm run build` (`scripts/verify.sh` does exactly that).
  *
- * **The accounting** (task C7, decision D34): spec section 10.3 budgets the INITIAL JavaScript —
- * what the browser loads before the app is usable. Since C7 the app lazy-loads its heavy view
- * chunks (the network view's Cytoscape + fcose behind the React.lazy boundary, decision D30's
- * pattern), so the gate reads Vite's build manifest (`build.manifest: true`) and measures:
+ * **The accounting**: the budget covers the INITIAL JavaScript — what the browser loads before
+ * the app is usable. The app lazy-loads its heavy view chunks (the network view's Cytoscape +
+ * fcose behind the React.lazy boundary), so the gate reads Vite's build manifest
+ * (`build.manifest: true`) and measures:
  *
  *   - **initial** = every emitted `.js` the manifest does not classify as lazy: the entry
  *     chunks' static import closure (what `index.html` loads) PLUS the module-worker chunk — the
@@ -17,20 +17,17 @@
  *     worker on mount, so it loads during startup (the conservative reading: nothing leaves the
  *     budget unless the manifest proves it is lazily imported);
  *   - **lazy** = the chunks reachable only through dynamic imports (the network view, its canvas,
- *     the layout-drawing view) — reported, not budgeted (they load on navigation, per section
- *     10.3's "initial JS" wording);
- *   - **all-JS** = the gzip total of EVERY emitted `.js` file — reported for continuity with the
- *     pre-C7 gate record, never gating on its own (the pre-C7 gate counted all-JS against 400 KB;
- *     that accounting is what D34 corrects, citing section 10.3).
+ *     the layout-drawing view) — reported, not budgeted (they load on navigation, not at
+ *     startup);
+ *   - **all-JS** = the gzip total of EVERY emitted `.js` file — reported for comparison, never
+ *     gating on its own.
  *
- * The budget honesty rule applies as elsewhere (task C0's advisor condition): if a figure exceeds
- * its budget, the gate fails and reports the measurement; the numbers are never massaged to force
- * a pass, and the lazy chunks are reported so a reviewer can see exactly what moved out of the
- * initial bundle.
+ * If a figure exceeds its budget, the gate fails and reports the measurement; the numbers are
+ * never massaged to force a pass, and the lazy chunks are reported so a reviewer can see exactly
+ * what moved out of the initial bundle.
  *
- * The time-to-interactive and fixture-timing budgets of spec section 10.3 are **not wired here**:
- * they belong to task C9 (spec section 9.1, row 17), which owns the Playwright performance
- * measurements. `scripts/verify.sh` says so explicitly when it runs this script.
+ * The time-to-interactive and fixture-timing budgets are **not checked here**: they are
+ * `scripts/check-perf-budgets.mjs`, which owns the Playwright performance measurements.
  */
 
 import { readdirSync, readFileSync, existsSync, statSync } from 'node:fs';
@@ -89,12 +86,12 @@ function check(label, files, budgetKb, note) {
 }
 
 /* -------------------------------------------------------------------------------------------- */
-/* The JS accounting (decision D34): initial vs lazy vs all-JS, from the build manifest.          */
+/* The JS accounting: initial vs lazy vs all-JS, from the build manifest.                       */
 /* -------------------------------------------------------------------------------------------- */
 
 if (!existsSync(MANIFEST)) {
   console.log(
-    `FAIL JS budget: no Vite build manifest at ${MANIFEST} — rebuild (vite.config.ts carries build.manifest: true since task C7)`,
+    `FAIL JS budget: no Vite build manifest at ${MANIFEST} — rebuild (vite.config.ts sets build.manifest: true)`,
   );
   process.exit(1);
 }
@@ -146,7 +143,7 @@ const anyReachable = reachable(entryKeys, ['imports', 'dynamicImports']);
 // module-worker chunk is one (the manifest does not list `new Worker(new URL(...))` chunks; the
 // supervisor spawns it on mount, so it loads during startup). Counting the unclassified files as
 // initial is the conservative reading: nothing moves out of the budget unless the manifest proves
-// it is lazily imported (decision D34).
+// it is lazily imported.
 const lazyKeys = chunkKeys.filter((key) => anyReachable.has(key) && !staticClosure.has(key));
 
 const jsFiles = collect(DIST, '.js');
@@ -166,7 +163,7 @@ const allKb = gzippedBytes(jsFiles) / KB;
 const initialOk = initialKb < JS_BUDGET_KB;
 
 console.log(
-  `${initialOk ? 'PASS' : 'FAIL'} JS budget (INITIAL JS — spec section 10.3's wording, decision D34): ${initialKb.toFixed(1)} KB gzipped, budget ${JS_BUDGET_KB} KB`,
+  `${initialOk ? 'PASS' : 'FAIL'} JS budget (initial JS): ${initialKb.toFixed(1)} KB gzipped, budget ${JS_BUDGET_KB} KB`,
 );
 console.log(
   `      initial = every emitted .js the manifest does not classify as lazy (the entry chunk + the startup-spawned worker chunk):`,
@@ -177,7 +174,7 @@ console.log(
 );
 list('lazy', lazyFiles);
 console.log(
-  `      all-JS (every emitted .js — the pre-C7 gate's figure, reported for continuity): ${allKb.toFixed(1)} KB gzipped of ${jsFiles.length} file(s)`,
+  `      all JS (every emitted .js, reported not budgeted): ${allKb.toFixed(1)} KB gzipped of ${jsFiles.length} file(s)`,
 );
 
 const wasmOk = check('wasm budget', wasmFiles, WASM_BUDGET_KB);

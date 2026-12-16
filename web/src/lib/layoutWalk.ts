@@ -1,6 +1,5 @@
 /**
- * The layout-package structural walk (task C7; workbench spec section 8 F-PKG layout and F-NET
- * "Use model layout").
+ * The layout-package structural walk (the layout view and the network view's "Use model layout").
  *
  * Like {@link ./outline | outline.ts}, this module is **pure**: it walks the minimal element-tree
  * interface and extracts the stored layout as plain JSON — every `<layout>` of the document's
@@ -8,16 +7,16 @@
  * it on the live wasm element tree (`worker/document.ts`); the unit tests run the very same code
  * against the built wasm module.
  *
- * Why a structural walk and not the typed layout classes (decision D36 in `docs/DECISIONS.md`):
+ * Why a structural walk and not the typed layout classes:
  * the sys crate binds the typed layout classes, but (a) the walk answers for every document the
  * library reads — including documents whose layout content the typed layer refuses to resolve —
  * and (b) the curve segments are `xsi:type`-polymorphic (`LineSegment`, `CubicBezier`, ...), which
  * the raw attribute read handles uniformly. The glyph references cross as stored strings; the
- * drawing and the network view resolve what they can and skip what they cannot, honestly.
+ * drawing and the network view resolve what they can and skip what they cannot.
  *
- * The coordinate convention (decision D37): the values cross exactly as stored. The workbench
- * consumes the layout package's coordinate space as SVG-native (y increasing downward) — the
- * research trail and the one-line reversal point are recorded in D37.
+ * The coordinate convention: the values cross exactly as stored. The workbench consumes the
+ * layout package's coordinate space as SVG-native (y increasing downward), like Cytoscape's;
+ * reversing that is a one-line change in `lib/modelLayout.ts`'s `boxCenter`.
  */
 
 import type {

@@ -1,12 +1,8 @@
 /**
- * The confirmation dialog (task C4 part 1; workbench spec section 8 F-EDIT: "Delete, with a
- * confirmation"). The destructive action names what it will do, the dialog is a labelled
- * `alertdialog` with the focus on the SAFE choice, and Escape cancels — the ARIA dialog practice
- * the axe gate holds every dialog to.
- *
- * The delete confirmation carries the honest note the task brief requires: the
- * dangling-reference listing needs the library's reference module (task B2, surfaced by C6), so
- * this confirmation does NOT yet list what would break — it says so.
+ * The confirmation dialog (used, for example, before a delete). The destructive action names what
+ * it will do, the dialog is a labeled `alertdialog` with the focus on the SAFE choice, and Escape
+ * cancels — the ARIA dialog practice the axe gate holds every dialog to. The body (such as the
+ * references a delete would leave dangling) comes from the caller.
  */
 
 import { useEffect, useRef } from 'react';

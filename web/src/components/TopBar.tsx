@@ -1,24 +1,15 @@
 /**
- * The top bar (workbench spec, section 7.1: "The top bar holds the file menu (New, Open, Open
- * URL, Examples, Save/Download, Recent), Undo/Redo, Validate, the settings, and 'About this
- * library'").
+ * The top bar: the File menu, Undo/Redo, Validate, the settings and "About this library".
  *
- * The wired items are New (the blank document — with a model and one compartment, and validating
- * cleanly, since task C4 part 1), Open… (the file picker), Examples and — since task C4 part 2 —
- * Save (spec section 8 F-SAVE: the File System Access picker where the browser offers it, a
- * download otherwise; the first save of a tab session shows the formatting notice first). The
- * Export menu beside it gathers the exports that exist (the validation report CSV/JSON from C2,
- * the current table as CSV); the graph entries are disabled with a tooltip naming C7, which owns
- * them. Since task C9 part 2 the File menu also carries the two remote open paths of F-OPEN P1
- * (Open URL… and Open from BioModels… — the app's only network actions, spec section 10.3) and
- * the top bar an About button (spec section 8 F-SHOWCASE: the "About this library" page). Since
- * task C9 the File menu also carries the RECENT FILES list (spec section 8
- * F-PERSIST: up to 10 entries — name, size, date, snapshot — clearable) and the top bar a
- * Settings button (spec section 8 F-SETTINGS). Undo/Redo are the snapshot history of spec section
- * 4.6 (task C4 part 1): enabled while the history has the state to move to. Validate (task C2,
- * F-VALIDATE) re-runs the checks on demand; validation also runs automatically after open and
- * after each edit transaction, debounced (400 ms by default; the settings adjust it). The theme
- * toggle and the shortcut sheet are here too (section 7.2).
+ * The File menu holds New (the blank document — a model and one compartment, validating
+ * cleanly), Open… (the file picker), Open URL… and Open from BioModels… (the app's only network
+ * actions), Examples, Save (the File System Access picker where the browser offers it, a
+ * download otherwise; the first save of a tab session shows the formatting notice first) and the
+ * RECENT FILES list (up to 10 entries — name, size, date, snapshot — clearable). The Export menu
+ * beside it gathers the exports. Undo/Redo are the snapshot history: enabled while the history
+ * has the state to move to. Validate re-runs the checks on demand; validation also runs
+ * automatically after open and after each edit transaction, debounced (400 ms by default; the
+ * settings adjust it). The theme toggle and the shortcut sheet are here too.
  */
 
 import { useEffect, useRef, useState } from 'react';
@@ -33,7 +24,7 @@ interface TopBarProps {
   onToggleExamples: () => void;
   onOpenFileClick: () => void;
   onOpenShortcuts: () => void;
-  /** Opens the share-link dialog (task C10.1.2, spec section 8 F-SHARE, P2). */
+  /** Opens the share-link dialog. */
   onShareLink: () => void;
 }
 
@@ -59,7 +50,7 @@ export function TopBar({
   const navigate = useWorkbench((state) => state.navigate);
   const saving = useWorkbench((state) => state.saving);
   const requestSave = useWorkbench((state) => state.requestSave);
-  // The recent-files list and the settings entry (task C9; spec section 8 F-PERSIST/F-SETTINGS).
+  // The recent-files list and the settings entry.
   const recentFiles = useWorkbench((state) => state.recentFiles);
   const refreshRecentFiles = useWorkbench((state) => state.refreshRecentFiles);
   const openRecentFile = useWorkbench((state) => state.openRecentFile);
@@ -67,14 +58,14 @@ export function TopBar({
   const setSettingsOpen = useWorkbench((state) => state.setSettingsOpen);
 
   const [menuOpen, setMenuOpen] = useState(false);
-  // The remote-open dialog (task C9 part 2, spec section 8 F-OPEN P1): "Open URL…" and "Open
-  // from BioModels…" — the app's two explicit network actions (section 10.3). The dialog state is
+  // The remote-open dialog: "Open URL…" and "Open from BioModels…" — the app's two explicit
+  // network actions. The dialog state is
   // local to the top bar: it owns the menu items that open it.
   const [remoteMode, setRemoteMode] = useState<RemoteOpenMode | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
   // The file menu closes on Escape and on a click outside (ARIA menu practice); opening it
-  // refreshes the recent-files list (task C9 — another tab may have cleared or added entries).
+  // refreshes the recent-files list (another tab may have cleared or added entries).
   useEffect(() => {
     if (!menuOpen) {
       return;
@@ -101,7 +92,7 @@ export function TopBar({
 
   const nextTheme = THEME_ORDER[(THEME_ORDER.indexOf(theme) + 1) % THEME_ORDER.length];
   if (nextTheme === undefined) {
-    // Unreachable: THEME_ORDER is non-empty. Kept so the type stays honest.
+    // Unreachable: THEME_ORDER is non-empty. Kept so the type checker accepts the narrowing.
     return null;
   }
 
@@ -167,7 +158,7 @@ export function TopBar({
               data-testid="save-document"
               title={
                 hasDocument
-                  ? 'Save the document as XML (Ctrl/Cmd+S) — the first save of a session shows a notice about the formatting inside tags (spec section 8, F-SAVE)'
+                  ? 'Save the document as XML (Ctrl/Cmd+S) — the first save of a session shows a notice about the formatting inside tags'
                   : 'Open a document to save it'
               }
               onClick={() => {
@@ -195,7 +186,7 @@ export function TopBar({
               role="menuitem"
               disabled={busy}
               data-testid="open-biomodels-item"
-              title="Download a model from the BioModels REST API by identifier (CORS-verified, decision D50)"
+              title="Download a model from the BioModels REST API by identifier"
               onClick={() => {
                 setMenuOpen(false);
                 setRemoteMode('biomodels');
@@ -210,7 +201,7 @@ export function TopBar({
               data-testid="compare-document-item"
               title={
                 hasDocument
-                  ? 'Compare the open document with a second one (spec section 8, F-DIFF) — the second document is parsed in a temporary copy; the open document is not changed'
+                  ? 'Compare the open document with a second one — the second document is parsed in a temporary copy; the open document is not changed'
                   : 'Open a document to compare it with another one'
               }
               onClick={() => {
@@ -227,7 +218,7 @@ export function TopBar({
               data-testid="share-link-item"
               title={
                 hasDocument
-                  ? 'Copy a link that carries this document in the URL fragment (spec section 8, F-SHARE) — the document must compress under 200 KB; the link is never sent to a server, but anyone with it can read the model'
+                  ? 'Copy a link that carries this document in the URL fragment — the document must compress under 200 KB; the link is never sent to a server, but anyone with it can read the model'
                   : 'Open a document to share it by link'
               }
               onClick={() => {
@@ -239,9 +230,9 @@ export function TopBar({
               <span className={styles.menuHint}>the document rides in the URL fragment</span>
             </button>
             <hr className={styles.menuSeparator} />
-            {/* The recent-files list (task C9, F-PERSIST: up to 10 entries — name, size, date,
-                snapshot — that the user can clear). An entry without a stored snapshot (a file
-                over the snapshot cap, decision D45) is shown disabled with the honest reason. */}
+            {/* The recent-files list (up to 10 entries — name, size, date, snapshot — that the
+                user can clear). An entry without a stored snapshot (a file over the snapshot
+                cap) is shown disabled with the reason. */}
             <div className={styles.recentHeading} role="presentation">
               Recent files
             </div>
@@ -302,7 +293,7 @@ export function TopBar({
         disabled={!canUndo}
         title={
           canUndo
-            ? 'Undo the last edit (Ctrl/Cmd+Z) — the snapshot history re-parses the previous state (spec section 4.6)'
+            ? 'Undo the last edit (Ctrl/Cmd+Z) — the snapshot history re-parses the previous state'
             : 'Nothing to undo'
         }
         data-testid="undo-button"
@@ -334,7 +325,7 @@ export function TopBar({
         type="button"
         aria-label="Settings"
         data-testid="settings-button"
-        title="Settings — theme, labels, validation, currency metabolites, local data (spec section 8, F-SETTINGS)"
+        title="Settings — theme, labels, validation, currency metabolites, local data"
         onClick={() => setSettingsOpen(true)}
       >
         ⚙
@@ -342,7 +333,7 @@ export function TopBar({
       <button
         type="button"
         data-testid="about-button"
-        title="About this library — what biodivine-lib-sbml is, the version compiled into this app, the rule coverage and how the app uses the library (spec section 8, F-SHOWCASE)"
+        title="About this library — what biodivine-lib-sbml is, the version compiled into this app, the rule coverage and how the app uses the library"
         onClick={() => navigate({ view: 'about' })}
       >
         About
