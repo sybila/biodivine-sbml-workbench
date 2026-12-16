@@ -1,16 +1,15 @@
 // @vitest-environment node
 /**
- * The enable-package transactions (task C8 part 2 acceptance criterion 3; workbench spec section
- * 8 F-EDIT "Enable package", the library helper of task B3's finding B3-1).
+ * The enable-package transactions, built on the library's package-activation helper.
  *
- * The advisor's condition, made explicit — a PARAMETERISED test over ALL TEN typed packages:
+ * A PARAMETERIZED test over ALL TEN typed packages:
  *
- *  1. the serialised root's `required` value: the five packages whose rule REQUIRES `"true"`
+ *  1. the serialized root's `required` value: the five packages whose rule REQUIRES `"true"`
  *     (arrays-10203, comp-20212, distrib-20103, dyn-10203, multi-20103) get `"true"` whatever
  *     the request says — `activate_package`'s default `"false"` would fail exactly those five
- *     rules; the two packages whose rule REQUIRES `"false"` (groups-20103, req-10103 — task C8
- *     part 2's correction of B3-1, API-FINDINGS C8B-1) get `"false"` whatever is requested;
- *     qual, fbc and layout carry no value rule and honour the request, defaulting to `"false"`;
+ *     rules; the two packages whose rule REQUIRES `"false"` (groups-20103, req-10103) get
+ *     `"false"` whatever is requested; qual, fbc and layout carry no value rule and honor the
+ *     request, defaulting to `"false"`;
  *  2. validating blank+enabled introduces NO new declaration or reference issues. The eight
  *     packages that add no content rule to the blank document report the blank document's own
  *     clean report (0 issues); `fbc` and `multi` report exactly their package CONTENT rules on
@@ -18,7 +17,7 @@
  *     multi-20303: the compartment lacks `multi:isType`) plus their not-validated notes — the
  *     honest consequence of declaring a package, pinned here so it can never change silently
  *     (the dialog warns about exactly this);
- *  3. the transaction discipline: history +1, undo restores the pre-enable serialisation
+ *  3. the transaction discipline: history +1, undo restores the pre-enable serialization
  *     BYTE-IDENTICALLY, a second enable with the same values is a clean no-op (no history entry),
  *     and an untyped package (render) is refused with the honest reason.
  *
@@ -98,7 +97,7 @@ function declaresNamespace(xml: string, prefix: string): string | null {
   return match === null ? null : (match[1] ?? null);
 }
 
-describe('enable-package over all ten typed packages (task GC8B)', () => {
+describe('enable-package over all ten typed packages', () => {
   beforeAll(ensureModule);
 
   for (const entry of PACKAGES) {

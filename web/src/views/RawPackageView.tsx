@@ -1,8 +1,6 @@
 /**
- * The raw-XML sections of the two UNTYPED packages (task C8 part 2; workbench spec section 8
- * F-PKG, the render/spatial item: "a raw XML section with the library's `unmodelled-package`
- * explanation", and section 1.2: "Rendering-package styling and Spatial Processes. These are
- * untyped in the library. Show their content only as raw XML").
+ * The raw-XML sections of the two packages the library does not type (render and spatial): their
+ * content is shown only as raw XML, with the library's `unmodelled-package` explanation.
  *
  * The data is the `read.unmodelledPackage` walk (`lib/unmodelledWalk.ts`): the declaration, the
  * root's package attributes (the `<prefix>:required` flag) and every element in the package's
@@ -11,9 +9,9 @@
  * the issues panel shows), plus the library's OWN lint message when the open document's issue
  * stream carries one (the lint names what was skipped; the rule table's summary rides along).
  *
- * The view gates on the declaration scan like the package views do (decision D40): a route for an
- * undeclared package gets the honest not-declared state. A document that DECLARES the package but
- * carries no elements in it gets the honest empty state — never an error, never invented content.
+ * The view gates on the declaration scan like the package views do: a route for an undeclared
+ * package gets the not-declared state. A document that DECLARES the package but carries no
+ * elements in it gets the empty state — never an error, never invented content.
  */
 
 import { useEffect, useState } from 'react';
@@ -37,9 +35,8 @@ export function RawPackageView({ name }: { name: RawPackageName }): React.ReactE
   const [result, setResult] = useState<UnmodelledResult | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // The declaration gate (decision D40): the outline's namespace-declaration scan classifies the
-  // URL as this untyped package. The route always parses; an undeclared name gets the honest
-  // not-declared state below.
+  // The declaration gate: the outline's namespace-declaration scan classifies the URL as this
+  // untyped package. The route always parses; an undeclared name gets the not-declared state below.
   const declared = (outline?.declarations ?? []).some(
     (decl) => decl.classification.kind === 'untyped' && decl.classification.packageName === name,
   );

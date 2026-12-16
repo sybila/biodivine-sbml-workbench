@@ -1,16 +1,14 @@
 /**
- * The annotation section of the inspector (workbench spec section 8 F-INSPECT "Annotations" and
- * F-EDIT "Edit annotations (P2)"; task C10.3.1).
+ * The annotation section of the inspector.
  *
- * The READ side is task C1B's, moved here unchanged: the RDF statements (`bqbiol:*`/`bqmodel:*`
+ * The READ side: the RDF statements (`bqbiol:*`/`bqmodel:*`
  * qualifiers) render as qualifier → URI lists with readable namespace labels and identifiers.org
- * links (every link `rel="noopener noreferrer"`, spec section 10.3), the text-valued terms
+ * links (every link `rel="noopener noreferrer"`), the text-valued terms
  * (`dc:creator`, ...) as term → text rows, and the raw `<annotation>` XML in a collapsible
- * `<details>`. Nothing here sanitises or rewrites the stored bytes — the raw view shows the
+ * `<details>`. Nothing here sanitizes or rewrites the stored bytes — the raw view shows the
  * source as it is.
  *
- * The EDIT side is task C10.3.1's (spec section 8 F-EDIT "Edit annotations (P2): add or remove
- * qualifier URIs; edit raw annotation XML as an advanced option"):
+ * The EDIT side:
  *
  *  - **qualifier add/remove** — each statement row carries a Remove button; the "Add qualifier…"
  *    form offers the two qualifier namespace families (the URI the document already spells when
@@ -21,9 +19,9 @@
  *  - **raw annotation XML** — the advanced option: a textarea holding the FULL `<annotation>`
  *    element as the raw view shows it. Apply is ONE transaction (`edit.setAnnotation`); a source
  *    that is not well-formed XML is refused by the worker with the parser's message and NOTHING
- *    moves (no history entry, no revision move — the advisor's condition, pinned by
- *    `tests/annotationEdits.test.ts`), shown inline here exactly like the notes editor's
- *    malformed-source refusal. An empty source removes the annotation.
+ *    moves (no history entry, no revision move — pinned by `tests/annotationEdits.test.ts`), shown
+ *    inline here exactly like the notes editor's malformed-source refusal. An empty source removes
+ *    the annotation.
  *
  * The edit controls are hidden on the read-only Level 1/2 documents like every other edit
  * control (the `readOnly` gate the inspector passes down).

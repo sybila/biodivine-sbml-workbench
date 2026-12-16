@@ -1,20 +1,19 @@
 /**
- * The HTML model report's collection side (workbench spec, section 8 F-SAVE P2; task C10.3.2,
- * decision D67).
+ * The HTML model report's collection side.
  *
  * The builder (`reportHtml.ts`) is pure; this module gathers its input from the data the app
  * ALREADY holds (the store's document summary, the navigator outline and the revision-tagged
  * issue list) plus ONE capped `read.list` page per non-empty component group — the existing read
- * protocol, the same revision-guarded pattern the table CSV export uses (decision D28). No new
+ * protocol, the same revision-guarded pattern the table CSV export uses. No new
  * protocol message: the report is a client-side composition of reads the UI makes anyway.
  *
  * The module is LAZY-LOADED: the store's `exportHtmlReport` action reaches it through a dynamic
- * `import()`, so neither it nor the builder rides the initial-JS budget (decision D34's pattern).
+ * `import()`, so neither it nor the builder counts against the initial-JS budget.
  *
- * Honesty rails (the advisor's conditions for this task):
+ * Guarantees:
  *  - a group whose true count exceeds the page cap is truncated WITH A VISIBLE NOTE carrying the
  *    total (the builder renders it; this module only refuses to pretend the page is complete);
- *  - a document that moved under the export (revision mismatch) fails with an honest message and
+ *  - a document that moved under the export (revision mismatch) fails with a message and
  *    downloads NOTHING — the same rule as the CSV exports;
  *  - validation that has not produced results is reported as such, never as a clean bill.
  */
@@ -52,7 +51,7 @@ export type CollectReportOutcome =
 
 /** Gathers the capped pages, builds the HTML and downloads it. Resolves with the file name on
  *  success; on any failure (a group whose page could not be fetched, a revision that moved) it
- *  resolves `{ok:false}` with the honest message and downloads NOTHING. */
+ *  resolves `{ok:false}` with the message and downloads NOTHING. */
 export async function exportModelReportHtml(
   input: CollectReportInput,
 ): Promise<CollectReportOutcome> {

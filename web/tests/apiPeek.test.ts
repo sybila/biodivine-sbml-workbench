@@ -1,12 +1,9 @@
 /**
- * The API peek generator's golden strings (task C9 part 2, workbench spec section 8 F-SHOWCASE:
- * "a test generates snippets for several object types from manifest+path and asserts they match
- * golden strings; snippets are correct Rust/JS for the selected value").
+ * The API peek generator's golden strings: snippets for several object types, generated from
+ * manifest+path, are correct Rust/JS for the selected value.
  *
- * CORRECTNESS is checked mechanically, not by eye (the advisor's condition: "every golden
- * string's Rust and JS forms are verified against the sys crate's BINDINGS.md/generated .d.ts
- * signatures … note the check in each test's comment, covering at least one core class (e.g.
- * Species) and one package class"):
+ * CORRECTNESS is checked mechanically, not by eye, for at least one core class (Species) and one
+ * package class, and each test's comment notes the check:
  *
  *  - every JS method name a golden string uses MUST exist in the built binding's `.d.ts`
  *    (`web/src/wasm-pkg/biodivine_sbml_workbench_wasm.d.ts` — the wasm-bindgen output of the
@@ -26,7 +23,7 @@
  *    (src/core/parameter.rs:29), `XmlList::get_checked` (src/xml/xml_list.rs:98),
  *    `XmlSupertype::try_downcast` (src/xml/xml_inheritance.rs).
  *
- * The generator stays manifest+path-driven (the "no frozen strings" condition): the mutation
+ * The generator stays manifest+path-driven (no frozen strings): the mutation
  * tests prove the snippets change with the object, the path's index and the selected attribute.
  */
 
@@ -106,7 +103,7 @@ function libraryHasAccessor(name: string): boolean {
   return result.status === 0;
 }
 
-describe('the API peek generator (spec section 8 F-SHOWCASE)', () => {
+describe('the API peek generator', () => {
   it('toSnakeCase is exact for the SBML camelCase attribute names', () => {
     expect(toSnakeCase('initialAmount')).toBe('initial_amount');
     expect(toSnakeCase('constant')).toBe('constant');

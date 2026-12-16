@@ -1,26 +1,21 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  "Fix a broken model" — the repair walkthrough's example (workbench spec section 8 F-SHOWCASE,
-  task C9 part 2). SELF-AUTHORED for this repository: no third-party source, MIT like the rest of
-  it, so the redistribution chain is trivially clean (spec section 10.3).
+  "Fix a broken model": the example of the guided repair. Written for this repository (MIT, like
+  the rest of it); web/public/examples/README.md records it.
 
-  The document carries exactly THREE deliberate issues, each of the kinds the editors repair:
+  The document carries exactly three deliberate errors:
 
     1. rule 20517 — the compartment `cell` is missing the Level-3-required `constant` attribute;
     2. rule 20618 — species `A` has `initialAmount="oops"`, which is not a valid number;
     3. rule 10215 — the assignment rule `ar1` references `ghost` in its formula, an identifier
        the model does not declare.
 
-  Each error also drags a `not-validated` lint on its element; both lints resolve with their
-  cause. Repairing all three leaves the document with no issues found by the checks this library
-  implements — and the walkthrough's completion criterion is exactly that: the three planted
-  rule ids resolved (the side panel tracks them, not a blanket zero-issues claim).
+  Two of them also cause a `not-validated` lint on their element, which goes away with its cause.
+  Repairing all three leaves no issues found by the checks this library implements.
 
-  The repairs (the panel guides each one): set `constant` on the compartment (inspector form);
-  give `A` a valid initialAmount (the malformed value shows raw with a red marker); replace
-  `ghost` with `A` in the formula editor (Apply = one transaction).
-
-  Provenance and modification record: web/public/examples/README.md.
+  The repairs: set `constant` on the compartment (inspector form); give `A` a valid
+  initialAmount (the malformed value shows raw with a marker); replace `ghost` with `A` in the
+  formula editor.
 -->
 <sbml xmlns="http://www.sbml.org/sbml/level3/version2/core" level="3" version="2">
   <model id="walkthrough" name="Fix a broken model (self-authored)">

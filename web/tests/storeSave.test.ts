@@ -1,12 +1,11 @@
 // @vitest-environment jsdom
 
 /**
- * The store's save and table-export actions (task C4 part 2 acceptance; workbench spec section 8
- * F-SAVE). The supervisor is MOCKED (vi.mock) so the test drives the request/response order, and
+ * The store's save and table-export actions. The supervisor is MOCKED (vi.mock) so the test drives the request/response order, and
  * `lib/saveFile`'s `saveDocumentXml` and `lib/download`'s `downloadTextFile` are mocked so no
  * real file I/O happens — the e2e suite proves those paths in a browser.
  *
- * The load-bearing assertions (the advisor's conditions for C4 part 2):
+ * The load-bearing assertions:
  *
  *  - the formatting notice gates the FIRST save of a session and only the first (confirm saves,
  *    cancel saves nothing and leaves the flag unset so the notice shows again);
@@ -15,7 +14,7 @@
  *    marker; a cancelled picker or a failed write leaves the document dirty;
  *  - the File System Access outcome's name updates the remembered filename (save-back continuity);
  *  - `exportTableCsv` sends the table's OWN filter/sort/columns to `read.list`, downloads a
- *    correctly-named CSV, honours the revision guard (a document that moved under the export is
+ *    correctly-named CSV, honors the revision guard (a document that moved under the export is
  *    reported, never shipped), and reports a truncated export honestly via `exportNotice`.
  */
 
@@ -167,7 +166,7 @@ afterEach(() => {
   vi.clearAllTimers();
 });
 
-describe('requestSave / the formatting notice (spec section 8 F-SAVE, decision D27)', () => {
+describe('requestSave / the formatting notice', () => {
   it('does nothing with no document open', () => {
     useWorkbench.setState({ document: null });
     useWorkbench.getState().requestSave();
@@ -234,7 +233,7 @@ describe('requestSave / the formatting notice (spec section 8 F-SAVE, decision D
   });
 });
 
-describe('saving is not a transaction (the advisor’s condition)', () => {
+describe('saving is not a transaction', () => {
   it('issues ONLY session.serialize — no history, no revision bump, no re-validation', async () => {
     seedDocument({ revision: 5 });
     useWorkbench.setState({ dirty: true });

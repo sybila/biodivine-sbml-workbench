@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 #
 # Runs every verification gate of the SBML Workbench repository and prints each command with its
-# exit code (workbench spec, section 11.2), in the skip-reporting style of the library's
-# `scripts/verify.sh`:
+# exit code, in the skip-reporting style of the library's `scripts/verify.sh`:
 #
 #     scripts/verify.sh          # from the repository root, or anywhere
 #
@@ -13,7 +12,7 @@
 #   3. `npm run lint`, `npm run typecheck`, `npm run format:check`;
 #   4. `npm test` (Vitest);
 #   5. `npm run build`, then the bundle-size budget check (`scripts/check-budgets.mjs`);
-#   5b. the timing budget check (`scripts/check-perf-budgets.mjs`, task C9): TTI under 2.5 s
+#   5b. the timing budget check (`scripts/check-perf-budgets.mjs`): TTI under 2.5 s
 #       cold from a local server and the 320 KB example's open+validate under 1 s, both
 #       UI-observed in the pinned Playwright Chromium;
 #   6. `npx playwright test` against `vite preview`: the e2e suites, the accessibility check and
@@ -23,9 +22,8 @@
 #   * A gate that cannot run in the current environment (no cargo, no wasm32 target, no wasm-pack,
 #     no `node_modules`, no Chromium build for the pinned `@playwright/test`) is reported as
 #     skipped, not as a failure, so the result stays honest about what actually ran.
-#   * The time-to-interactive and fixture-timing performance budgets of spec section 10.3 are
-#     wired (gate 5b, task C9); their methodology lives in the script header and in
-#     `docs/ARCHITECTURE.md`. The bundle-size budgets are wired (gate 5).
+#   * The time-to-interactive and fixture-timing performance budgets are gate 5b; their
+#     methodology lives in the script header. The bundle-size budgets are gate 5.
 #   * `web/src/wasm-pkg/` is a build artifact (gitignored); gate 2 produces it before the gates
 #     that need it (typecheck, build, e2e) run.
 set -uo pipefail
@@ -119,7 +117,7 @@ if [ "$web_ready" -eq 1 ]; then
     run npm run typecheck
     run npm run format:check
 
-    printf '\n=== gate 3b: honest UI copy audit (spec section 10.3)\n'
+    printf '\n=== gate 3b: UI wording audit\n'
     cd "$ROOT"
     run node "$ROOT/scripts/check-honest-copy.mjs"
     cd "$ROOT/web"
@@ -129,16 +127,15 @@ if [ "$web_ready" -eq 1 ]; then
 
     printf '\n=== gate 5: npm run build, then the bundle-size budgets\n'
     run npm run build
-    # The bundle-size budgets (spec section 10.3): initial JS < 400 KB gz, wasm < 900 KB gz.
+    # The bundle-size budgets: initial JS < 400 KB gz, wasm < 900 KB gz.
     run node "$ROOT/scripts/check-budgets.mjs"
 
-    # --- Gate 5b: the TIMING budgets (task C9; spec sections 10.3 and 11.2) ------------------
+    # --- Gate 5b: the TIMING budgets --------------------------------------------------------
     # TTI < 2.5 s cold from a local server, and the 320 KB cholesterol example's
     # open+validate < 1 s, UI-observed. The script (`scripts/check-perf-budgets.mjs`) serves
     # `web/dist` on its own strict port and drives the pinned Playwright Chromium; its
     # methodology (metric, start point, warmups, samples, medians) is documented in the script
-    # header and in docs/ARCHITECTURE.md. The honesty rule applies: a breach fails the gate and
-    # is reported, thresholds are never loosened silently.
+    # header. A breach fails the gate and is reported; thresholds are never loosened silently.
     playwright_ready=0
     # The browser build for the pinned @playwright/test must exist; check it without installing.
     if node -e '

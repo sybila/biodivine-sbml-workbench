@@ -1,8 +1,6 @@
 /**
- * The accessibility gate (workbench spec, sections 10.3 and 11.2: an `axe-core` check in e2e with
- * no serious violations). The scaffold's two states are checked: the welcome view and the
- * overview of an open document. The full sweep over every view lands with the views themselves
- * (C1 onward).
+ * The accessibility gate: an `axe-core` check in e2e with no serious violations, over the
+ * welcome view, the overview of an open document and every view, dialog and editing state.
  */
 
 import { test, expect } from '@playwright/test';
@@ -33,7 +31,7 @@ test('no serious or critical axe violations in the welcome and overview states',
   expect(overviewSerious.map((violation) => violation.id)).toEqual([]);
 });
 
-test('no serious or critical axe violations in the table and inspector states (task C1B)', async ({
+test('no serious or critical axe violations in the table and inspector states', async ({
   page,
 }) => {
   await page.goto('/');
@@ -73,9 +71,7 @@ test('no serious or critical axe violations in the table and inspector states (t
   ).toEqual([]);
 });
 
-test('no serious or critical axe violations with the issues drawer open (task C2)', async ({
-  page,
-}) => {
+test('no serious or critical axe violations with the issues drawer open', async ({ page }) => {
   await page.goto('/');
   await page
     .getByTestId('file-input')
@@ -121,9 +117,7 @@ test('no serious or critical axe violations with the issues drawer open (task C2
   ).toEqual([]);
 });
 
-test('no serious or critical axe violations in the editing states (task C4 part 1)', async ({
-  page,
-}) => {
+test('no serious or critical axe violations in the editing states', async ({ page }) => {
   // The blank model document: the overview with its "Create an object" section.
   await page.goto('/');
   await page.getByTestId('file-menu').click();
@@ -178,9 +172,7 @@ test('no serious or critical axe violations in the editing states (task C4 part 
   ).toEqual([]);
 });
 
-test('no serious or critical axe violations in the save/export states (task C4 part 2)', async ({
-  page,
-}) => {
+test('no serious or critical axe violations in the save/export states', async ({ page }) => {
   // A small document opened through the picker so the top bar's menus and the save notice are
   // reachable.
   await page.goto('/');
@@ -218,9 +210,7 @@ test('no serious or critical axe violations in the save/export states (task C4 p
   ).toEqual([]);
 });
 
-test('no serious or critical axe violations with the formula editor open (task C5)', async ({
-  page,
-}) => {
+test('no serious or critical axe violations with the formula editor open', async ({ page }) => {
   await page.goto('/');
   await page
     .getByTestId('file-input')
@@ -255,9 +245,7 @@ test('no serious or critical axe violations with the formula editor open (task C
   ).toEqual([]);
 });
 
-test('no serious or critical axe violations in the reference states (task C6)', async ({
-  page,
-}) => {
+test('no serious or critical axe violations in the reference states', async ({ page }) => {
   // The self-authored comp fixture: small, valid, and its object carries reference sites — the
   // "Used by" list, the rename dialog and the safe-delete confirmation all reach real content.
   await page.goto('/');
@@ -308,7 +296,7 @@ test('no serious or critical axe violations in the reference states (task C6)', 
   ).toEqual([]);
 });
 
-test('no serious or critical axe violations in the network and layout-drawing states (task C7)', async ({
+test('no serious or critical axe violations in the network and layout-drawing states', async ({
   page,
 }) => {
   await page.goto('/');
@@ -320,9 +308,8 @@ test('no serious or critical axe violations in the network and layout-drawing st
   await expect(page.getByTestId('summary-level')).toBeVisible({ timeout: 20_000 });
 
   // The reaction-network view: the toolbar's labelled controls, the aria-live summary, the
-  // component list (the keyboard-accessible selection surface — decision D35) and the canvas,
-  // which is aria-hidden (a canvas graph is not keyboard-reachable by nature; the claim the app
-  // makes is the one D35 records, never more).
+  // component list (the keyboard-accessible selection surface) and the canvas, which is
+  // aria-hidden (a canvas graph is not keyboard-reachable by nature, so the lists carry selection).
   await page.getByTestId('nav-network').click();
   await expect(page.getByTestId('network-summary')).toBeVisible({ timeout: 20_000 });
   await expect
@@ -337,7 +324,7 @@ test('no serious or critical axe violations in the network and layout-drawing st
     JSON.stringify(networkSerious),
   ).toEqual([]);
 
-  // The layout-drawing view (the honest empty state of this document, then the drawn state of
+  // The layout-drawing view (the empty state of this document, then the drawn state of
   // the layout fixture).
   await page.getByTestId('nav-layout').click();
   await expect(page.getByTestId('layout-view-none')).toBeVisible({ timeout: 20_000 });
@@ -368,9 +355,7 @@ test('no serious or critical axe violations in the network and layout-drawing st
   ).toEqual([]);
 });
 
-test('no serious or critical axe violations in the dedicated package views (task C8)', async ({
-  page,
-}) => {
+test('no serious or critical axe violations in the dedicated package views', async ({ page }) => {
   const analyze = async (): Promise<string[]> => {
     const state = await new AxeBuilder({ page }).analyze();
     return state.violations
@@ -409,7 +394,7 @@ test('no serious or critical axe violations in the dedicated package views (task
   expect(await analyze(), 'groups view').toEqual([]);
 });
 
-test('no serious or critical axe violations in the C8 part 2 states (task C8 part 2)', async ({
+test('no serious or critical axe violations in the comp, untyped and enable-package states', async ({
   page,
 }) => {
   const analyze = async (): Promise<string[]> => {
@@ -451,7 +436,7 @@ test('no serious or critical axe violations in the C8 part 2 states (task C8 par
   expect(await analyze(), 'enable-package dialog').toEqual([]);
 });
 
-test('no serious or critical axe violations in the multi view (task C10.2.2)', async ({ page }) => {
+test('no serious or critical axe violations in the multi view', async ({ page }) => {
   const analyze = async (): Promise<string[]> => {
     const state = await new AxeBuilder({ page }).analyze();
     return state.violations
@@ -471,7 +456,7 @@ test('no serious or critical axe violations in the multi view (task C10.2.2)', a
   await expect(page.getByTestId('multi-view')).toBeVisible({ timeout: 20_000 });
   expect(await analyze(), 'multi view').toEqual([]);
 
-  // The honest absent state on the self-authored empty fixture (the document DECLARES the
+  // The absent state on the self-authored empty fixture (the document DECLARES the
   // package and carries no content — the view says so plainly; the gate passes on the
   // declaration, so the view renders its absent state rather than the not-declared one).
   await page.goto('/');
@@ -521,7 +506,7 @@ async function seedLocalData(page: import('@playwright/test').Page): Promise<voi
   );
 }
 
-test('no serious or critical axe violations in the C9 states, light and dark (task C9)', async ({
+test('no serious or critical axe violations in the restore, settings, recent-files and notes states, light and dark', async ({
   page,
 }) => {
   const analyze = async (label: string): Promise<void> => {
@@ -577,10 +562,8 @@ test('no serious or critical axe violations in the C9 states, light and dark (ta
   }
 });
 
-test('no serious or critical axe violations on the About page (task C9 part 2)', async ({
-  page,
-}) => {
-  // The "About this library" page (F-SHOWCASE) renders without a document; wait for its runtime
+test('no serious or critical axe violations on the About page', async ({ page }) => {
+  // The "About this library" page renders without a document; wait for its runtime
   // data (the compiled version and the rule table) so the analysis covers the rendered state.
   await page.goto('/#/about');
   await expect(page.getByTestId('about-library-version')).toContainText(/\d+\.\d+\.\d+/, {
@@ -596,9 +579,7 @@ test('no serious or critical axe violations on the About page (task C9 part 2)',
   expect(serious).toEqual([]);
 });
 
-test('no serious or critical axe violations with the API peek open (task C9 part 2)', async ({
-  page,
-}) => {
+test('no serious or critical axe violations with the API peek open', async ({ page }) => {
   await page.goto('/');
   await page
     .getByTestId('file-input')
@@ -618,9 +599,7 @@ test('no serious or critical axe violations with the API peek open (task C9 part
   expect(serious).toEqual([]);
 });
 
-test('no serious or critical axe violations in the remote-open dialog (task C9 part 2)', async ({
-  page,
-}) => {
+test('no serious or critical axe violations in the remote-open dialog', async ({ page }) => {
   await page.goto('/');
   await page.getByTestId('file-menu').click();
   await page.getByTestId('open-url-item').click();
@@ -642,9 +621,7 @@ test('no serious or critical axe violations in the remote-open dialog (task C9 p
   expect(bioSerious).toEqual([]);
 });
 
-test('no serious or critical axe violations with the repair walkthrough open (task C9 part 2)', async ({
-  page,
-}) => {
+test('no serious or critical axe violations with the repair walkthrough open', async ({ page }) => {
   // The "Fix a broken model" gallery example opens the walkthrough panel as the fourth grid
   // column; wait for its first derivation (the issue list lands with the automatic validation).
   await page.goto('/');

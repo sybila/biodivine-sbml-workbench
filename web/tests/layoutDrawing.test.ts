@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 /**
- * The layout-drawing builder's tests (task C7; workbench spec section 8 F-PKG, layout item: "a
- * faithful rendering of the stored layout"). The builder (`lib/layoutDrawing.ts`) is DOM-built;
- * these tests run it in jsdom and assert the faithfulness rules of its module doc:
+ * The layout-drawing builder's tests: the drawing is a faithful rendering of the stored layout.
+ * The builder (`lib/layoutDrawing.ts`) is DOM-built; these tests run it in jsdom and assert the
+ * faithfulness rules of its module doc:
  *
  *  - every glyph's box is drawn at its stored coordinates (exact attribute values);
  *  - curves are drawn segment by segment; an unknown `xsi:type` degrades to a line and is COUNTED;
- *  - text glyphs place at the glyph they reference (the fixture's degenerate-box rule, D37), else
- *    at their own box, else unplaced and counted;
+ *  - text glyphs place at the glyph they reference (the library fixture stores degenerate
+ *    placeholder boxes for text glyphs), else at their own box, else unplaced and counted;
  *  - the counts the view's honest summary reports are the glyph kinds' counts.
  *
  * The REAL fixture's walk (coordinates pinned) is `tests/modelLayout.test.ts` — the same
@@ -216,7 +216,7 @@ describe('the layout drawing (faithfulness rules)', () => {
     const texts = [...drawing.svg.querySelectorAll('[data-glyph-kind="textGlyph"]')];
     expect(texts).toHaveLength(3);
     // tg0 references sg0 (box 30,30,40,20): placed above its centre — NOT at its own degenerate
-    // (0,0) box (the fixture's rule, D37).
+    // (0,0) box.
     const tg0 = texts.find((el) => el.getAttribute('data-glyph-id') === 'tg0');
     expect(tg0?.getAttribute('x')).toBe('50'); // 30 + 40/2
     expect(tg0?.getAttribute('y')).toBe('24'); // 30 - 6
@@ -234,7 +234,7 @@ describe('the layout drawing (faithfulness rules)', () => {
     const drawing = buildLayoutDrawing(layout({ width: null, height: null }));
     // The viewBox then covers the glyphs' extent: (0,0)-(190,140) — the compartment glyph spans
     // (10,10)-(190,140), and tg0's degenerate (0,0) placeholder box pulls the origin to 0 (the
-    // stored boxes are the document's facts, degenerate or not — D37).
+    // stored boxes are the document's facts, degenerate or not).
     expect(drawing.svg.getAttribute('viewBox')).toBe('0 0 190 140');
     expect(drawing.svg.getAttribute('width')).toBe('190');
     expect(drawing.svg.getAttribute('height')).toBe('140');

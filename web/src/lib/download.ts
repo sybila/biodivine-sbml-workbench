@@ -1,9 +1,8 @@
 /**
- * The file-download helper (workbench spec, section 3.2's `lib/` — "small utilities
- * (sanitising, identifiers.org links, download)"; first consumer: task C2's issue export).
+ * The file-download helper.
  *
  * Builds a Blob, clicks a temporary anchor with the `download` attribute, and revokes the object
- * URL. Everything stays inside the page — no network, no third parties (spec section 10.3) — and
+ * URL. Everything stays inside the page — no network, no third parties — and
  * the CSP needs no widening: a blob: download triggered by a user gesture is not a navigation
  * the policy governs.
  */
@@ -23,7 +22,7 @@ export function downloadTextFile(filename: string, text: string, mimeType: strin
   setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
-/** Triggers a download of a binary `Blob` (the network graph's PNG export, task C7) as
+/** Triggers a download of a binary `Blob` (the network graph's PNG export) as
  *  `filename` with the given MIME type — the same anchor mechanics as {@link downloadTextFile}. */
 export function downloadBlobFile(filename: string, blob: Blob, mimeType: string): void {
   const typed = blob.type === '' ? blob.slice(0, blob.size, mimeType) : blob;
@@ -38,9 +37,9 @@ export function downloadBlobFile(filename: string, blob: Blob, mimeType: string)
   setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
-/** The document's name sanitised for use in an export file name (extension stripped, unsafe
- *  characters replaced, length capped). Shared by the issue export (task C2) and the table
- *  export (task C4 part 2) so both name files the same way. */
+/** The document's name sanitized for use in an export file name (extension stripped, unsafe
+ *  characters replaced, length capped). Shared by the issue export and the table export so both
+ *  name files the same way. */
 export function safeDocumentBaseName(fileName: string | null): string {
   const base = (fileName ?? 'document').replace(/\.(xml|sbml)$/i, '');
   return base.replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 80) || 'document';

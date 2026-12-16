@@ -1,7 +1,7 @@
 /**
- * The annotation and SBO helpers of the inspector (task C1B; workbench spec section 8
- * F-INSPECT): qualifier → URI lists with readable namespace names, identifiers.org links, and
- * the bundled SBO label table (no network calls — the labels are static, `lib/sbo.ts`).
+ * The annotation and SBO helpers of the inspector: qualifier → URI lists with readable namespace
+ * names, identifiers.org links, and the bundled SBO label table (no network calls — the labels
+ * are static, `lib/sbo.ts`).
  */
 
 import { describe, it, expect } from 'vitest';
@@ -110,7 +110,7 @@ describe('the bundled SBO label table (no network calls)', () => {
     expect(sboLabel('SBO:0009999')).toBeNull();
   });
 
-  it('the table is small and static (the spec allows a small bundled table)', () => {
+  it('the table is small and static', () => {
     expect(Object.keys(SBO_LABELS).length).toBeLessThanOrEqual(40);
     for (const [term, label] of Object.entries(SBO_LABELS)) {
       expect(term).toMatch(/^SBO:\d{7}$/);

@@ -1,7 +1,6 @@
 /**
- * The equation formatter's acceptance tests (task C1B; workbench spec section 8 F-TABLES):
- * "the equation formatter covers stoichiometry 1, non-integer values, a missing stoichiometry,
- * and reversible and irreversible reactions (unit tests)".
+ * The equation formatter's tests: stoichiometry 1, non-integer values, a missing stoichiometry,
+ * and reversible and irreversible reactions.
  */
 
 import { describe, it, expect } from 'vitest';
@@ -23,7 +22,7 @@ function equation(overrides: Partial<ReactionEquation> = {}): ReactionEquation {
   };
 }
 
-describe('formatStoichiometry (the four spec cases start here)', () => {
+describe('formatStoichiometry (the four cases start here)', () => {
   it('omits the coefficient for stoichiometry 1', () => {
     expect(formatStoichiometry(1)).toBe('');
   });
@@ -78,8 +77,8 @@ describe('formatSide', () => {
   });
 });
 
-describe('formatReactionEquation (the spec example and the four cases)', () => {
-  it('renders the spec example 2 A + B ⇌ C', () => {
+describe('formatReactionEquation (the reference example and the four cases)', () => {
+  it('renders the reference example 2 A + B ⇌ C', () => {
     expect(
       formatReactionEquation(
         equation({

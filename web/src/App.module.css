@@ -1,4 +1,4 @@
-/* The application shell (spec section 7.1): the three-pane desktop layout, the single-column
+/* The application shell: the three-pane desktop layout, the single-column
    tab switching below 900 px, and the window-level overlays (drop target, progress). */
 
 .app {
@@ -8,7 +8,7 @@
 }
 
 /* The three panes. The grid names them so the narrow layout can hide two of the three. The
-   walkthrough's side panel (task C9 part 2, spec section 8 F-SHOWCASE) is a fourth column while
+   walkthrough's side panel is a fourth column while
    its example is open (`data-walkthrough='on'`, kept in sync by App). */
 .panes {
   flex: 1;
@@ -65,7 +65,7 @@
   display: none;
 }
 
-/* Drag-and-drop target (spec section 8 F-OPEN). Pointer-events off so the drop reaches the
+/* Drag-and-drop target. Pointer-events off so the drop reaches the
    window listener underneath. */
 .dropOverlay {
   position: fixed;
@@ -88,7 +88,7 @@
   font-size: 1.2rem;
 }
 
-/* The progress state for operations over 300 ms (spec section 7.2). */
+/* The progress state for operations over 300 ms. */
 .progressOverlay {
   position: fixed;
   inset: 0;
@@ -128,7 +128,7 @@
   }
 }
 
-/* Single-column tab switching below 900 px (spec section 7.1). */
+/* Single-column tab switching below 900 px. */
 @media (max-width: 900px) {
   .panes {
     grid-template-columns: minmax(0, 1fr);

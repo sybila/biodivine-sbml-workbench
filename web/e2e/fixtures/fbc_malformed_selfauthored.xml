@@ -1,18 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  SELF-AUTHORED fixture (task C8), labelled per the D4/D11 precedent: no third-party source, no
-  licence chain. It materialises the MALFORMED-VARIANT documents of the library's own
-  `unreadable_attributes` test (biodivine-lib-sbml, src/constraint/validation/tests/
-  unreadable_attributes.rs), which synthesises them from `test-inputs/test-fbc/strict_model.xml`
-  at test time: `fbc:strict` and `fbc:coefficient` each get one occurrence removed or set to a
-  value that is "neither an identifier nor a number nor a keyword" (`1 bad`). On top of those two
-  the fixture carries the fbc view's other raw-value cases: a malformed `fbc:charge`, a
-  flux-bound parameter with a malformed `value`, a bound naming no parameter, and two
-  gene-product associations outside the printer's grammar (an unknown child element; a ref
-  without its `geneProduct` attribute) — each must render RAW, never crash, never silently
-  drop. The well-formed parts (the resolved bounds, the boolean association, the objective)
-  prove the view stays usable next to the broken values. Well-formed XML throughout; the
-  library reads and validates it (it reports issues — the fixture is deliberately not clean).
+  Written for this repository; nothing is copied from another source.
+  fbc content with malformed values, for the fbc view's raw-value handling: `fbc:strict` and
+  `fbc:coefficient` set to `1 bad` (the malformed variants the library's `unreadable_attributes`
+  test derives from `test-inputs/test-fbc/strict_model.xml`), a malformed `fbc:charge`, a
+  flux-bound parameter with a malformed `value`, a bound naming no parameter, and two gene-product
+  associations outside the printer's grammar (an unknown child element; a ref without its
+  `geneProduct`). Each must render raw, next to the well-formed bounds, association and objective.
+  The library reads the document and reports issues on it.
 -->
 <sbml xmlns="http://www.sbml.org/sbml/level3/version2/core"
       xmlns:fbc="http://www.sbml.org/sbml/level3/version1/fbc/version2"

@@ -1,6 +1,5 @@
 /**
- * The reaction-network graph builder's tests (task C7 acceptance criterion 1; workbench spec
- * section 8 F-NET).
+ * The reaction-network graph builder's tests.
  *
  * Two halves:
  *
@@ -14,8 +13,7 @@
  *     The builder and the derivation are independent readings of the same rows, exactly like
  *     `outlineCounts.test.ts`'s two readings of the library.
  *
- * The counting convention this test pins is documented in `docs/ARCHITECTURE.md` §4h, so the
- * later package views (C8) and the final sweep use the same definition.
+ * The package views and the open-everything sweep use the counting convention this test pins.
  */
 
 import { readFileSync, readdirSync } from 'node:fs';

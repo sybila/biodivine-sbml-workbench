@@ -1,34 +1,33 @@
 /**
- * The local persistence layer (workbench spec, section 4.6 and section 8 F-PERSIST; task C9).
+ * The local persistence layer.
  *
- * Everything the workbench keeps between page loads stays on the user's machine (spec section
- * 1.1: "A model never leaves the user's machine"; section 10.3: no network requests beyond the
- * app's own assets and the explicit open actions):
+ * Everything the workbench keeps between page loads stays on the user's machine (a model never
+ * leaves it; the app makes no network requests beyond its own assets and the explicit open
+ * actions):
  *
- *   - the AUTOSAVE record: the current document's last good serialisation, written debounced
- *     (2 s, spec section 4.6) after every successful edit transaction, so a reload can offer to
- *     restore unsaved work;
- *   - the RECENT FILES list: up to 10 entries (name, size, date, snapshot — the spec's list;
- *     a snapshot too large for comfortable storage is recorded WITHOUT it and the entry says
- *     so honestly, decision D45);
+ *   - the AUTOSAVE record: the current document's last good serialization, written debounced
+ *     (2 s) after every successful edit transaction, so a reload can offer to restore unsaved
+ *     work;
+ *   - the RECENT FILES list: up to 10 entries (name, size, date, snapshot); a snapshot too large
+ *     for comfortable storage is recorded WITHOUT it and the entry says so;
  *   - the settings live in `localStorage` under the `sbml-workbench:` key prefix (the
- *     label-mode and currency-metabolite keys predate this module; decisions D19 and D38) —
- *     "clear all local data" (spec section 8 F-SETTINGS) wipes BOTH the IndexedDB stores and
+ *     label-mode and currency-metabolite keys are written outside this module) —
+ *     "clear all local data" wipes BOTH the IndexedDB stores and
  *     every `sbml-workbench:` localStorage key.
  *
  * The IndexedDB wrapper is deliberately tiny and hand-written (one database, two single-record
  * stores — no dependency). The backend is an interface so the unit tests drive the logic with an
  * in-memory fake and the e2e tests drive the real IndexedDB in the browser.
  *
- * A browser that refuses IndexedDB (private mode, disabled storage) degrades honestly: every
+ * A browser that refuses IndexedDB (private mode, disabled storage) degrades gracefully: every
  * read answers "nothing stored" and every write is a no-op — the app keeps working, the
  * persistence features just are not available in that session.
  */
 
-/** The autosaved document: the last good serialisation plus the identity it belonged to. */
+/** The autosaved document: the last good serialization plus the identity it belonged to. */
 export interface AutosaveRecord {
-  /** The full XML text of the last good serialisation (the same string the snapshot history
-   *  stores, spec section 4.6). */
+  /** The full XML text of the last good serialization (the same string the snapshot history
+   *  stores). */
   snapshot: string;
   /** The file name the document was opened under, or `null` (a pasted or new document). */
   fileName: string | null;
@@ -36,8 +35,7 @@ export interface AutosaveRecord {
   savedAt: number;
 }
 
-/** One entry of the recent-files list (spec section 8 F-PERSIST: "keeps up to 10 entries
- *  (name, size, date, snapshot)"). */
+/** One entry of the recent-files list (name, size, date, snapshot). */
 export interface RecentFileRecord {
   /** The file name as opened (stable identity: reopening the same name replaces the entry). */
   name: string;
@@ -45,10 +43,10 @@ export interface RecentFileRecord {
   size: number;
   /** Epoch milliseconds of the open (the list shows it and orders by it). */
   openedAt: number;
-  /** The document text, or `null` when it was too large to store (decision D45) — the entry
+  /** The document text, or `null` when it was too large to store — the entry
    *  then cannot be reopened from the list, and the UI says so. */
   snapshot: string | null;
-  /** The honest reason when `snapshot` is `null`. */
+  /** The reason when `snapshot` is `null`. */
   snapshotNote: string | null;
 }
 
@@ -57,7 +55,7 @@ export interface RecentFileRecord {
  *  with copies of multi-megabyte models the user may only glance at. */
 export const RECENT_SNAPSHOT_MAX_CHARS = 2_000_000;
 
-/** The recent-files list cap (spec section 8 F-PERSIST: "up to 10 entries"). */
+/** The recent-files list cap. */
 export const RECENT_FILES_CAP = 10;
 
 /** The storage backend. One implementation per page (IndexedDB); the tests use an in-memory
@@ -123,7 +121,7 @@ async function withStore<T>(
 }
 
 /** The real backend. Every method rejects or resolves; the facade above turns failures into the
- *  honest "nothing stored / not stored" degradation. */
+ *  "nothing stored / not stored" degradation. */
 export function createIndexedDbBackend(): LocalDataBackend {
   return {
     async getAutosave() {
@@ -181,14 +179,14 @@ export function createUnavailableBackend(): LocalDataBackend {
 /* The facade                                                                                    */
 /* -------------------------------------------------------------------------------------------- */
 
-/** The localStorage key prefix every workbench setting carries (spec section 8 F-SETTINGS:
- *  "clearing local data" removes all of them). */
+/** The localStorage key prefix every workbench setting carries ("clear all local data" removes
+ *  all of them). */
 export const LOCAL_STORAGE_PREFIX = 'sbml-workbench:';
 
 export interface LocalData {
   /** The autosave record, or `null` when nothing is stored (or storage is unavailable). */
   readAutosave(): Promise<AutosaveRecord | null>;
-  /** Writes the autosave record (the last good serialisation). */
+  /** Writes the autosave record (the last good serialization). */
   writeAutosave(snapshot: string, fileName: string | null): Promise<void>;
   /** Removes the autosave record (a successful save clears it: the work is saved). */
   clearAutosave(): Promise<void>;
@@ -196,12 +194,12 @@ export interface LocalData {
   listRecentFiles(): Promise<RecentFileRecord[]>;
   /** Records an open: the entry moves to the front (reopening a name replaces its entry) and the
    *  list trims to the cap. A snapshot over {@link RECENT_SNAPSHOT_MAX_CHARS} is recorded
-   *  WITHOUT its snapshot and with the honest reason (decision D45). */
+   *  WITHOUT its snapshot and with the reason. */
   recordOpenedFile(name: string, snapshot: string): Promise<void>;
   /** Empties the recent-files list (the File menu's "Clear recent files"). */
   clearRecentFiles(): Promise<void>;
-  /** Wipes BOTH IndexedDB stores and every `sbml-workbench:` localStorage key (spec section 8
-   *  F-SETTINGS "clearing local data"). */
+  /** Wipes BOTH IndexedDB stores and every `sbml-workbench:` localStorage key ("clear all local
+   *  data"). */
   clearAllLocalData(): Promise<void>;
 }
 

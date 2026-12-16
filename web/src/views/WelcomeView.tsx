@@ -1,7 +1,6 @@
 /**
- * The welcome view: what the app is, and where to start (workbench spec, section 1). The open
- * paths live in the top bar's File menu and at the window level (drag-and-drop, paste), so this
- * view only points at them.
+ * The welcome view: what the app is, and where to start. The open paths live in the top bar's File
+ * menu and at the window level (drag-and-drop, paste), so this view only points at them.
  */
 
 import styles from './views.module.css';
@@ -28,11 +27,6 @@ export function WelcomeView({ onOpenExamples }: WelcomeViewProps) {
       <button type="button" data-testid="welcome-examples" onClick={onOpenExamples}>
         Open the example gallery
       </button>
-      <p className={styles.heroText}>
-        Reading, validation, editing, the network and package views and the library showcase are in
-        place — <code>docs/PROGRESS.md</code> records what is built, what remains, and the measured
-        budgets.
-      </p>
     </div>
   );
 }

@@ -1,28 +1,27 @@
 /**
- * The task C8 part 2 e2e suite (workbench spec section 8 F-PKG comp/render/spatial items,
- * F-EDIT "Enable package", and the generic package tables of distrib/arrays/dyn/req/multi).
+ * The e2e suite of the comp, render and spatial views, the "Enable package" edit, and the generic
+ * package tables of distrib/arrays/dyn/req/multi.
  *
- * Coverage, per the goal's acceptance criteria and the advisor's conditions:
+ * Coverage:
  *
  *  - the comp view renders `comp_eg_replacement_library.xml` (the byte-identical copy of the
  *    library's `test-inputs/comp/eg-replacement.xml`): the definition tree (enzyme, simple) with
  *    their ports ("what they expose"), the submodels with their resolved modelRefs, the
  *    replacement sites — and a `replacedElement`/`replacedBy` TARGET LINK is clicked and the
- *    target object is selected (the advisor's condition; the D15 `@path` route form) — plus the
+ *    target object is selected (the `@path` route form) — plus the
  *    "not flattened" note;
  *  - the external model definitions: `comp_eg_ports_library.xml` shows ExtMod1 with its
  *    `comp:source`, and submodel A resolves to the external definition;
- *  - `comp_21001_library.xml` (the L3V1 fixture the brief names) renders with its chain
+ *  - `comp_21001_library.xml` (an L3V1 fixture) renders with its chain
  *    reference (idRef p80 → the parameter inside the model definition), zero console errors;
  *  - the render raw section on `Mukandavire2020.xml` — the bundled example that genuinely
  *    DECLARES render (verified: `xmlns:render` + `render:required="false"` on the root): the
- *    library's unmodelled-package explanation, the root's package attributes and the honest
+ *    library's unmodelled-package explanation, the root's package attributes and the
  *    "declared, no content" state (the fixture declares render but carries no render elements);
  *  - the spatial raw section on `spatial_raw_selfauthored.xml` — the self-authored fixture (no
- *    `test-inputs/` document declares the spatial package; the gap is recorded in
- *    API-FINDINGS): the explanation, the library's OWN `unmodelled-package` lint message and the
+ *    `test-inputs/` document declares the spatial package): the explanation, the library's OWN `unmodelled-package` lint message and the
  *    spatial element's raw XML;
- *  - the enable-package flow on a BLANK document (the advisor's condition): overview →
+ *  - the enable-package flow on a BLANK document: overview →
  *    "Enable package…" → enable `qual` → the navigator's qual section and dedicated view appear
  *    (the declaration scan re-ran) → undo → they disappear again (the transaction is undoable,
  *    byte-identical — pinned at the worker level in `tests/enablePackage.test.ts`);
@@ -60,7 +59,7 @@ async function openFixture(page: Page, name: string): Promise<void> {
   await expect(page.getByTestId('summary-level')).toBeVisible({ timeout: 30_000 });
 }
 
-/** The virtualised table's settle-wait (the GC2 lesson): no rows are readable until the scroll
+/** The virtualized table's settle-wait: no rows are readable until the scroll
  *  element is measured, and a navigation resolves before the hashchange moves the route. */
 async function expectTableSettled(page: Page): Promise<void> {
   await expect
@@ -78,7 +77,7 @@ async function expectTableSettled(page: Page): Promise<void> {
 /* comp: the definition tree, the ports, the replacement links, the not-flattened note           */
 /* -------------------------------------------------------------------------------------------- */
 
-test.describe('F-PKG comp: the composed-model view', () => {
+test.describe('comp: the composed-model view', () => {
   test('renders eg-replacement: the definition tree, the ports, the replacement links, the note', async ({
     page,
   }) => {
@@ -90,7 +89,7 @@ test.describe('F-PKG comp: the composed-model view', () => {
     await page.getByTestId('nav-comp-view').click();
     await expect(page.getByTestId('comp-view')).toBeVisible();
 
-    // The "not flattened" note — the spec's honesty requirement for the comp view.
+    // The "not flattened" note — the view never implies the model was flattened.
     await expect(page.getByTestId('comp-not-flattened')).toContainText('not flattened');
 
     // The definition tree: the two model definitions, each with its ports.
@@ -113,10 +112,10 @@ test.describe('F-PKG comp: the composed-model view', () => {
       'replacedElement',
     );
 
-    // The advisor's condition: a replacedElement TARGET LINK is clicked and the target object is
+    // A replacedElement TARGET LINK is clicked and the target object is
     // selected. The fixture's first species replacement: `<comp:replacedElement
     // comp:idRef="S" comp:submodelRef="A"/>` — the target is the species S inside the enzyme
-    // definition, reached through the D15 @path route form.
+    // definition, reached through the @path route form.
     const idRefRow = page
       .getByTestId('comp-replacement-row')
       .filter({ hasText: 'idRef S' })
@@ -187,8 +186,8 @@ test.describe('F-PKG comp: the composed-model view', () => {
 /* render + spatial: the raw-XML sections of the two untyped packages                            */
 /* -------------------------------------------------------------------------------------------- */
 
-test.describe('F-PKG render/spatial: the raw-XML sections', () => {
-  test('Mukandavire2020 declares render: the section carries the explanation and the honest empty state', async ({
+test.describe('render/spatial: the raw-XML sections', () => {
+  test('Mukandavire2020 declares render: the section carries the explanation and the empty state', async ({
     page,
   }) => {
     const errors = collectErrors(page);
@@ -210,7 +209,7 @@ test.describe('F-PKG render/spatial: the raw-XML sections', () => {
     // ...the root's package attributes (render:required="false")...
     await expect(page.getByTestId('untyped-root-attribute-row')).toHaveCount(1);
     await expect(page.getByTestId('untyped-root-attribute-row')).toContainText('required');
-    // ...and the honest empty state: the fixture DECLARES render but carries no render elements.
+    // ...and the empty state: the fixture DECLARES render but carries no render elements.
     await expect(page.getByTestId('untyped-view-no-content')).toBeVisible();
 
     expect(errors).toEqual([]);
@@ -243,7 +242,7 @@ test.describe('F-PKG render/spatial: the raw-XML sections', () => {
 /* enable-package: the flow on a blank document                                                  */
 /* -------------------------------------------------------------------------------------------- */
 
-test.describe('F-EDIT enable package: the flow on a blank document', () => {
+test.describe('enable package: the flow on a blank document', () => {
   test('declaring qual makes its types visible; undo removes them again', async ({ page }) => {
     const errors = collectErrors(page);
     await page.goto('/');
@@ -255,7 +254,7 @@ test.describe('F-EDIT enable package: the flow on a blank document', () => {
     // The overview's "Enable package…" opens the dialog.
     await page.getByTestId('enable-package-open').click();
     await expect(page.getByTestId('enable-package-dialog')).toBeVisible();
-    // The locked rows show the rule that demands the value (the B3-1 correction, C8B-1).
+    // The locked rows show the rule that demands the value.
     await expect(page.getByTestId('enable-package-row-groups')).toContainText('groups-20103');
     await expect(page.getByTestId('enable-package-row-comp')).toContainText('comp-20212');
     await expect(page.getByTestId('enable-package-row-req')).toContainText('req-10103');
@@ -293,8 +292,8 @@ test.describe('F-EDIT enable package: the flow on a blank document', () => {
     await page.getByTestId('enable-package-button-arrays').click();
     await expect(page.getByTestId('enable-package-dialog')).toBeHidden();
     await expect(page.getByTestId('nav-arrays-view')).toHaveCount(0); // arrays has no dedicated view
-    // The navigator shows the arrays package section (declared), and the document's serialisation
-    // carries arrays:required="true" — the debug handle's serialisation oracle (decision D26).
+    // The navigator shows the arrays package section (declared), and the document's serialization
+    // carries arrays:required="true" — the debug handle's serialization oracle.
     const xml = await page.evaluate(() =>
       (
         window as unknown as {
@@ -309,8 +308,8 @@ test.describe('F-EDIT enable package: the flow on a blank document', () => {
     await page.getByTestId('outline-model').click();
     await expect(page.getByTestId('issue-count')).toContainText(/no issues|issue/);
 
-    // Undo restores the pre-enable serialisation byte-identically (the advisor's condition; the
-    // worker-level pin is tests/enablePackage.test.ts).
+    // Undo restores the pre-enable serialization byte-identically (the worker-level pin is
+    // tests/enablePackage.test.ts).
     await page.getByTestId('undo-button').click();
     const afterUndo = await page.evaluate(() =>
       (
@@ -329,7 +328,7 @@ test.describe('F-EDIT enable package: the flow on a blank document', () => {
 /* the generic package tables: distrib, arrays, dyn, req, multi                                  */
 /* -------------------------------------------------------------------------------------------- */
 
-test.describe('F-PKG generic package tables: the five manifest-driven packages', () => {
+test.describe('generic package tables: the five manifest-driven packages', () => {
   test('multi: the speciesTypes table renders the library\u2019s four species types', async ({
     page,
   }) => {

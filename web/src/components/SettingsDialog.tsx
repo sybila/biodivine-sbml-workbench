@@ -1,20 +1,20 @@
 /**
- * The settings dialog (workbench spec, section 8 F-SETTINGS; task C9): theme (system, light or
- * dark), labels by name or id, automatic validation on/off with its debounce interval, the
- * currency-metabolite list of the network view's filter, and "clearing local data".
+ * The settings dialog: theme (system, light or dark), labels by name or id, automatic validation
+ * on/off with its debounce interval, the currency-metabolite list of the network view's filter, and
+ * "clearing local data".
  *
  * Every change takes effect LIVE (the store is reactive: the theme re-pins the document element,
  * the label mode re-renders the labels, the validation switch and the debounce are read by the
  * scheduling path on the next trigger) and PERSISTS across reload (localStorage under the
- * `sbml-workbench:` prefix — the label-mode and currency-list keys predate this dialog,
- * decisions D19 and D38; the theme, the validation switch and the debounce join them).
+ * `sbml-workbench:` prefix: the label mode, the currency list, the theme, the validation switch
+ * and the debounce).
  *
  * The debounce input clamps to [100, 2000] ms (the store's `clampValidationDebounce`): a
- * pathological configuration is refused, never silently accepted (the advisor's condition).
+ * pathological configuration is refused, never silently accepted.
  *
  * "Clearing local data" is a two-step confirmation: it wipes the IndexedDB stores (autosave,
  * recent files) and every `sbml-workbench:` localStorage key, and resets the in-memory settings
- * to their defaults. Nothing leaves the machine at any point (spec section 10.3).
+ * to their defaults. Nothing leaves the machine at any point.
  */
 
 import { useEffect, useRef, useState } from 'react';
@@ -54,7 +54,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }): React.Reac
   const [debounceDraft, setDebounceDraft] = useState(String(validationDebounceMs));
 
   useEffect(() => {
-    // The focus lands on the dialog itself (a labelled container): the user starts reading, then
+    // The focus lands on the dialog itself (a labeled container): the user starts reading, then
     // Tabs into the controls. Escape closes (captured before the app-level handler, as in the
     // other dialogs). On close, the focus returns to the control that opened the dialog (the
     // ARIA dialog practice the keyboard-only test holds it to).

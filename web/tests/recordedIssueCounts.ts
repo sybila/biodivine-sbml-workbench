@@ -1,19 +1,18 @@
 /**
- * The RECORDED issue counts for the bundled cholesterol fixture (task C2 acceptance: "the
- * cholesterol fixture shows exactly the issue count the library reports natively — compared in a
- * test against a recorded count").
+ * The RECORDED issue counts for the bundled cholesterol fixture: the workbench must show exactly
+ * the issue count the library reports natively.
  *
  * PROVENANCE: recorded by running the library's `validate` DIRECTLY (Node, the built wasm module
  * of `scripts/build-wasm.sh`) on
  * `web/public/examples/cholesterol_metabolism_and_atherosclerosis.xml`, against library
- * `integration/workbench` @ `282f557` — the run-level measurements G0 and C2 (2026-12-14/15)
- * agree on these numbers, and the library's own native test suite reproduces the same total.
+ * `integration/workbench` @ `282f557` — two independent runs (2026-12-14/15) agree on these
+ * numbers, and the library's own native test suite reproduces the same total.
  *
  * SYNC MECHANISM: `tests/issueCountParity.test.ts` re-derives every number below LIVE, in the
  * same test run that asserts equality — a silent validator change (a count OR a severity/kind
- * shift) fails that test until this record is consciously re-recorded. The advisor's condition
- * for C2 required exactly this: the recorded constant must be produced by running the library in
- * the asserting run, and the severity breakdown must be pinned, not just the total.
+ * shift) fails that test until this record is consciously re-recorded. The recorded constant is
+ * checked by running the library in the asserting run, and the severity breakdown is pinned, not
+ * just the total.
  */
 
 export const RECORDED_CHOLESTEROL_ISSUES = {

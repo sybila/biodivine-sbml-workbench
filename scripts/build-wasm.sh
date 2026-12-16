@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Builds the workbench's wasm module into `web/src/wasm-pkg` (workbench spec, sections 3.2 and 11.2).
+# Builds the workbench's wasm module into `web/src/wasm-pkg`.
 #
 #     scripts/build-wasm.sh            # release build (the only profile the app uses)
 #
@@ -13,7 +13,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-# wasm-pack is not on the default PATH in every environment; honour a WASM_PACK override the same
+# wasm-pack is not on the default PATH in every environment; honor a WASM_PACK override the same
 # way the library's verify.sh does.
 WASM_PACK="${WASM_PACK:-wasm-pack}"
 if ! command -v "$WASM_PACK" >/dev/null 2>&1; then
@@ -35,7 +35,7 @@ if ! rustup target list --installed 2>/dev/null | grep -q '^wasm32-unknown-unkno
     exit 1
 fi
 
-# `--target web` produces the ESM package the worker imports (spec section 4.2). The release
-# profile (opt-level="z", lto, codegen-units=1) is set in wasm/Cargo.toml.
+# `--target web` produces the ESM package the worker imports. The release profile
+# (opt-level="z", lto, codegen-units=1) is set in wasm/Cargo.toml.
 cd "$ROOT/wasm"
 exec "$WASM_PACK" build --target web --release --out-dir "$ROOT/web/src/wasm-pkg"

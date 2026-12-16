@@ -1,16 +1,15 @@
 /**
- * The table's math columns at the worker level (task GHGAPS, gaps GAP-1 and GAP-2; workbench
- * spec section 8 F-TABLES: "a rate law column in infix" and "Rules and assignments show
- * `x = f(...)` or `d(x)/dt = f(...)`").
+ * The table's math columns at the worker level: a rate-law column in infix, and rules and
+ * assignments shown as `x = f(...)` or `d(x)/dt = f(...)`.
  *
  * These run the REAL worker code — `DocumentSession` — against the built wasm module in Node (the
  * pattern `workerEdits.test.ts` established), so what is pinned here is the code path the UI's
- * worker runs, inside the one-request-per-page batch (spec section 4.4):
+ * worker runs, inside the one-request-per-page batch:
  *
- *  1. **the rate-law infix** — every reaction row of the cholesterol fixture carries the A3
- *     bridge's verdict; `reaction_1`'s kinetic law (`k1 * species_1`, the fixture the C5 suite
- *     pins) renders exactly that; the whole fixture is lossless (the census: cholesterol
- *     107/107), and the row-build timing is measured and bounded (the advisor's condition);
+ *  1. **the rate-law infix** — every reaction row of the cholesterol fixture carries the binding
+ *     layer's verdict; `reaction_1`'s kinetic law (`k1 * species_1`, which the formula-editing
+ *     tests pin) renders exactly that; the whole fixture is lossless (the census: cholesterol
+ *     107/107), and the row-build timing is measured and bounded;
  *  2. **the flagged fallback, against an ACTUAL flagged formula** — the census's
  *     `multi/multi_example4.xml` carries `ci` elements with a `multi:speciesReference` attribute
  *     inside a kinetic law: the verdict drops (`losslesslyEditable: false`), the offenders name
@@ -50,7 +49,7 @@ const CHOLESTEROL = resolve(
   'public/examples/cholesterol_metabolism_and_atherosclerosis.xml',
 );
 /** The census fixture whose kinetic laws carry `ci` elements with a `multi:speciesReference`
- *  attribute — 2 of the census's 9 flagged formulas live there (the GB1 block of TASK-LOG). */
+ *  attribute — 2 of the census's 9 flagged formulas live there. */
 const MULTI_FLAGGED = libraryTestInput('multi', 'multi_example4.xml');
 
 /** One rule of every table kind that carries MathML and sits in a model-level `listOf*` group
@@ -105,10 +104,10 @@ async function openText(text: string): Promise<DocumentSession> {
   return session;
 }
 
-describe('the rate-law infix column (task GHGAPS gap GAP-1)', () => {
+describe('the rate-law infix column', () => {
   beforeAll(ensureModule);
 
-  it('cholesterol: every reaction row carries the A3 verdict; reaction_1 is `k1 * species_1`', async () => {
+  it('cholesterol: every reaction row carries the lossless verdict; reaction_1 is `k1 * species_1`', async () => {
     const session = await openText(readFileSync(CHOLESTEROL, 'utf8'));
     const page = await session.list('listOfReactions', { offset: 0, limit: 200 });
     expect(page.total).toBe(52);
@@ -134,7 +133,7 @@ describe('the rate-law infix column (task GHGAPS gap GAP-1)', () => {
     expect(reaction1?.rateLawXml).toContain('<math');
   });
 
-  it("the row-build timing is measured and bounded (the advisor's condition)", async () => {
+  it('the row-build timing is measured and bounded', async () => {
     const session = await openText(readFileSync(CHOLESTEROL, 'utf8'));
     // Warm-up: the manifest/typed-context caches the page build also warms.
     await session.list('listOfReactions', { offset: 0, limit: 200 });
@@ -145,11 +144,11 @@ describe('the rate-law infix column (task GHGAPS gap GAP-1)', () => {
       runs.push(performance.now() - started);
     }
     const median = runs.sort((a, b) => a - b)[2];
-    // The recorded figure (TASK-LOG GHGAPS block) is the measurement; the bound is loose on
-    // purpose — it catches an order-of-magnitude regression, not noise. A per-(revision,
-    // reaction) cache is the escape valve if this ever binds (the advisor's condition).
+    // The logged runs are the measurement; the bound is loose on purpose — it catches an
+    // order-of-magnitude regression, not noise. A per-(revision, reaction) cache is the escape
+    // valve if this ever binds.
     console.info(
-      `[GHGAPS] cholesterol reactions page (52 rows, 52 kinetic laws through the A3 bridge): ` +
+      `cholesterol reactions page (52 rows, 52 kinetic laws as infix): ` +
         `runs ${runs.map((ms) => ms.toFixed(2)).join(', ')} ms, median ${median.toFixed(2)} ms`,
     );
     expect(median).toBeLessThan(2000);
@@ -180,7 +179,7 @@ describe('the rate-law infix column (task GHGAPS gap GAP-1)', () => {
   });
 });
 
-describe('the x = f(...) formula column (task GHGAPS gap GAP-2)', () => {
+describe('the x = f(...) formula column', () => {
   beforeAll(ensureModule);
 
   it('every rule kind renders its honest form; the constraint (no lhs) answers absent; mathXml stays reachable', async () => {
@@ -219,8 +218,8 @@ describe('the x = f(...) formula column (task GHGAPS gap GAP-2)', () => {
     expect(initial.formula?.state).toBe('ok');
     expect(initial.formula?.value).toBe('y = 3');
 
-    // constraint: NO left-hand side — the honest empty state (the advisor's condition: stated
-    // in a test, never a silent gap).
+    // constraint: NO left-hand side — the honest empty state, stated in a test, never a silent
+    // gap.
     const constraint = await cellOf('listOfConstraints', 'constraint');
     expect(constraint.formula?.state).toBe('absent');
 

@@ -1,15 +1,12 @@
-//! The app-specific edit helpers of the workbench (workbench spec, sections 4.3, 4.4 and 8
-//! F-EDIT; decision D22 in `docs/DECISIONS.md`).
+//! The app-specific edit helpers of the workbench.
 //!
 //! The thin binding layer deliberately defers every typed constructor and the object-graph
-//! mutations (create, remove, duplicate, move) to the editing work; this crate brings its own
-//! Rust, written on the typed library API and the XML DOM it is built on, exactly as spec section
-//! 4.4 allows ("add bulk helpers to `wasm/src/lib.rs` in the workbench ... and list them in
-//! `docs/ARCHITECTURE.md`").
+//! mutations (create, remove, duplicate, move) to the application; this crate brings its own
+//! Rust, written on the typed library API and the XML DOM it is built on.
 //!
 //! **The transport is text.** Every helper takes the document's XML text plus one edit request
 //! and answers the new XML text; the worker re-parses the answer and pushes it onto the snapshot
-//! history (spec section 4.6), which re-parses on every undo anyway. One request is one
+//! history, which re-parses on every undo anyway. One request is one
 //! transaction: a `create` that carries a reaction with two reactants applies the whole subtree
 //! in a single call, so the multi-step edit is one history entry.
 //!
@@ -166,8 +163,8 @@ fn validate_value(value_type: Option<&str>, value: &str) -> Result<(), EditError
 }
 
 /* -------------------------------------------------------------------------------------------- */
-/* Structural paths (the section 4.4 addresses; the same shape the binding layer's `path()`      */
-/* writes — every non-root segment is `tagName[index]`, the index among ALL element siblings)    */
+/* Structural paths (the same shape the binding layer's `path()` writes — every non-root        */
+/* segment is `tagName[index]`, the index among ALL element siblings)                           */
 /* -------------------------------------------------------------------------------------------- */
 
 /** One parsed path segment: a tag name and, when the segment carries one, the sibling index. */
@@ -753,10 +750,10 @@ fn create_subtree_with(
     let element = XmlElement::new(element);
     for (name, value) in &item.initial {
         // A qualified initial key (`qual:id`, the create dialog's spelling for a package
-        // attribute — task C8) resolves its prefix in the CONTEXT's scope: the new element is not
-        // attached yet, and the package's declaration is an ancestor of it. (The rule "a manifest
-        // member whose package is not core is written namespaced by the library" is what lets the
-        // dialog qualify exactly those keys; recorded in `docs/API-FINDINGS.md`.)
+        // attribute) resolves its prefix in the CONTEXT's scope: the new element is not attached
+        // yet, and the package's declaration is an ancestor of it. (The library writes a manifest
+        // member whose package is not core namespaced, which is what lets the dialog qualify
+        // exactly those keys.)
         if name.contains(':') {
             let qualified = attribute_qname(target.element(), name, None)?;
             element
@@ -782,9 +779,8 @@ fn create_subtree_with(
     Ok(element)
 }
 
-/** Sets one unqualified attribute, validating the name. (Namespaced attribute editing — a
- *  `qual:id`, say — is out of this task's scope and answered with an honest refusal; the form
- *  shows those attributes read-only until it lands.) */
+/** Sets one unqualified attribute, validating the name. A qualified name (`qual:id`, say) is
+ *  refused: it must be resolved with `attribute_qname` first. */
 fn set_attribute_raw(element: &XmlElement, name: &str, value: &str) -> Result<(), EditError> {
     if name.contains(':') {
         return Err(EditError::value(format!(
@@ -804,9 +800,9 @@ fn set_attribute_raw(element: &XmlElement, name: &str, value: &str) -> Result<()
     Ok(())
 }
 
-/** Resolves the qualified name of the attribute `name` in the scope of `scope` (task C8: the
- *  namespaced attribute editing the inspector's package attributes need — `fbc:charge`,
- *  `qual:compartment`, ...).
+/** Resolves the qualified name of the attribute `name` in the scope of `scope` (the namespaced
+ *  attribute editing the inspector's package attributes need — `fbc:charge`, `qual:compartment`,
+ *  ...).
  *
  *  Two spellings, in this order:
  *
@@ -814,8 +810,8 @@ fn set_attribute_raw(element: &XmlElement, name: &str, value: &str) -> Result<()
  *  - an explicit namespace URI (`ns`): the in-scope binding OF that URI carries the namespace
  *    (the inspector passes the `namespaceUri` the raw attribute read reported).
  *
- *  A prefix or URI the document does not bind in scope is an honest refusal — writing the
- *  attribute would create a name the document's validation rules do not recognise. */
+ *  A prefix or URI the document does not bind in scope is refused — writing the attribute
+ *  would create a name the document's validation rules do not recognize. */
 fn attribute_qname(
     scope: &biodivine_lib_xml_dom::Element,
     name: &str,
@@ -965,8 +961,8 @@ fn op_duplicate(root: &XmlElement, path: &str) -> Result<Value, EditError> {
 
     // Fresh identifiers: every `id`/`metaid` in the clone gets `<old>_copy` (then `_copy2`,
     // `_copy3`, ... until it is free). The references INSIDE the clone still point at the
-    // original objects — rewiring them is the rename refactoring of task C6 (needs B2); the UI
-    // says so next to the Duplicate button.
+    // original objects (the clone is not a rename refactoring); the UI says so next to the
+    // Duplicate button.
     let mut taken = taken_identifiers(root);
     let mut renamed: Vec<Value> = Vec::new();
     // The walk starts at the clone itself (Element is a cheap handle to the arena node, so the
@@ -1024,9 +1020,9 @@ fn op_move(root: &XmlElement, path: &str, new_index: usize) -> Result<(), EditEr
     let parent = element.parent().ok_or_else(|| {
         EditError::invalid("the document root cannot be moved; it has no siblings")
     })?;
-    // The no-op guard (task C10.3.1): a move that would leave the element at its CURRENT position
+    // The no-op guard: a move that would leave the element at its CURRENT position
     // changes nothing — not even the whitespace between siblings — so it is answered as a clean
-    // no-transaction (no serialisation change, no history entry), like the other no-ops. Without
+    // no-transaction (no serialization change, no history entry), like the other no-ops. Without
     // it, a detach+re-insert at the same index would churn the text nodes around the element.
     let siblings = parent.child_elements();
     let current = siblings.iter().position(|sibling| sibling == &element);
@@ -1057,15 +1053,15 @@ fn op_move(root: &XmlElement, path: &str, new_index: usize) -> Result<(), EditEr
 }
 
 /* -------------------------------------------------------------------------------------------- */
-/* The formula editing (task C5; workbench spec section 8 F-MATH)                                 */
+/* The formula editing                                                                          */
 /* -------------------------------------------------------------------------------------------- */
 
 /** The elements whose `<math>` child the `setMath` op replaces or creates, keyed by the field
  *  form the protocol addresses it with:
  *
  *  - `math` — the addressed element IS a formula site: any element of the library's object model
- *    that holds a `<math>` child (the spec's F-MATH list — kinetic law, rule, initial
- *    assignment, constraint, event trigger — plus the other sites the library models: a plain
+ *    that holds a `<math>` child (kinetic law, rule, initial assignment, constraint, event
+ *    trigger, plus the other sites the library models: a plain
  *    L2 `<rule>`, a `parameterRule`, an `eventAssignment`, a qual `functionDefinition`/
  *    `functionTerm`, and an arrays `index`. The tag check is the LOCAL name, so `arrays:index`
  *    matches too);
@@ -1074,8 +1070,8 @@ fn op_move(root: &XmlElement, path: &str, new_index: usize) -> Result<(), EditEr
  *    a law, and the formula editor's Apply is what lands the law);
  *  - `trigger.math` — the addressed element is the EVENT; its `<trigger>` must exist.
  *
- * The field check is deliberate (the C5 advisor's condition): a `setMath` addressed at the wrong
- * element is a refused request with an honest message, never a `<math>` grafted onto an object
+ * The field check is deliberate: a `setMath` addressed at the wrong element is a refused
+ * request with a message saying why, never a `<math>` grafted onto an object
  * that has no formula site. */
 fn set_math_holder(target: &XmlElement, field: &str) -> Result<XmlElement, EditError> {
     match field {
@@ -1135,8 +1131,8 @@ fn set_math_holder(target: &XmlElement, field: &str) -> Result<XmlElement, EditE
             }
             // SBML gives the event a single optional `<trigger>` as a DIRECT child (the
             // library's `Event::trigger` is the same shape, and the validator reports a
-            // `listOfTriggers` container as an unknown child — task C5's fixture work confirmed
-            // it against the library's own fixtures).
+            // `listOfTriggers` container as an unknown child, as the library's own fixtures
+            // confirm).
             target
                 .child_elements()
                 .into_iter()
@@ -1157,7 +1153,7 @@ fn set_math_holder(target: &XmlElement, field: &str) -> Result<XmlElement, EditE
 
 /** Replaces (or creates) the `<math>` child of a formula site with the tree the infix text
  *  denotes. The parse runs the library's `math::infix` parser — the same one the binding layer's
- *  `MathNode.parseInfix` bridge calls — in the document being edited, so the new expression is an
+ *  `MathNode.parseInfix` binding calls — in the document being edited, so the new expression is an
  *  arena node of it; the expression lands inside a fresh `<math>` built by the library's own
  *  `Math` type (which carries the MathML namespace declaration, the one node of a formula that
  *  has it), and any existing `<math>` children of the site are detached — a site holds one. */
@@ -1183,7 +1179,7 @@ fn op_set_math(
         EditError::value(message)
     })?;
     // The library's own formula type builds the `<math>` root with its MathML namespace
-    // declaration and attaches the expression (spec rule 10201: the declaration lives on `math`
+    // declaration and attaches the expression (SBML rule 10201: the declaration lives on `math`
     // and nowhere else in a formula built through the construction helpers).
     let formula = Math::new(xml_document, expression);
     for child in holder.element().node().child_elements() {
@@ -1197,17 +1193,16 @@ fn op_set_math(
 }
 
 /* -------------------------------------------------------------------------------------------- */
-/* The notes operation (task C9, spec section 8 F-EDIT "Edit notes (P1)")                        */
+/* The notes operation                                                                          */
 /* -------------------------------------------------------------------------------------------- */
 
 /** Replaces the `<notes>` content of the element at `path` with the XHTML source `xhtml` (the
- *  spec's "a plain textarea for XHTML source with live preview"): ONE transaction like every
- *  edit.
+ *  notes editor's plain textarea): ONE transaction like every edit.
  *
  *  The source is parsed as an XML FRAGMENT: it is wrapped in a synthetic root that declares the
  *  XHTML default namespace, so unqualified elements (`<p>…</p>`) land in the namespace the SBML
  *  notes content model requires, while the source's own declarations (a prefixed
- *  `<xhtml:p xmlns:xhtml=…>`, an explicit `xmlns=`) are honoured as written. The parsed children
+ *  `<xhtml:p xmlns:xhtml=…>`, an explicit `xmlns=`) are kept as written. The parsed children
  *  are deep-cloned into the document and attached to the element's `<notes>` — created as the
  *  element's first child when it does not have one yet (the library validates no child ORDER for
  *  notes/annotation, and real-world documents carry them among the first children).
@@ -1333,16 +1328,14 @@ fn op_set_notes(root: &XmlElement, path: &str, xhtml: &str) -> Result<(), EditEr
 }
 
 /* -------------------------------------------------------------------------------------------- */
-/* The annotation editing (task C10.3.1; workbench spec section 8 F-EDIT "Edit annotations       */
-/* (P2)": add/remove qualifier URIs and the advanced raw-XML swap)                               */
+/* The annotation editing (add/remove qualifier URIs and the advanced raw-XML swap)             */
 /* -------------------------------------------------------------------------------------------- */
 
 /** The RDF namespace the annotation qualifiers of SBML models live in (the `rdf:` prefix every
  *  fixture declares). The library does not carry a constant for it (its namespace table covers
  *  the SBML packages), so the workbench names the three URIs it edits by here. */
 const URL_RDF: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
-/** The two qualifier namespaces the annotation editor offers (spec section 8 F-INSPECT/F-EDIT:
- *  `bqbiol:*` and `bqmodel:*`). Documents spell them with a trailing `/` or `#`; both are accepted
+/** The two qualifier namespaces the annotation editor offers (`bqbiol:*` and `bqmodel:*`). Documents spell them with a trailing `/` or `#`; both are accepted
  *  as the target of a write (the editor passes the variant the document already uses when it has
  *  one — the UI's job), and both render under the same readable label (`lib/annotations.ts`). */
 const URL_BQBIOL: &str = "http://biomodels.net/biology-qualifiers/";
@@ -1363,7 +1356,7 @@ const RDF_STRUCTURAL: &[&str] = &[
     "ID",
 ];
 
-/** The conventional prefixes for the URIs the annotation work meets (task C10.3.1). A URI outside
+/** The conventional prefixes for the URIs the annotation editing meets. A URI outside
  *  the table gets a generated prefix (`ns1`, `ns2`, ...); an existing binding is always preferred
  *  over the table (a document that spells RDF under another prefix keeps its prefix). */
 fn canonical_prefix(uri: &str) -> Option<&'static str> {
@@ -1420,13 +1413,13 @@ fn free_prefix(taken: &[Option<String>]) -> Result<String, EditError> {
 /** Makes `uri` visible at `scope`, declaring a prefix on `scope` when no in-scope binding exists,
  *  and answers the prefix to create new elements under (the empty string = the default namespace,
  *  when the URI is bound as the default). The existing binding is NEVER rewritten: a document
- *  that spells a namespace under an unconventional prefix keeps it (the C8B lesson). */
+ *  that spells a namespace under an unconventional prefix keeps it. */
 fn ensure_uri_bound(
     scope: &biodivine_lib_xml_dom::Element,
     uri: &str,
 ) -> Result<String, EditError> {
     let in_scope = scope.namespaces_in_scope();
-    // An existing binding of the URI, whatever its prefix (the C8B lesson: reuse, never rewrite).
+    // An existing binding of the URI, whatever its prefix (reuse, never rewrite).
     // The `None` prefix (the default namespace) answers as the empty string — {@link namespace_for}
     // reads it back as "unqualified, in that namespace".
     if let Some((prefix, _)) = in_scope
@@ -1549,8 +1542,8 @@ fn add_qualifier_statement(
             // every fixture uses; an EXISTING Description is never touched). The declarations
             // are anchored where the created element SITs: a prefix declared on the `rdf:RDF`
             // node is in scope for everything below it, so the property and the leaf anchor
-            // their namespaces there and inherit the document's existing bindings (the C8B
-            // lesson — a document that spells the qualifier namespace under `bio:` keeps it).
+            // their namespaces there and inherit the document's existing bindings (a document
+            // that spells the qualifier namespace under `bio:` keeps it).
             let rdf_prefix = ensure_uri_bound(&annotation.element().clone(), URL_RDF)?;
             let rdf_namespace = namespace_for(URL_RDF, &rdf_prefix)?;
             let rdf = child_in_namespace(annotation, "RDF", URL_RDF).unwrap_or_else(|| {
@@ -1658,7 +1651,7 @@ fn remove_qualifier_statement(
     Ok(true)
 }
 
-/** The `annotationQualifier` op (task C10.3.1): adds or removes ONE qualifier statement
+/** The `annotationQualifier` op: adds or removes ONE qualifier statement
  *  (`bqbiol:*`/`bqmodel:*` by URI) on the addressed object's `<annotation>`, creating or pruning
  *  the RDF structure around it. ONE transaction like every edit; the caller addresses the
  *  OBJECT — the helper finds or creates its `<annotation>`. */
@@ -1749,7 +1742,7 @@ fn own_declared_uris(subtree: &biodivine_lib_xml_dom::Element, out: &mut Vec<Str
     }
 }
 
-/** The C9 (`op_set_notes`) lesson, applied to the annotation swap: the xml-dom writer stores and
+/** The `op_set_notes` lesson, applied to the annotation swap: the xml-dom writer stores and
  *  writes declarations PER NODE, so a subtree moved into the document loses the declarations that
  *  lived on a node the move discarded — the notes op hit exactly this (the fragment wrapper's
  *  declarations died with the wrapper). For the swap, every URI the incoming subtree USES must
@@ -1757,7 +1750,7 @@ fn own_declared_uris(subtree: &biodivine_lib_xml_dom::Element, out: &mut Vec<Str
  *  declarations travel with the clone; this pass is the guarantee that anything else the subtree
  *  uses (a URI in scope only through a node the swap replaced, a future parser leniency) gets a
  *  declaration on the subtree — the document's existing prefix when it has a binding for the
- *  URI, the conventional prefix otherwise. With a well-formed source this is defence in depth;
+ *  URI, the conventional prefix otherwise. With a well-formed source this is defense in depth;
  *  `tests/annotationEdits.test.ts` pins both halves (an undeclared prefix is a clean parse
  *  refusal; a differently-prefixed swap keeps the document reading). */
 fn ensure_subtree_namespaces(
@@ -1797,15 +1790,14 @@ fn ensure_subtree_namespaces(
     Ok(())
 }
 
-/** The `setAnnotation` op (task C10.3.1; spec section 8 F-EDIT "Edit annotations (P2): ... edit
- *  raw annotation XML as an advanced option"): swaps the object's whole `<annotation>` element
+/** The `setAnnotation` op (raw annotation XML editing, an advanced option): swaps the object's whole `<annotation>` element
  *  for the source element the request carries. The source is parsed as XML BEFORE anything is
  *  touched — a source that is not well-formed is a clean `valueError` with the parser's message,
  *  and (the transaction discipline of `applyEditTransaction`) nothing is written: no history
  *  entry, no revision move, no half-applied swap. An empty source REMOVES the annotation (the
  *  notes' semantics); with no annotation and an empty source nothing moves (no-transaction).
  *  The swap preserves position (the new element takes the old one's index) and namespace
- *  declarations ({@link ensure_subtree_namespaces}: the C9 lesson). */
+ *  declarations ({@link ensure_subtree_namespaces}: the `op_set_notes` lesson). */
 fn op_set_annotation(root: &XmlElement, path: &str, xml: &str) -> Result<(), EditError> {
     use biodivine_lib_xml_dom::Document;
 
@@ -1821,8 +1813,8 @@ fn op_set_annotation(root: &XmlElement, path: &str, xml: &str) -> Result<(), Edi
         return Ok(());
     }
 
-    // Parse FIRST: the well-formedness gate the advisor's condition asks for. Nothing below this
-    // point mutates the document, so a failure here leaves the serialisation untouched.
+    // Parse FIRST: the well-formedness check. Nothing below this point mutates the document, so
+    // a failure here leaves the serialization untouched.
     let fragment = Document::parse_string(source_text).map_err(|error| {
         EditError::value(format!(
             "the annotation source is not well-formed XML: {error}"
@@ -1862,22 +1854,21 @@ fn op_set_annotation(root: &XmlElement, path: &str, xml: &str) -> Result<(), Edi
 /* -------------------------------------------------------------------------------------------- */
 /* The entry points                                                                              */
 /* -------------------------------------------------------------------------------------------- */
-/* The enable-package operation (task C8, spec section 8 F-EDIT "Enable package")               */
+/* The enable-package operation                                                                 */
 /* -------------------------------------------------------------------------------------------- */
 
 /** The `required` policy of a package, derived from the library's OWN value rules for the
- *  `<prefix>:required` attribute (task C8 part 2; correcting task B3's finding B3-1, whose probe
- *  tested only the DEFAULT value and so missed the two packages whose rule demands `"false"`):
+ *  `<prefix>:required` attribute (not only from the DEFAULT value, which would miss the two
+ *  packages whose rule demands `"false"`):
  *
  *  - `RuleTrue` — a rule REQUIRES `required="true"`: arrays-10203, comp-20212, distrib-20103,
  *    dyn-10203, multi-20103 (`activate_package`'s default `"false"` would fail exactly those);
  *  - `RuleFalse` — a rule REQUIRES `required="false"`: groups-20103, req-10103 (a requested
  *    `"true"` would fail exactly those);
- *  - `Either` — no value rule (only the boolean-type rules): fbc, qual, layout honour the
+ *  - `Either` — no value rule (only the boolean-type rules): fbc, qual, layout follow the
  *    request and default to `"false"`.
  *
- *  Recorded in `docs/API-FINDINGS.md` (C8B-1) — the correction is the workbench's, the rules are
- *  the library's own (`src/constants/package_value_rules.rs`). */
+ *  The rules are the library's own (`src/constants/package_value_rules.rs`). */
 enum RequiredPolicy {
     RuleTrue,
     RuleFalse,
@@ -1965,13 +1956,12 @@ fn op_enable_package(
 }
 
 /* -------------------------------------------------------------------------------------------- */
-/* The layout position saving (task C10.2.1; workbench spec section 8 F-NET P2 "Saving positions  */
-/* back into the layout package is P2: create or update `Layout` glyphs")                        */
+/* The layout position saving (create or update `Layout` glyphs)                                */
 /* -------------------------------------------------------------------------------------------- */
 
 /** The kind of a graph node whose position is saved: the three node kinds the network view draws
- *  (species ellipses, reaction rectangles, compartment compounds — the ARCHITECTURE §4h counting
- *  convention). */
+ *  (species ellipses, reaction rectangles, compartment compounds — the counting
+ *  convention of `lib/networkGraph.ts`). */
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum LayoutNodeKind {
     Species,
@@ -2003,8 +1993,8 @@ impl LayoutNodeKind {
     }
 
     /** The default bounding-box size of a CREATED glyph (the fixture's convention for species and
-     *  reaction glyphs; a compartment glyph gets a roomier default — recorded in DECISIONS.md,
-     *  D61). Existing glyphs keep THEIR stored dimensions: only the position is written. */
+     *  reaction glyphs; a compartment glyph gets a roomier default, to hold its
+     *  contents). Existing glyphs keep THEIR stored dimensions: only the position is written. */
     fn default_size(self) -> (f64, f64) {
         match self {
             LayoutNodeKind::Species => (40.0, 20.0),
@@ -2015,8 +2005,8 @@ impl LayoutNodeKind {
 }
 
 /** One node's on-screen position to store: the graph node's identity (kind + referenced SId) and
- *  the position of its CENTRE in the graph's coordinate space. The mapping to glyph coordinates
- *  (centre minus half the stored width/height, no flip — D37's convention read backwards, D61) is
+ *  the position of its CENTER in the graph's coordinate space. The mapping to glyph coordinates
+ *  (center minus half the stored width/height, no flip: x right, y down, as the read side maps) is
  *  the operation's; the caller supplies exactly what is on screen. */
 struct LayoutNodePosition {
     kind: LayoutNodeKind,
@@ -2026,7 +2016,7 @@ struct LayoutNodePosition {
 }
 
 /** Formats one layout coordinate: rounded to two decimals (the stored form stays readable and
- *  the centre mapping is exact to the cent — the e2e's tolerance), zero without its sign. */
+ *  the center mapping is exact to the cent — the e2e's tolerance), zero without its sign. */
 fn format_layout_number(value: f64) -> String {
     let rounded = (value * 100.0).round() / 100.0;
     if rounded == 0.0 {
@@ -2054,7 +2044,7 @@ fn declared_layout_url(root: &XmlElement) -> Option<String> {
 /** Whether an element carries the layout-package local name `local`: the canonical URL, no
  *  namespace at all, or ANY namespace whose URL contains "layout" (the same leniency as the
  *  read side's `lib/layoutWalk.ts` — documents bind the layout package under URLs the published
- *  table does not list, e.g. the bundled Mukandavire2020 example; D61 records the finding). */
+ *  table does not list, e.g. the bundled Mukandavire2020 example). */
 fn is_layout_element(element: &XmlElement, local: &str) -> bool {
     let url = element.namespace_url();
     element.tag_name() == local && (url.is_empty() || is_layout_url(&url))
@@ -2191,26 +2181,26 @@ fn fresh_glyph_id(prefix: &str, ref_id: &str, used: &mut HashSet<String>) -> Str
     unreachable!("the counter always finds a free id")
 }
 
-/** The layout position saving (the operation behind the network view's "Save positions…"; task
- *  C10.2.1). ONE call, ONE transaction: it enables the layout package when the document does not
- *  declare it (the C8B `op_enable_package` sequence — the layout policy allows either `required`
+/** The layout position saving (the operation behind the network view's "Save positions…"). ONE
+ *  call, ONE transaction: it enables the layout package when the document does not declare it
+ *  (the `op_enable_package` sequence — the layout policy allows either `required`
  *  value and the operation stores `"false"`, the `activate_package` default), finds or creates
  *  `<listOfLayouts>` → `<layout>` → `<dimensions>` + the glyph lists, then UPDATES the glyph of
  *  every node that has one and CREATES the glyphs of the nodes that do not.
  *
- *  The stored position is the graph's centre minus half the glyph's stored (or default) extent —
- *  the exact inverse of the read side's `boxCenter` mapping (`lib/modelLayout.ts`, D37's
- *  convention), so re-reading the document places every saved node exactly where it is on screen
- *  (D61 records the rationale: the on-screen positions are saved AS SHOWN, never re-computed by a
- *  layout run — fcose's seed-42 determinism is not pixel stability across runs).
+ *  The stored position is the graph's center minus half the glyph's stored (or default) extent —
+ *  the exact inverse of the read side's `boxCenter` mapping (`lib/modelLayout.ts`), so
+ *  re-reading the document places every saved node exactly where it is on screen: the positions
+ *  are saved AS SHOWN, never re-computed by a layout run (fcose's seed-42 determinism is not pixel
+ *  stability across runs).
  *
  *  The library's content model is STRICT (its `REQUIRED_CHILDREN` table): a `<layout>` must carry
  *  exactly one `<dimensions>` with width and height; every glyph must carry a `<boundingBox>`
  *  with a `<position>` (x, y) and `<dimensions>` (width, height); a `<reactionGlyph>` must carry
  *  a `<listOfSpeciesReferenceGlyphs>` with at least one `<speciesReferenceGlyph>`, which itself
  *  requires `layout:id` and `layout:speciesGlyph` naming an existing species glyph. A reaction
- *  glyph whose document has NO species glyph to reference is an honest refusal (the transaction
- *  writes nothing). */
+ *  glyph whose document has NO species glyph to reference is refused (the transaction writes
+ *  nothing). */
 fn op_save_layout_positions(
     document: &Sbml,
     root: &XmlElement,
@@ -2312,7 +2302,7 @@ fn op_save_layout_positions(
                     }
                 }
                 None => {
-                    // CREATE: a fresh id, the default extent, the position as centre minus
+                    // CREATE: a fresh id, the default extent, the position as center minus
                     // half the extent.
                     let id = fresh_glyph_id(kind.id_prefix(), &node.ref_id, &mut used_ids);
                     let (width, height) = kind.default_size();
@@ -2357,9 +2347,9 @@ fn op_save_layout_positions(
                     }
                     if kind == LayoutNodeKind::Reaction {
                         // The library's content model REQUIRES a species-reference glyph list
-                        // on a reaction glyph (its REQUIRED_CHILDREN table — recorded in
-                        // API-FINDINGS.md, C10-2), and a species-reference glyph requires
-                        // `layout:speciesGlyph` naming an existing species glyph.
+                        // on a reaction glyph (its REQUIRED_CHILDREN table), and a
+                        // species-reference glyph requires `layout:speciesGlyph` naming an
+                        // existing species glyph.
                         let Some(reference_target) = species_glyph_id.clone() else {
                             return Err(EditError::value(
                                 "the layout package's content model requires every reaction \
@@ -2507,9 +2497,9 @@ pub fn apply_edit(text: &str, request_json: &str) -> Result<String, EditError> {
         }
         EditRequest::Duplicate { path } => op_duplicate(&root, &path)?,
         EditRequest::Move { path, new_index } => {
-            // The move answers the element's NEW structural path (task C10.3.1): reordering
+            // The move answers the element's NEW structural path: reordering
             // changes the index the path carries, and the UI re-routes the selection to the
-            // moved element through it (the stale-selection guard of spec section 4.4).
+            // moved element through it (the stale-selection guard).
             let element = resolve_path(&root, &path)?;
             op_move(&root, &path, new_index)?;
             json!({ "kind": "moved", "path": structural_path(&element) })
@@ -2560,8 +2550,7 @@ pub fn apply_edit(text: &str, request_json: &str) -> Result<String, EditError> {
     Ok(json!({ "xml": xml, "result": result }).to_string())
 }
 
-/** The blank Level 3 Version 2 document of spec section 8 F-EDIT "New model": a blank L3V2
- *  document WITH a model and one compartment (the binding layer's `createBlank` yields the empty
+/** The blank Level 3 Version 2 document of "New model": a blank L3V2 document WITH a model and one compartment (the binding layer's `createBlank` yields the empty
  *  root; this is the document the app's New menu item opens). It validates cleanly — the unit
  *  test `tests/workerEdits.test.ts` pins that. */
 #[wasm_bindgen(js_name = createBlankModelXml)]
@@ -2624,14 +2613,14 @@ pub fn edit_apply(text: &str, request_json: &str) -> Result<String, JsValue> {
     Ok(apply_edit(text, request_json)?)
 }
 
-/** The formula-syntax check of the infix editor (task C5): parses `text` with the library's
+/** The formula-syntax check of the infix editor: parses `text` with the library's
  *  `math::infix` parser — the same parser `setMath` uses — and answers the JSON envelope
  *  `{"errors": [{"start", "end", "message"}]}`, empty when the text parses. This is a DIAGNOSTIC,
  *  never a transaction: it needs no open document (it parses into a throwaway probe document),
  *  and syntax errors are DATA, not failures — the editor underlines them.
  *
  *  The spans are **UTF-16 code-unit offsets into `text`**, converted from the parser's UTF-8 byte
- *  spans exactly like the binding layer's `MathNode.parseInfix` does (task A3): start inclusive,
+ *  spans exactly like the binding layer's `MathNode.parseInfix` does: start inclusive,
  *  end exclusive, widened to character boundaries. They slice the JavaScript string the editor
  *  holds, which is what CodeMirror underlines with. */
 #[wasm_bindgen(js_name = checkMathSyntax)]
@@ -2690,7 +2679,7 @@ fn js_offset_of(text: &str, byte: usize) -> usize {
 }
 
 /// Converts the parser's UTF-8 byte span into the UTF-16 code-unit offsets a JavaScript editor
-/// underlines with (the task A3 rule: widen to whole characters, then count units).
+/// underlines with (widen to whole characters, then count units).
 fn byte_span_to_js_offsets(text: &str, start: usize, end: usize) -> (usize, usize) {
     let start = boundary_at_or_before(text, start);
     let end = boundary_at_or_after(text, end);

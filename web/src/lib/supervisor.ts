@@ -1,18 +1,18 @@
 /**
- * The worker supervisor (workbench spec, sections 4.1 and 4.5).
+ * The worker supervisor.
  *
  * The UI thread never loads the wasm module; it talks to the worker through this supervisor, a
- * hand-written discriminated-union RPC client (decision D2) that owns the worker's lifecycle:
+ * hand-written discriminated-union RPC client that owns the worker's lifecycle:
  *
  *  - **trap / error detection** — a wasm trap kills the worker and fires its `error` event;
- *  - **timeout detection** — a request that runs past its timeout (20 s by default, spec section
- *    4.5) makes the supervisor terminate the worker;
+ *  - **timeout detection** — a request that runs past its timeout (20 s by default) makes the
+ *    supervisor terminate the worker;
  *  - **restart from the last good snapshot** — after a failure the supervisor respawns the worker
  *    and re-opens the last document text it saw (`session.open`) or re-creates the blank document
  *    (`session.newDocument`), so the user lands back on their last good state;
  *  - **incident records** — every failure produces an `Incident` (action, rule/request, kind,
- *    message, detail) that the store shows and that the future "report a problem" dialog (spec
- *    section 4.5, task C9) will offer for copying.
+ *    message, detail) that the store shows and that the "report a problem" dialog offers for
+ *    copying.
  *
  * A request rejected because the worker died rejects with the protocol's typed error; the caller
  * sees one failure, and the supervisor has already rolled back.
@@ -31,9 +31,7 @@ import {
 /** The worker lifecycle as the UI sees it. */
 export type WorkerStatus = 'starting' | 'ready' | 'restarting' | 'failed';
 
-/** One failure record (spec section 4.5: "records the incident (action, rule, stack) in a
- *  'report a problem' dialog that the user can copy" — the dialog is task C9; the record is
- *  made here). */
+/** One failure record, made here and offered for copying in the "report a problem" dialog. */
 export interface Incident {
   /** Unix time in milliseconds. */
   time: number;
@@ -67,8 +65,8 @@ interface LastGood {
   fileName: string | null;
 }
 
-/** The default per-request timeout: 20 s for validation of a document under 5 MB (spec section
- *  4.5). Opening a 20 MB document stays under it with room to spare (spec section 8, F-OPEN). */
+/** The default per-request timeout: 20 s for validation of a document under 5 MB. Opening a
+ *  20 MB document stays under it with room to spare. */
 export const DEFAULT_TIMEOUT_MS = 20_000;
 
 export class WorkerSupervisor {
@@ -134,8 +132,7 @@ export class WorkerSupervisor {
     }
     this.generation += 1;
     // Vite bundles this `new URL(...)` pattern into a separate module-worker chunk; the chunk and
-    // everything it imports (the wasm package) run inside the worker, never on the main thread
-    // (spec section 4.1, decision D5).
+    // everything it imports (the wasm package) run inside the worker, never on the main thread.
     const worker = new Worker(new URL('../worker/sbmlWorker.ts', import.meta.url), {
       type: 'module',
       name: 'sbml-workbench-worker',
@@ -168,8 +165,8 @@ export class WorkerSupervisor {
     const notification = workerNotificationSchema.safeParse(data);
     if (notification.success) {
       if (notification.data.notify === 'snapshot') {
-        // The new serialisation after a successful edit transaction becomes the last good state,
-        // so a worker restart restores the EDITS, not just the last open (spec section 4.5).
+        // The new serialization after a successful edit transaction becomes the last good state,
+        // so a worker restart restores the EDITS, not just the last open.
         this.lastGood = {
           blank: false,
           text: notification.data.xml,
@@ -243,7 +240,7 @@ export class WorkerSupervisor {
   }
 
   /** Records the incident, rejects everything still in flight, tears the worker down, and
-   *  restarts from the last good snapshot (spec section 4.5). A failure *during* the restart is
+   *  restarts from the last good snapshot. A failure *during* the restart is
    *  fatal: the status becomes `failed` and no further restart is attempted. */
   private failWorker(cause: Omit<Incident, 'time'>): void {
     const incident: Incident = { time: Date.now(), ...cause };
@@ -308,7 +305,7 @@ export class WorkerSupervisor {
   }
 
   /** Tracks the last good document state so a restart can restore it: the text of the last
-   *  successful open, the blank-document marker, or the last serialisation. */
+   *  successful open, the blank-document marker, or the last serialization. */
   private noteSnapshot(request: WorkerRequest, result: unknown): void {
     switch (request.type) {
       case 'session.open':

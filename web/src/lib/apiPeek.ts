@@ -1,47 +1,45 @@
 /**
- * The API peek snippet generator (task C9 part 2, workbench spec section 8 F-SHOWCASE: "API peek:
- * in the inspector, a small '</>' toggle shows how to obtain the selected value with the library:
- * a Rust snippet … and the JS binding call. **Generate the snippet from the manifest and the
- * path; do not hand-write snippets.**").
+ * The API peek snippet generator: the inspector's '</>' toggle shows how to obtain the selected
+ * value with the library, as a Rust snippet and as the JS binding call. Snippets are generated
+ * from the manifest and the path, never hand-written.
  *
  * Everything the generator emits is derived at runtime from two inputs:
  *
- *  - the section 5.5 manifest (`read.manifest`): the class of the element, its lists (`name`,
+ *  - the manifest (`read.manifest`): the class of the element, its lists (`name`,
  *    `js`, `itemClass`), its children (`name`, `class`) and its attributes (`name`, `js`,
  *    `required`) — the same manifest the tables and the inspector form are generated from;
- *  - the object's structural path (`read.object`'s `path`, section 4.4): the chain of containers
- *    and items from the document root to the selected element. The binding's `path()` emits LOCAL
- *    tag names (`localNameOf` strips a prefix anyway, so a qualified segment — the form the C6
- *    parser extension accepts — resolves the same).
+ *  - the object's structural path (`read.object`'s `path`): the chain of containers and items
+ *    from the document root to the selected element. The binding's `path()` emits LOCAL tag names
+ *    (`localNameOf` strips a prefix anyway, so a qualified segment resolves the same).
  *
  * The name mappings are the binding layer's own contract (`biodivine-lib-sbml-wasm-sys`'s
  * `BINDINGS.md`, rules 1–2), verified mechanically by `web/tests/apiPeek.test.ts` against the
  * built `.d.ts` and against the library's own sources (the golden strings cite them):
  *
- *  - a list's JS getter is `get` + the manifest's `lists[].js` capitalised + `List`
+ *  - a list's JS getter is `get` + the manifest's `lists[].js` capitalized + `List`
  *    (`species` → `getSpeciesList`, `unitDefinitions` → `getUnitDefinitionsList`,
  *    `qualSpecies` → `getQualSpeciesList`); its Rust accessor is the same `js` name in
  *    snake_case (`qual_species`, `unit_definitions`) on the parent class;
- *  - a child's JS getter is `get` + the child name capitalised (`kineticLaw` → `getKineticLaw`);
+ *  - a child's JS getter is `get` + the child name capitalized (`kineticLaw` → `getKineticLaw`);
  *    its Rust accessor is the snake_case name;
- *  - an attribute's JS getter is `get` + the attribute's `js` name capitalised
+ *  - an attribute's JS getter is `get` + the attribute's `js` name capitalized
  *    (`lib/manifest.ts`'s `getterNameFor`; `initialAmount` → `getInitialAmount`); its Rust
  *    accessor is the snake_case XML name (`initial_amount`).
  *
  * List ITEM access uses the checked forms (`XmlList::get_checked`, which answers `Option`) —
  * the snippets never teach a panic. An attribute read uses `get()` (the documented read:
- * `Option<T>` for an optional property, `T` for a required one) with the honest caveat in the
- * notes (`get_checked()` answers `Result` when the value might be malformed).
+ * `Option<T>` for an optional property, `T` for a required one) with a caveat in the notes
+ * (`get_checked()` answers `Result` when the value might be malformed).
  *
- * Limits, stated honestly in the result's `notes`:
+ * Limits, stated in the result's `notes`:
  *
  *  - the chain addresses a list by NAME — a parent carrying the same `listOf*` name more than
  *    once (a reaction's repeated `listOfChangedMaths`, say) is addressed at its first container;
  *  - an attribute declared only by a PACKAGE SUBTYPE class of the element (an `fbc` attribute on
  *    `<species>`, whose list item class is the core `Species`) needs the library's checked
  *    downcast in Rust — the snippet emits it — and has NO thin-binding form: the bindings expose
- *    `upcast()` but not a downcast (an API finding; the raw attribute text through the generic
- *    element wrapper is the JS-side answer);
+ *    `upcast()` but not a downcast (the raw attribute text through the generic element wrapper
+ *    is the JS-side answer);
  *  - a segment the manifest does not declare on the tracked class stops the chain with a note
  *    instead of guessing.
  */
@@ -76,7 +74,7 @@ export interface ApiPeekRequest {
   attributeName: string | null;
 }
 
-/** The generated snippets. `rust`/`js` are complete source blocks; `notes` are the honest
+/** The generated snippets. `rust`/`js` are complete source blocks; `notes` are the
  *  caveats (what the chain could not express, what the read can throw). `complete` says whether
  *  the chain actually reached the object. */
 export interface ApiPeekResult {
@@ -96,11 +94,11 @@ export function toSnakeCase(camel: string): string {
 }
 
 /** The JS getter a generated wrapper class exposes for a LIST member: `get` + the manifest's
- *  `lists[].js` capitalised + `List` (`species` → `getSpeciesList`, `qualSpecies` →
+ *  `lists[].js` capitalized + `List` (`species` → `getSpeciesList`, `qualSpecies` →
  *  `getQualSpeciesList`, `localParameters` → `getLocalParametersList`). The contract is the
  *  sys crate's list macro (`src/list.rs` + the `get<Js>List` getters of the generated classes;
  *  BINDINGS.md rule 2: "A list becomes a `FooList` class"). Distinct from an ATTRIBUTE's
- *  `getterNameFor` (`get` + capitalised `js`, no suffix). */
+ *  `getterNameFor` (`get` + capitalized `js`, no suffix). */
 export function listGetterNameFor(jsName: string): string {
   return `get${jsName.charAt(0).toUpperCase()}${jsName.slice(1)}List`;
 }
@@ -119,7 +117,7 @@ function findClassByElementName(
 }
 
 /** Generates the snippets. Never throws: a malformed path or a gap in the manifest answers an
- *  honest partial result with notes. */
+ *  partial result with notes. */
 export function generateApiPeek(request: ApiPeekRequest): ApiPeekResult {
   const { manifest, kind, path, attributeName } = request;
   const notes: string[] = [];
@@ -319,7 +317,7 @@ export function generateApiPeek(request: ApiPeekRequest): ApiPeekResult {
     } else if (sameTag(declaring, currentClass)) {
       // The attribute belongs to a PACKAGE SUBTYPE of the element (an `fbc` attribute on a core
       // `<species>`, whose list item class is the core class). Rust: the library's checked
-      // downcast. JS: the thin bindings expose no downcast — the honest note (API finding).
+      // downcast. JS: the thin bindings expose no downcast — say so in a note.
       const downcastVar = `${rustVar}As${declaring['class']}`;
       rustLines.push(
         `let ${downcastVar} = ${rustVar}`,
@@ -375,7 +373,7 @@ function sameTag(a: ManifestClass, b: ManifestClass): boolean {
 }
 
 /** Emits one attribute read into both snippet blocks. `jsVar === null` emits no JS line (the
- *  bindings have no form for it — the caller adds the honest note). */
+ *  bindings have no form for it — the caller adds the note). */
 function emitAttributeRead(
   rustLines: string[],
   jsLines: string[],

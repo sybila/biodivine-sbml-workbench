@@ -1,9 +1,9 @@
 /**
- * The SVG → PNG rasteriser (task C7; workbench spec section 8 F-NET: "Export the view as SVG and
- * PNG"). The PNG export rasterises the SAME SVG the SVG export produces (decision D38): the two
- * exports cannot drift, and neither depends on the canvas renderer's internals.
+ * The SVG → PNG rasterizer of the network view's export. The PNG export rasterizes the SAME SVG
+ * the SVG export produces: the two exports cannot drift, and neither depends on the canvas
+ * renderer's internals.
  *
- * The rasterisation path: the SVG text becomes a `data:image/svg+xml` URL (the CSP already allows
+ * The rasterization path: the SVG text becomes a `data:image/svg+xml` URL (the CSP already allows
  * `img-src data:` — `web/index.html`), an `Image` decodes it, a canvas at `scale`× the SVG's
  * size draws it, and `canvas.toBlob` answers the PNG. A `data:` URL image is same-origin, so the
  * canvas is never tainted and `toBlob` works.
@@ -12,7 +12,7 @@
 /** Rasterises an SVG document to a PNG blob. `width`/`height` are the SVG's intrinsic size (the
  *  serializer reports them); `scale` multiplies the raster resolution (2× by default — a retina-
  *  sharp export without a huge file). Rejects when the browser cannot decode the SVG or the
- *  canvas refuses to encode (the caller surfaces the failure honestly, never silently). */
+ *  canvas refuses to encode (the caller surfaces the failure, never silently). */
 export function rasterizeSvgToPngBlob(
   svgText: string,
   width: number,
@@ -50,7 +50,7 @@ export function rasterizeSvgToPngBlob(
 }
 
 /** The intrinsic size of an SVG document as the serializer wrote it (the `width`/`height`
- *  attributes of the root element) — the rasteriser needs the numbers without a second parse of
+ *  attributes of the root element) — the rasterizer needs the numbers without a second parse of
  *  the whole document in the browser. */
 export function svgIntrinsicSize(svgText: string): { width: number; height: number } | null {
   const width = /\swidth="([0-9.]+)"/.exec(svgText);

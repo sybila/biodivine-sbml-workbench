@@ -1,23 +1,20 @@
 /**
- * The self-contained HTML model report's builder tests (task C10.3.2 acceptance; workbench spec
- * section 8 F-SAVE P2, decision D67).
+ * The self-contained HTML model report's builder tests:
  *
- * The advisor's conditions, one test each and more:
- *
- *  - EVERY model-sourced string escaped — the hostile surfaces the condition names (ids, names,
+ *  - EVERY model-sourced string escaped — the hostile surfaces (ids, names,
  *    attribute values, issue messages, rule summaries, annotation URIs, creators/dates, file
  *    names) each carry the payload and must appear ONLY in escaped form;
- *  - the notes representation (sanitised rendered HTML, decision D67) — the malicious-XHTML set
+ *  - the notes representation (sanitized rendered HTML) — the malicious-XHTML set
  *    survives as inert markup only: no script, no event handler, no `javascript:` URL, no
  *    external resource, no `style`/`url()` (the report's extra strictness);
  *  - the truncation rule — a capped table shows the true total in a visible note;
- *  - the honest copy — the clean bill says "No issues found by the checks this library
+ *  - the wording — the clean bill says "No issues found by the checks this library
  *    implements" and the file never claims a model "is valid";
  *  - self-containedness at the builder level — no `<script>`, no `<link>`, no `src`-family
  *    attribute, no CSS `url()` (the e2e proves it on the downloaded file).
  *
- * Runs in jsdom (DOMPurify binds to the global window at import time — the sanitize.test.ts
- * lesson).
+ * Runs in jsdom (DOMPurify binds to the global window at import time, as in
+ * sanitize.test.ts).
  */
 
 // @vitest-environment jsdom
@@ -126,7 +123,7 @@ function speciesTable(overrides: Partial<ReportTableSection> = {}): ReportTableS
   };
 }
 
-describe('escapeHtml (decision D67)', () => {
+describe('escapeHtml', () => {
   it('carries a policy that runs no script and loads nothing', () => {
     const html = buildModelReportHtml(input({}));
     expect(html).toContain(
@@ -260,7 +257,7 @@ describe('buildModelReportHtml — escaping of every hostile surface', () => {
   });
 });
 
-describe('buildModelReportHtml — the notes representation (decision D67)', () => {
+describe('buildModelReportHtml — the notes representation', () => {
   const MALICIOUS_XHTML = `<notes xmlns="http://www.w3.org/1999/xhtml">
     <p>Legitimate note with <b>bold</b> text.</p>
     <script>window.__reportXss = 1;</script>
@@ -282,7 +279,7 @@ describe('buildModelReportHtml — the notes representation (decision D67)', () 
     expect(html).toContain('<b>bold</b>');
   });
 
-  it('drops style attributes with url() — the report loads NOTHING external (D67)', () => {
+  it('drops style attributes with url() — the report loads NOTHING external', () => {
     const html = buildModelReportHtml(
       input({
         outline: outline({

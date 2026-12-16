@@ -1,16 +1,15 @@
 /**
- * The component-table CSV export (task C4 part 2 acceptance; workbench spec sections 8 F-TABLES
- * and F-SAVE, decision D28). Everything under test is a PURE function over the protocol's
+ * The component-table CSV export. Everything under test is a PURE function over the protocol's
  * `ListRow` shape plus a fake page fetcher — no worker, no wasm, no DOM.
  *
  * The load-bearing assertions:
  *
  *  - the CSV mirrors the table: the given columns in the given order, one row per collected row,
- *    CRLF line endings, and RFC 4180 quoting via C2's `csvField` — a name with a comma, a name
- *    with double quotes, and a cell with an embedded newline each survive a round trip (the
- *    advisor's condition "including at least one row with a comma/quote/newline");
- *  - cell text follows what the table displays, with the two deliberate D28 differences: the
- *    rate-law/math cells carry the FULL stored XML, and a malformed value exports its raw text;
+ *    CRLF line endings, and RFC 4180 quoting via the issue export's `csvField` — a name with a
+ *    comma, a name with double quotes, and a cell with an embedded newline each survive a round
+ *    trip;
+ *  - cell text follows what the table displays, with two deliberate differences: the rate-law/math
+ *    cells carry the FULL stored XML, and a malformed value exports its raw text;
  *  - `valueColumnKeysOf` requests exactly the columns the worker must read typed (identity and
  *    equation/rate-law/issues ride on the row; `mathXml` is requested);
  *  - `collectTableRows` pages until the filtered total is reached, STOPS at the row cap and
@@ -94,7 +93,7 @@ describe('tableCellText (what a cell exports)', () => {
     expect(tableCellText(r, 'missing', NO_COUNTS)).toBe('');
   });
 
-  it('exports the RAW text of a malformed value (D28: the document content, not the error)', () => {
+  it('exports the RAW text of a malformed value (the document content, not the error)', () => {
     const r = row({
       values: { initialAmount: { state: 'malformed', error: 'not a number', raw: 'oops' } },
     });
@@ -109,8 +108,8 @@ describe('tableCellText (what a cell exports)', () => {
     expect(tableCellText(r, 'gone', NO_COUNTS)).toBe('');
   });
 
-  it('exports the FULL infix text of the rate law when the bridge verdict rides the row (GAP-1)', () => {
-    // The on-screen column shows the infix text (task GHGAPS, gap GAP-1); the export mirrors it
+  it('exports the FULL infix text of the rate law when the bridge verdict rides the row', () => {
+    // The on-screen column shows the infix text; the export mirrors it
     // in full — no truncation — and falls back to the stored XML when no text form exists.
     const text = `k1 * ${'species_'.repeat(20)}x`;
     const r = row({
@@ -161,7 +160,7 @@ describe('tableCellText (what a cell exports)', () => {
   });
 });
 
-describe('tableRowsToCsv (RFC 4180, the advisor’s special-character condition)', () => {
+describe('tableRowsToCsv (RFC 4180 special characters)', () => {
   it('writes a header line of the column keys, then one row per collected row, CRLF-terminated', () => {
     const rows = [row({ id: 's1', name: 'Acetate' }), row({ id: 's2', name: 'Malate' })];
     const csv = tableRowsToCsv(['id', 'name'], rows, NO_COUNTS);

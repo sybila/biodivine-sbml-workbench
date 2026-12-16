@@ -1,18 +1,17 @@
 /**
- * The component table (workbench spec, section 8 F-TABLES; task C1B): one virtualised table per
- * component group, its columns generated from the section 5.5 manifest with a per-class default
- * set plus a column picker, sorting and free-text filtering that run WORKER-SIDE through
- * `read.list` (the UI never pulls a whole list into memory — spec section 4.4), and one worker
- * request per page, equation data, the infix rate law and the `x = f(...)` formula column
- * included (task GHGAPS; spec section 8 F-TABLES).
+ * The component table: one virtualized table per component group, its columns generated from the
+ * manifest with a per-class default set plus a column picker, sorting and free-text filtering
+ * that run WORKER-SIDE through `read.list` (the UI never pulls a whole list into memory), and one
+ * worker request per page, equation data, the infix rate law and the `x = f(...)` formula column
+ * included.
  *
- * The column and row models are TanStack Table's; the virtualiser is TanStack Virtual (decision
- * D13). The grid uses ARIA grid semantics (the D12 lesson: roles must be the ones ARIA actually
- * allows — `aria-sort` on the headers, a non-colour carrier of the malformed state: an icon plus
- * the raw text plus the parse error in the accessible name).
+ * The column and row models are TanStack Table's; the virtualizer is TanStack Virtual. The grid
+ * uses ARIA grid semantics (roles must be the ones ARIA actually allows — `aria-sort` on the
+ * headers, a non-color carrier of the malformed state: an icon plus the raw text plus the parse
+ * error in the accessible name).
  *
- * Row selection navigates through the store's hash route (decision D8): `#/object/<kind>/<id>`,
- * or the `@path` form for the objects that carry no `id` — the rules (API-FINDINGS C1-4).
+ * Row selection navigates through the store's hash route: `#/object/<kind>/<id>`, or the `@path`
+ * form for the objects that carry no `id` — the rules.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -45,11 +44,10 @@ const PAGE_SIZE = 200;
  *  species once should survive revisiting the group). */
 const visibleByKind = new Map<string, string[]>();
 
-/** The issues per element path (spec section 8 F-VALIDATE's badges; the full issue panel is
- *  task C2 — this is the wiring the C2 AC builds on). An issue badges the ROW that owns its
+/** The issues per element path (the table's issue badges). An issue badges the ROW that owns its
  *  element: a `speciesReference` issue badges the REACTION row containing it (the row whose path
  *  `rowPathOfPath` resolves to), so a row's badge means "issues on this element or inside it".
- *  The counting itself lives in `lib/issues.ts` so the table CSV export (task C4 part 2) reads
+ *  The counting itself lives in `lib/issues.ts` so the table CSV export reads
  *  the same numbers the badges show. */
 function useIssueCounts(): Map<string, number> {
   const issues = useWorkbench((state) => state.issues);
@@ -70,7 +68,7 @@ function formatTypedValue(value: string | number | boolean | null): string {
   return String(value);
 }
 
-/** The membership-badge column of task C8 (spec section 8 F-PKG groups): shown in every table
+/** The groups-membership badge column: shown in every table
  *  when the document declares the groups package; its badges come from the `read.groups` walk
  *  (`groupMemberships`), the same map the groups view and the CSV export read. */
 export const GROUPS_COLUMN = 'groups';
@@ -85,7 +83,7 @@ const UNSORTABLE_KEYS = new Set([
 ]);
 
 /** One cell's content. A malformed value is shown raw with a red marker AND the parse error
- *  (title + accessible name): colour is never the only carrier (spec section 10.3), and one
+ *  (title + accessible name): color is never the only carrier, and one
  *  broken value breaks only this cell. */
 function CellContent({
   row,
@@ -96,7 +94,7 @@ function CellContent({
   row: ListRow;
   column: TableColumn;
   issueCounts: Map<string, number>;
-  /** The groups-membership map (task C8): object id → group ids. Empty when the document
+  /** The groups-membership map: object id → group ids. Empty when the document
    *  declares no groups package (the column is not offered then anyway). */
   memberships: Map<string, string[]>;
 }): React.ReactElement {
@@ -159,12 +157,11 @@ function CellContent({
     );
   }
   if (column.key === RATE_LAW_COLUMN) {
-    // The rate law column (spec section 8 F-TABLES: "a rate law column in infix"; task GHGAPS,
-    // gap GAP-1). The default rendering is the A3 bridge's infix text; a flagged (non-lossless)
-    // formula keeps the honest marker — the text carries the printer's opaque marker where a
-    // construct has no text form, and the cell says the loss is real and where the stored
-    // source lives. A formula outside the subset the library models has no text form at all
-    // (`rateLawInfix` is null): the stored source is shown, labelled as such.
+    // The rate law column, in infix. The default rendering is the binding layer's infix text; a
+    // flagged (non-lossless) formula keeps the marker — the text carries the printer's opaque
+    // marker where a construct has no text form, and the cell says the loss is real and where the
+    // stored source lives. A formula outside the subset the library models has no text form at all
+    // (`rateLawInfix` is null): the stored source is shown, labeled as such.
     const infix = row.rateLawInfix ?? null;
     const xml = row.rateLawXml;
     if (infix === null) {
@@ -207,10 +204,9 @@ function CellContent({
     );
   }
   if (column.key === MATH_FORMULA_COLUMN) {
-    // The `x = f(...)` / `d(x)/dt = f(...)` column (spec section 8 F-TABLES; task GHGAPS,
-    // gap GAP-2). The honest empty state gets the explanation: a kind with no left-hand side,
-    // an absent left-hand-side attribute, or a formula outside the text subset — the stored
-    // source stays reachable through the `math` column.
+    // The `x = f(...)` / `d(x)/dt = f(...)` column. The empty state gets the explanation: a kind
+    // with no left-hand side, an absent left-hand-side attribute, or a formula outside the text
+    // subset — the stored source stays reachable through the `math` column.
     const read = row.values?.[column.key];
     if (read === undefined || read.state === 'absent') {
       return (
@@ -296,9 +292,9 @@ export function GroupTableView({
   focus,
 }: {
   group: OutlineGroup;
-  /** Set when this table was reached through an object selection (task C2): the row matching
-   *  `rowPath` (or `rowId`) is scrolled into view and marked, so clicking an issue's element
-   *  link lands the user on it (spec section 8 F-VALIDATE). */
+  /** Set when this table was reached through an object selection: the row matching `rowPath`
+   *  (or `rowId`) is scrolled into view and marked, so clicking an issue's element link lands
+   *  the user on it. */
   focus?: { rowPath?: string; rowId?: string } | null;
 }) {
   const manifest = useWorkbench((state) => state.manifest);
@@ -309,12 +305,12 @@ export function GroupTableView({
   const fetchList = useWorkbench((state) => state.fetchList);
   const navigate = useWorkbench((state) => state.navigate);
   const setActiveTable = useWorkbench((state) => state.setActiveTable);
-  /** The unmodelled-level gate (spec section 8 F-OPEN): no resolved model → read-only. */
+  /** The unmodelled-level gate: no resolved model → read-only. */
   const readOnlyLevel = useWorkbench((state) => state.document?.summary.hasModel === false);
 
   const [filterInput, setFilterInput] = useState('');
   const [debouncedFilter, setDebouncedFilter] = useState('');
-  /** The "Add …" dialog is open (task C4 part 1, spec section 8 F-EDIT). */
+  /** The "Add …" dialog is open. */
   const [createOpen, setCreateOpen] = useState(false);
   const [sort, setSort] = useState<{ by: string; direction: 'asc' | 'desc' }>({
     by: 'index',
@@ -340,7 +336,7 @@ export function GroupTableView({
   }, [filterInput]);
 
   /** The declared packages: the outline's namespace-declaration scan classified against the
-   *  manifest (API-FINDINGS C1-2 — `packages()` is not the declaration source). */
+   *  manifest (not `packages()`, which omits untyped and unknown-URL packages). */
   const declaredPackages = useMemo(() => {
     const declared = new Set<string>();
     for (const decl of outline?.declarations ?? []) {
@@ -351,7 +347,7 @@ export function GroupTableView({
     return declared;
   }, [outline]);
 
-  /** The groups-membership map (task C8): fetched when the document declares the groups package,
+  /** The groups-membership map: fetched when the document declares the groups package,
    *  re-fetched per revision. A fetch failure leaves the badges empty (the supervisor recorded
    *  the incident) — the table itself never depends on it. */
   const fetchGroups = useWorkbench((state) => state.fetchGroups);
@@ -391,9 +387,8 @@ export function GroupTableView({
     }
     const base = availableColumns(group.itemKind, classesForElement(classIndex, group.itemKind));
     const special: TableColumn[] = [];
-    // The membership badges of task C8 (spec section 8 F-PKG groups): offered in EVERY table
-    // when the document declares the groups package (the declaration scan — API-FINDINGS
-    // C1-2; decision D40).
+    // The groups-membership badges: offered in EVERY table when the document declares the groups
+    // package (the declaration scan).
     if (declaredPackages.has('groups')) {
       special.push({ key: GROUPS_COLUMN, label: 'groups', origin: 'special', typed: false });
     }
@@ -402,7 +397,7 @@ export function GroupTableView({
   }, [classIndex, group.itemKind, declaredPackages]);
 
   // The per-kind memory key: the item kind PLUS the declaration set — the fbc species columns
-  // (task C8) join the defaults only for a document that declares fbc, and the memory must not
+  // join the defaults only for a document that declares fbc, and the memory must not
   // leak that across documents.
   const kindKey = `${group.itemKind}|${[...declaredPackages].sort().join(',')}`;
 
@@ -414,13 +409,13 @@ export function GroupTableView({
     }
     const stored = visibleByKind.get(kindKey);
     const defaults = stored ?? defaultVisibleColumns(group.itemKind, columns, declaredPackages);
-    // The issues column is always on (the picker shows it checked AND disabled): spec section 8
-    // F-VALIDATE wants "issue badges in the tables", so it is part of every default column set.
+    // The issues column is always on (the picker shows it checked AND disabled): the issue badges
+    // are part of every default column set.
     const withIssues =
       columns.some((column) => column.key === 'issues') && !defaults.includes('issues')
         ? [...defaults, 'issues']
         : defaults;
-    // The groups-membership column (task C8) joins the issues column in every default set: it
+    // The groups-membership column joins the issues column in every default set: it
     // is offered whenever the document declares the groups package (the columns memo adds it).
     const withGroups =
       columns.some((column) => column.key === GROUPS_COLUMN) && !withIssues.includes(GROUPS_COLUMN)
@@ -445,7 +440,7 @@ export function GroupTableView({
   );
   const columnsSignature = valueColumns.join(',');
 
-  // Publish the query state to the store (task C4 part 2): the Export menu's "current table,
+  // Publish the query state to the store: the Export menu's "current table,
   // current filter" reads it. The cleanup clears it on unmount and on every change, so the
   // export always reflects the table that is on screen — never a previous group's query.
   useEffect(() => {
@@ -460,7 +455,7 @@ export function GroupTableView({
   }, [group.listName, group.itemKind, debouncedFilter, sort, visibleColumns, setActiveTable]);
 
   /** The page fetch: ONE `read.list` request answers the page — rows, typed values, equation
-   *  data and rate-law MathML included (spec section 4.4; the one-request-per-page invariant). */
+   *  data and rate-law MathML included (the one-request-per-page invariant). */
   const fetchPage = useCallback(
     async (offset: number, append: boolean): Promise<void> => {
       if (append) {
@@ -518,8 +513,8 @@ export function GroupTableView({
 
   const issueCounts = useIssueCounts();
 
-  /** The selection: the hash route of decision D8; the rules carry no `id` (API-FINDINGS C1-4),
-   *  so they are addressed by their structural path. */
+  /** The selection: the hash route; the rules carry no `id`, so they are addressed by their
+   *  structural path. */
   const selectRow = useCallback(
     (row: ListRow): void => {
       if (row.id === null) {
@@ -568,8 +563,8 @@ export function GroupTableView({
     [group.itemKind],
   );
 
-  // The TanStack Table models (decision D13): the column model drives the header and the
-  // visibility state; the row model feeds the virtualiser. Sorting and pagination are manual —
+  // The TanStack Table models: the column model drives the header and the
+  // visibility state; the row model feeds the virtualizer. Sorting and pagination are manual —
   // both run worker-side through `read.list`.
   const tanstackColumns = useMemo<ColumnDef<ListRow>[]>(
     () =>
@@ -624,7 +619,7 @@ export function GroupTableView({
     }
   }, [virtualizer, rowModel.length, total, loading, loadingMore, fetchPage]);
 
-  // ── Focus (task C2): scroll the row an issue points at into view ────────────────────────────
+  // ── Focus: scroll the row an issue points at into view ──────────────────────────────────────
   // The row may sit beyond the loaded pages, so keep fetching (bounded) until it is loaded. The
   // handled-focus ref makes the scroll fire ONCE per focus key: a re-render of the App (which
   // rebuilds the focus object) must not yank the user back to the row while they scroll.
@@ -698,11 +693,10 @@ export function GroupTableView({
           </span>
         </h2>
         <div className={styles.tableControls}>
-          {/* The Add control lands with task C4 part 1 (spec section 8 F-EDIT); an unmodelled
-              level (no resolved model) stays read-only (spec section 8 F-OPEN). Package groups
-              joined the control with task C8 part 2: the dialog creates the object (and its
-              listOf* container) in the package's namespace, with the namespaced attribute keys
-              the library itself writes (the declaration supplies the URL and the prefix). */}
+          {/* The Add control; an unmodelled level (no resolved model) stays read-only. For a
+              package group the dialog creates the object (and its listOf* container) in the
+              package's namespace, with the namespaced attribute keys the library itself writes (the
+              declaration supplies the URL and the prefix). */}
           {!readOnlyLevel ? (
             <button
               type="button"
@@ -720,7 +714,7 @@ export function GroupTableView({
               type="button"
               className={styles.pickerButton}
               disabled
-              title="This document's level is not modelled by the library, so it opens read-only (spec section 8 F-OPEN)"
+              title="This document's level is not modelled by the library, so it opens read-only"
             >
               + Add {group.itemKind}
             </button>
@@ -782,8 +776,8 @@ export function GroupTableView({
         </div>
       ) : null}
       <p className={styles.tableNote}>
-        Filtering and sorting run in the worker; each page arrives in one request (spec section
-        4.4). Showing {rowModel.length} of {total} row{total === 1 ? '' : 's'}.
+        Filtering and sorting run in the worker; each page arrives in one request. Showing{' '}
+        {rowModel.length} of {total} row{total === 1 ? '' : 's'}.
       </p>
       {error !== null ? (
         <p className={styles.tableError} role="alert" data-testid="table-error">

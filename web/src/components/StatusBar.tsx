@@ -1,10 +1,7 @@
 /**
- * The status bar (workbench spec, section 7.1: "The issues panel is a bottom drawer that can be
- * toggled, with a severity summary in the status bar"; task C2).
- *
- * Holds the validation summary — severity counts as icon + label + count (never colour alone,
- * spec section 10.3) — plus the toggle for the issues drawer and the "next issue" (F8) action.
- * The wording stays honest (spec section 10.3): an empty report is *no issues found by the checks
+ * The status bar: the validation summary — severity counts as icon + label + count (never color
+ * alone) — plus the toggle for the issues drawer and the "next issue" (F8) action.
+ * The wording stays accurate: an empty report is *no issues found by the checks
  * this library implements* — never say the model "is valid"; the app has no such claim to make.
  */
 

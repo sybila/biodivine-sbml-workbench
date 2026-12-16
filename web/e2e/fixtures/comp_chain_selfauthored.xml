@@ -1,18 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Self-authored comp fixture for the workbench's reference tests (task C6).
+<!-- Written for this repository; nothing is copied from another source.
 
-     NOT copied from any third party: it is written from the SHAPE of the comp package's
-     chain references (a `comp:replacedElement` whose `comp:idRef` points at a parameter
-     declared in a `comp:modelDefinition`, which the definition's own `rateRule` references by
-     `variable` and by a MathML `<ci>`). The shape mirrors the library's typed-test fixture
-     `test-inputs/comp/comp-21001-pass-00-01-sev1-l3v1.xml` (whose provenance the library's
-     `test-inputs/README.md` records), reduced to the chain references the rename refactoring
-     must list: the declaration, the `variable`, the `<ci>` text, and the chain reference the
-     v1 rename lists but does NOT rewrite (`rewritten: false`).
+     A `comp:replacedElement` whose `comp:idRef` names a parameter of a `comp:modelDefinition`,
+     which the definition's own `rateRule` uses by `variable` and in a MathML `<ci>`. The shape
+     follows the library fixture `test-inputs/comp/comp-21001-pass-00-01-sev1-l3v1.xml`,
+     reduced to these references, which the rename must list: the declaration, the `variable`,
+     the `<ci>`, and the chain reference, which it lists but does not rewrite.
 
-     Level 3 Version 1: the comp package's Version 1 namespace is an L3V1 namespace, and
-     `comp:required="true"` is what the comp rules demand (the library reports
-     `comp-20212` otherwise). -->
+     Level 3 Version 1, because comp Version 1 is an L3V1 package; `comp:required="true"` is what
+     the comp rules demand (`comp-20212`). -->
 <sbml xmlns="http://www.sbml.org/sbml/level3/version1/core"
       xmlns:comp="http://www.sbml.org/sbml/level3/version1/comp/version1"
       level="3" version="1" comp:required="true">

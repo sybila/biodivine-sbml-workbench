@@ -1,19 +1,18 @@
 /**
- * The Export menu (workbench spec, section 8 F-SAVE; task C4 part 2): "Export: the validation
- * report (CSV, JSON); tables (CSV); the graph (SVG, PNG)" — gathered into ONE menu, as the C4
- * part 2 brief requires.
+ * The Export menu: the validation report (CSV, JSON), tables (CSV) and the graph (SVG, PNG),
+ * gathered into ONE menu.
  *
- *  - the validation report entries wire the C2 export (the SAME visible, filtered issue list the
- *    issues panel shows, through the shared `lib/issueExport.ts` — the panel's buttons and this
- *    menu cannot drift apart);
+ *  - the validation report entries export the SAME visible, filtered issue list the issues panel
+ *    shows, through the shared `lib/issueExport.ts` (the panel's buttons and this menu cannot
+ *    drift apart);
  *  - "Current table… CSV" exports the table on screen with its CURRENT FILTER and sort (the
  *    store's `activeTable`, published by GroupTableView), paged through `read.list` up to the row
- *    cap; a truncated export is reported honestly (decision D28);
- *  - the graph entries (task C7, F-NET) export the network graph on screen: SVG (the same graph
- *    model, the same positions, serialised by `lib/networkSvg.ts`) and PNG (the same SVG,
- *    rasterised — decision D38). They are enabled while a network graph is mounted (the
- *    `lib/graphExport.ts` registry) and DISABLED with an honest tooltip otherwise — the menu must
- *    not promise what the app cannot do.
+ *    cap; a truncated export is reported, never silent;
+ *  - the graph entries export the network graph on screen: SVG (the same graph model, the same
+ *    positions, serialized by `lib/networkSvg.ts`, since Cytoscape's core has no SVG export) and
+ *    PNG (that same SVG, rasterized, so the two cannot drift). They are enabled while a network
+ *    graph is mounted (the `lib/graphExport.ts` registry) and DISABLED with a tooltip otherwise —
+ *    the menu must not promise what the app cannot do.
  *
  * The menu semantics (role=menu / menuitem, Escape and outside-click dismissal) mirror the File
  * menu in TopBar.
@@ -26,8 +25,8 @@ import { exportIssueList } from '../lib/issueExport';
 import { visibleIndexedIssues } from '../lib/issues';
 import { getGraphExporter, subscribeGraphExporter } from '../lib/graphExport';
 
-/** The tooltip while no network graph is mounted: the entry stays honest (the C4 part 2 rule —
- *  the menu never promises what the app cannot do); task C7 wired the entries themselves. */
+/** The tooltip while no network graph is mounted: the menu never promises what the app cannot
+ *  do. */
 const GRAPH_TOOLTIP =
   'Open the Reaction network view (navigator → Views) first — the export serialises the graph on screen';
 
@@ -47,7 +46,7 @@ export function ExportMenu(): React.ReactElement {
   const [open, setOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
-  // The graph exporter registry (task C7): the entries are enabled while a network graph is
+  // The graph exporter registry: the entries are enabled while a network graph is
   // mounted, and the menu re-renders when the registry changes (subscribe — the menu may be open
   // when the graph mounts or unmounts).
   const [graphMounted, setGraphMounted] = useState(getGraphExporter() !== null);
@@ -86,8 +85,8 @@ export function ExportMenu(): React.ReactElement {
     };
   }, [open]);
 
-  /** The visible issue list the panel shows right now — the menu exports exactly that (C2's
-   *  semantics: "the export is exactly what the panel shows, filters and grouping included"). */
+  /** The visible issue list the panel shows right now — the menu exports exactly that, filters
+   *  and grouping included. */
   const visibleIssues =
     issues === null ? [] : visibleIndexedIssues(issues, issueFilters, issueGrouping);
   const canExportIssues = issues !== null && visibleIssues.length > 0;
@@ -175,7 +174,7 @@ export function ExportMenu(): React.ReactElement {
             data-testid="export-html-report"
             title={
               hasDocument
-                ? 'Download a single-file HTML summary of the model — overview, component tables, validation issues — that loads nothing external (spec section 8 F-SAVE P2)'
+                ? 'Download a single-file HTML summary of the model — overview, component tables, validation issues — that loads nothing external'
                 : 'Open a document first'
             }
             onClick={() => {

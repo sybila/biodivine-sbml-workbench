@@ -1,19 +1,19 @@
 /**
- * The groups-package structural walk (task C8; workbench spec section 8 F-PKG, groups item:
- * "groups with kind and members (member links resolved to clickable references)").
+ * The groups-package structural walk: groups with their kind and members (member links resolved
+ * to clickable references).
  *
  * Pure, like {@link ./qualWalk | qualWalk.ts}: it walks the minimal element-tree interface and
  * extracts every `<groups:group>` with its `groups:kind` and its members. The member resolution
  * is a callback the worker supplies from its object index (an `idRef` matching any indexed object
  * `id`, a `metaIdRef` matching any indexed `metaid`); a member the resolver cannot place crosses
- * `resolved: null` — the view shows it unresolved, honestly (the nested fixture's `ATP_organelle_
+ * `resolved: null` — the view shows it unresolved (the nested fixture's `ATP_organelle_
  * list` member references a `listOfMembers` element, which is not an object and stays unclickable
  * but is still RESOLVED, via the walk's own collection of `groups:id`-carrying containers).
  *
- * Every value crosses as the STORED TEXT (the C1B/D39 pattern): `kind` is the enum verbatim, and
- * a malformed or unknown value is shown raw by the view rather than dropped.
+ * Every value crosses as the STORED TEXT: `kind` is the enum verbatim, and a malformed or unknown
+ * value is shown raw by the view rather than dropped.
  *
- * Counting convention (ARCHITECTURE §4h extension, task C8): the walk counts every `<groups:
+ * Counting convention: the walk counts every `<groups:
  * group>` item of `listOfGroups` in document order — the same items the library's typed list
  * (`model().groups()`) holds, which the count test derives independently through `read.list`.
  */
@@ -25,7 +25,7 @@ import { findModelElement, type OutlineElement } from './outline';
 /* -------------------------------------------------------------------------------------------- */
 
 /** What a member reference resolved to: the referenced object's `id` (null for an id-less
- *  object — the rules, API-FINDINGS C1-4 — which the D15 `@path` route form addresses), the
+ *  object such as a rule, which the `@path` route form addresses), the
  *  component kind of the route it opens (`species`, `assignmentRule`, ...), its structural path,
  *  and whether it is clickable — `false` for a resolved-but-not-an-object target (a
  *  `groups:id`-carrying `listOfMembers`, which has no object route). */
@@ -56,7 +56,7 @@ export interface GroupsGroupData {
 }
 
 /** The result of the walk. `present` is `false` when the model carries no `listOfGroups` at all —
- *  an honest fact, never an error. */
+ *  a fact, never an error. */
 export interface GroupsWalkResult {
   present: boolean;
   groups: GroupsGroupData[];
@@ -111,7 +111,7 @@ export function walkGroups(root: OutlineElement, resolveRef: GroupsRefResolver):
   // The container ids the package itself mints: a `listOfMembers` (or `listOfGroups`) element
   // carrying a `groups:id` is a legal reference target (the nested fixture's `ATP_organelle_list`
   // member points at one). Collected here so those members resolve — unclickably (no object
-  // route) but honestly.
+  // route).
   const containerIds = new Map<string, string>();
   const collectContainerIds = (element: OutlineElement): void => {
     const id = groupsAttribute(element, 'id');
@@ -155,14 +155,14 @@ export function walkGroups(root: OutlineElement, resolveRef: GroupsRefResolver):
   return { present: true, groups };
 }
 /* -------------------------------------------------------------------------------------------- */
-/* Membership (the component tables' badges, task C8)                                           */
+/* Membership (the component tables' badges)                                                    */
 /* -------------------------------------------------------------------------------------------- */
 
 /** The membership map the tables' badge column and the CSV export read: an object `id` → the ids
  *  of the groups that carry a member referencing it (`idRef`). A group without an `id` of its own
  *  is keyed by its first member-carrying path fragment... in practice every group in the wild
- *  carries `groups:id`; an id-less group contributes under its structural path (honest, and the
- *  badge's title shows it). */
+ *  carries `groups:id`; an id-less group contributes under its structural path (the badge's
+ *  title shows it). */
 export function groupMemberships(result: {
   groups: Array<{ id: string | null; path: string; members: Array<{ idRef: string | null }> }>;
 }): Map<string, string[]> {

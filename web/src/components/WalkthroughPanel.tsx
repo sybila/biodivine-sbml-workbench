@@ -1,19 +1,18 @@
 /**
- * The repair walkthrough's side panel (task C9 part 2, workbench spec section 8 F-SHOWCASE:
- * "a side panel that guides the user through repairing it with the editor. This demonstrates the
- * read, repair and validate loop.").
+ * The repair walkthrough's side panel: it guides the user through repairing a broken example
+ * with the editor, demonstrating the read, repair and validate loop.
  *
  * The panel is a VIEW over `lib/walkthrough.ts`'s derivation: the steps come from the guidance
  * table (rule id → what it means, how to repair it) crossed with the issues the validator reports
  * for the CURRENT revision — a step closes when its planted rule id stops appearing, whatever the
- * user did. The completion criterion is the planted rule ids resolved (the advisor's condition —
- * not a blanket zero-issues claim); on this fixture that coincides with a clean report, and the
+ * user did. The completion criterion is the planted rule ids resolved (not a blanket zero-issues
+ * claim); on this fixture that coincides with a clean report, and the
  * panel says exactly that.
  *
  * While the walkthrough example is open it is the fourth column of the panes grid (App renders
  * the pane; this component is its content), and on narrow screens its tab joins the tab bar. A
  * floating chip re-opens it while it is closed. Escape closes it through the shell's
- * topmost-layer chain (spec section 7.2) — the panel adds NO capture-phase listener of its own,
+ * topmost-layer chain — the panel adds NO capture-phase listener of its own,
  * so a dialog opened on top keeps the first Escape (the dialogs' pattern).
  */
 

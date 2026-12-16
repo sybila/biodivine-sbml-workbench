@@ -1,33 +1,30 @@
 /**
- * One editable attribute field of the inspector's typed form (task C4 part 1; workbench spec
- * section 8 F-EDIT: "Edit attributes in the inspector form, with type-appropriate widgets").
+ * One editable attribute field of the inspector's typed form, with a type-appropriate widget.
  *
- * The widget follows the manifest type (decision D23 for the commit policy):
+ * The widget follows the manifest type (commits happen on blur / Enter / toggle, never per
+ * keystroke):
  *
  *  - **boolean** → a checkbox (commits on toggle);
  *  - **double / integer** (`f64`, `u32`, `i32`) → a text input accepting scientific notation,
- *    validated on input (decision D23: feedback on input, commit on blur/Enter);
+ *    validated on input (feedback on input, commit on blur/Enter);
  *  - **enumeration** → a dropdown of the manifest's values (commits on change);
  *  - **SId / MetaId / SboTerm** → a text input with the syntax validation on input
  *    (`lib/identifiers.ts`, the same patterns the worker's edit helpers enforce authoritatively);
- *  - **SIdRef** → the same input PLUS the reference picker (task C6; spec section 8 F-EDIT:
- *    "reference pickers for `SIdRef` attributes, which list the existing objects of the target
- *    classes from `refTargets` and allow free text with a warning when the value matches no
- *    target"). The picker is DERIVED FROM THE MANIFEST (`lib/referencePickers.ts`): the A4
+ *  - **SIdRef** → the same input PLUS the reference picker, which lists the existing objects of
+ *    the target classes and allows free text with a warning when the value matches no target.
+ *    The picker is DERIVED FROM THE MANIFEST (`lib/referencePickers.ts`): the manifest's
  *    `refTargets` state the target classes, the manifest's `lists.itemClass` mapping states which
  *    `read.list` group holds them, and the wildcard (`refTargets` absent) degrades to free text
  *    with a note. Nothing about the target classes is hardcoded.
  *  - **String** → a plain text input.
  *
- * The repair path (spec section 8 F-INSPECT: "Malformed values are shown raw with a red marker
- * and the parse error. The user can correct them"): a malformed or untyped value renders its raw
+ * The repair path: a malformed or untyped value renders its raw
  * text in the input with the parse error beside it; committing a corrected value clears the error
  * (the inspector re-reads the object after every transaction). An ABSENT optional attribute offers
  * a "set" control; a present optional attribute offers "clear".
  *
- * Every commit is ONE transaction through the worker protocol (spec section 4.3): the field shows
- * the refusal inline when the worker rejects the value (a malformed SId, a namespaced attribute
- * the C4 edit surface does not carry yet).
+ * Every commit is ONE transaction through the worker protocol: the field shows the refusal inline
+ * when the worker rejects the value (a malformed SId, for example).
  */
 
 import { useEffect, useMemo, useState } from 'react';
@@ -47,8 +44,8 @@ import type { AttributeValueRead } from '../protocol/messages';
 /** The manifest types that take a numeric input (the binding layer's spellings). */
 const NUMERIC_TYPES = new Set(['f64', 'double', 'float', 'u32', 'i32', 'integer', 'long', 'int']);
 
-/** The candidate cap of one picker list (decision D32): the picker fetches each target group
- *  with this cap in ONE `read.list` request; a longer list says so honestly ("showing the first
+/** The candidate cap of one picker list: the picker fetches each target group with this cap in
+ *  ONE `read.list` request; a longer list says so ("showing the first
  *  …") instead of pretending to be exhaustive. Free text stays available either way. */
 const PICKER_ROW_CAP = 1000;
 
@@ -103,20 +100,19 @@ export function EditableAttribute({
   namespaceUri,
   readOnly = false,
 }: {
-  /** The structural path of the owning object — the edit address (spec section 4.4). */
+  /** The structural path of the owning object — the edit address. */
   path: string;
   field: UnifiedAttribute;
   read: AttributeValueRead;
   /** The unparsed attribute text, when the element carries the attribute. */
   rawValue: string | null;
-  /** The attribute's namespace URI (task C8 part 2): the raw attribute read's `namespaceUri`.
+  /** The attribute's namespace URI: the raw attribute read's `namespaceUri`.
    *  Absent or empty = an unqualified (core) attribute; a namespaced attribute (`fbc:charge`,
    *  `qual:compartment`, ...) is written in the binding the document gives that URI. */
   namespaceUri?: string;
   /** `true` renders the value read-only: an unmodelled level (a Level 1/2 document) opens with
-   *  the library's `unmodelled-level` notice and READ-ONLY generic views (spec section 8
-   *  F-OPEN) — the library's object model describes Level 3, so the workbench does not pretend
-   *  to type an unmodelled document. */
+   *  the library's `unmodelled-level` notice and READ-ONLY generic views — the library's object
+   *  model describes Level 3, so the workbench does not pretend to type an unmodelled document. */
   readOnly?: boolean;
 }): React.ReactElement {
   const setAttribute = useWorkbench((state) => state.setAttribute);
@@ -148,8 +144,8 @@ export function EditableAttribute({
     setSetting(false);
   }, [readKey, rawValue]);
 
-  /* --- The reference picker (task C6; spec section 8 F-EDIT). The plan is derived from the
-     manifest ALONE (`lib/referencePickers.ts`): `type === "SIdRef"` takes a picker, the A4
+  /* --- The reference picker. The plan is derived from the manifest ALONE
+     (`lib/referencePickers.ts`): `type === "SIdRef"` takes a picker, the manifest's
      `refTargets` state the target classes, the manifest's `lists.itemClass` mapping states which
      `read.list` group holds their objects, and the wildcard (`refTargets` absent) degrades to
      free text with a note. The unit test walks every SIdRef attribute of the real manifest and
@@ -304,7 +300,7 @@ export function EditableAttribute({
         onBlur={() => {
           const message = syntaxError(type, draft);
           if (message !== null) {
-            // On blur an invalid value does not commit (decision D23); the message stays as
+            // On blur an invalid value does not commit; the message stays as
             // feedback and the draft is kept so the user can finish it.
             setError(message);
             return;
@@ -411,10 +407,9 @@ export function EditableAttribute({
   const malformedError = read.state === 'malformed' ? read.error : null;
   const inlineError = error;
 
-  /* The picker's warning (spec section 8 F-EDIT: "free text with a warning when the value
-     matches no target"): computed from the DRAFT, so picking a valid target clears it and typing
-     a non-matching value shows it. `null` while the candidates load or when the scan failed —
-     the picker never warns about a value it cannot check. */
+  /* The picker's warning (free text that matches no target): computed from the DRAFT, so picking
+     a valid target clears it and typing a non-matching value shows it. `null` while the candidates
+     load or when the scan failed — the picker never warns about a value it cannot check. */
   const pickerWarning =
     field.type === 'SIdRef' && plan.mode === 'picker' && picker !== null && picker.error === null
       ? candidateWarning(draft, picker.ids, targetLabelOf(plan))
@@ -469,8 +464,8 @@ export function EditableAttribute({
             ) : null}
           </span>
         ) : (
-          /* The wildcard (the A4 schema's absent `refTargets`: any object / any metaid) or the
-             targets the manifest gives no enumerable list for — free text, honestly noted. */
+          /* The wildcard (an absent `refTargets`: any object / any metaid) or the targets the
+             manifest gives no enumerable list for — free text, with a note. */
           <span className={styles.pickerNote} data-testid={`field-targets-note-${field.name}`}>
             {plan.targetClasses === null
               ? 'This attribute may reference any object — the workbench cannot enumerate a target list for it; validation reports an unknown identifier.'
@@ -505,9 +500,9 @@ export function EditableAttribute({
     </span>
   );
 }
-/** The read-only rendering of one attribute value (the unmodelled-level case, spec section 8
- *  F-OPEN): the typed value, or the raw text with the red marker and the parse error for a
- *  malformed one — the same honest states the editable form shows, without the controls. */
+/** The read-only rendering of one attribute value (the unmodelled-level case): the typed value,
+ *  or the raw text with the red marker and the parse error for a malformed one — the same states
+ *  the editable form shows, without the controls. */
 function ReadOnlyValue({
   read,
   rawValue,

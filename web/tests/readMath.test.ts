@@ -1,7 +1,6 @@
 /**
- * The worker's `read.math` (task C3, workbench spec section 8 F-MATH): the formula tree the UI
- * renders, read through the SAME code path the UI uses — `DocumentSession.math()` — in a Node
- * vitest test, like `issueCountParity.test.ts` does for validation.
+ * The worker's `read.math`: the formula tree the UI renders, read through the SAME code path
+ * the UI uses — `DocumentSession.math()` — in a Node vitest test, like `issueCountParity.test.ts` does for validation.
  *
  * What it pins:
  *
@@ -132,7 +131,7 @@ describe('read.math through the DocumentSession (the UI’s code path)', () => {
   it('a cholesterol assignment rule renders: the tree validates against the protocol schema', async () => {
     const session = new DocumentSession();
     await session.open(readFileSync(CHOLESTEROL, 'utf8'));
-    // The cholesterol rules carry no id of their own (API-FINDINGS C1-4), so take the first
+    // The cholesterol rules carry no id of their own, so take the first
     // assignment rule's path — the object address `read.math` takes, with the field name below
     // it, exactly the way the inspector addresses it.
     const rulePath = firstPathOfKind(CHOLESTEROL, 'assignmentRule');

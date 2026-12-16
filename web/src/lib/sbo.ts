@@ -1,12 +1,11 @@
 /**
- * The bundled SBO label table (workbench spec, section 8 F-INSPECT: "SBO term: show the id and,
- * if bundled, a label. A small static SBO label table is acceptable; no network calls.").
+ * The bundled SBO label table: the inspector shows an SBO term's id and, if bundled, its label.
  *
  * Provenance: the labels below were fetched at build time (2026-12-14) from the EBI Ontology
  * Lookup Service (`https://www.ebi.ac.uk/ols4/api/search?ontology=sbo`) for the SBO terms the
  * bundled models and the library's fixtures actually use, and are bundled as a static table —
- * the app makes NO network calls (spec section 10.3). An unknown term shows its id and says
- * there is no bundled label; that is honest, and extending the table is a one-line change.
+ * the app makes NO network calls. An unknown term shows its id and says there is no bundled
+ * label; extending the table is a one-line change.
  *
  * Note: the term labels are the OLS labels, not interpretations — `SBO:0000291` is "empty set"
  * (the sink/source species of models like the cholesterol one), not what a casual reader might

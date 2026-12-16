@@ -1,19 +1,18 @@
 /**
- * The reaction editor e2e (task GHGAPS, gap GAP-3; workbench spec section 8 F-EDIT: "Reaction
- * editor (P1): add and remove reactants, products and modifiers with species pickers and
- * stoichiometry").
+ * The reaction editor e2e: add and remove reactants, products and modifiers with species pickers
+ * and stoichiometry.
  *
  * The surface is the inspector's "Reaction references" section on an EXISTING reaction
  * (cholesterol's `reaction_1` — reactant `species_1`, product `species_2`, modifier
  * `species_1`, irreversible, rate law `k1 * species_1`):
  *
- *  1. **add** — the species picker (the C6 manifest-driven `refTargets` picker: the candidates
+ *  1. **add** — the species picker (the manifest-driven `refTargets` picker: the candidates
  *     come from `read.list` over the manifest's target mapping) plus a stoichiometry field, via
- *     `edit.create` (parentHandle + listName): ONE undoable transaction. The serialised output
- *     carries `constant="false"` (L3V2 rule 21116 — the typed constructors do not set it,
- *     API-FINDINGS C4-2), the equation column of the reaction table UPDATES (the revision-tagged
+ *     `edit.create` (parentHandle + listName): ONE undoable transaction. The serialized output
+ *     carries `constant="false"` (L3V2 rule 21116 — the typed constructors do not set it), the
+ *     equation column of the reaction table UPDATES (the revision-tagged
  *     store discipline), and the history depth grows by exactly one;
- *  2. **undo** restores the byte-identical serialisation and the equation column follows back;
+ *  2. **undo** restores the byte-identical serialization and the equation column follows back;
  *  3. **remove** — an existing product reference leaves via `edit.remove` (by path): one
  *     transaction, undoable; and the MODIFIER side is exercised end to end too (add via the
  *     picker — the equation shows it as `[E]` — remove, undo back through both states);
@@ -61,7 +60,7 @@ async function historyDepth(page: Page): Promise<number> {
   });
 }
 
-/** The virtualised table renders no rows until its scroll element is measured (the C2 lesson),
+/** The virtualized table renders no rows until its scroll element is measured,
  *  so every row count waits for the settled state first. */
 async function expectTableSettled(page: Page): Promise<void> {
   const settled = page
@@ -72,7 +71,7 @@ async function expectTableSettled(page: Page): Promise<void> {
 }
 
 /** Opens cholesterol and lands on reaction_1's object route. The object route renders the owning
- *  group's table as well (decision D16), so the equation column of the same reaction is on screen
+ *  group's table as well, so the equation column of the same reaction is on screen
  *  next to the inspector's reference section. */
 async function openReaction1(page: Page): Promise<void> {
   await page.goto('/');
@@ -88,7 +87,7 @@ async function openReaction1(page: Page): Promise<void> {
   await expectTableSettled(page);
 }
 
-/** The equation cell of the reaction_1 row (the table the object route renders, D16). The row is
+/** The equation cell of the reaction_1 row (the table the object route renders). The row is
  *  the FIRST row: reaction_1 is the document's first reaction and the table sorts by index. (A
  *  `hasText: 'reaction_1'` locator would also match reaction_10…reaction_19 — the ids' prefix
  *  makes it ambiguous.) */
@@ -104,10 +103,10 @@ function productRows(page: Page) {
   return page.getByTestId('reaction-side-products').getByTestId('reaction-ref-row');
 }
 
-// The cholesterol-driven cycle needs the debounced worker parses the C5 suite allows.
+// The cholesterol-driven cycle needs time for the debounced worker parses.
 test.describe.configure({ timeout: 120_000 });
 
-test.describe('the reaction editor (task GHGAPS gap GAP-3; spec section 8 F-EDIT)', () => {
+test.describe('the reaction editor', () => {
   test("the inspector shows reaction_1's three reference sides with the stored text", async ({
     page,
   }) => {
@@ -118,7 +117,7 @@ test.describe('the reaction editor (task GHGAPS gap GAP-3; spec section 8 F-EDIT
     await expect(reactantRows(page).first()).toContainText('species_1');
     await expect(productRows(page).first()).toContainText('species_2');
     await expect(page.getByTestId('reaction-side-modifiers')).toContainText('species_1');
-    // The rate-law column of the same route shows the infix rendering (gap GAP-1's AC).
+    // The rate-law column of the same route shows the infix rendering .
     await expect(equationCell(page)).toContainText('→', { timeout: 10_000 });
     expect(errors).toEqual([]);
   });
@@ -145,7 +144,7 @@ test.describe('the reaction editor (task GHGAPS gap GAP-3; spec section 8 F-EDIT
     await expect(reactantRows(page).nth(1)).toContainText('species_3');
     expect(await historyDepth(page)).toBe(depthBefore + 1);
 
-    // The serialised output carries constant="false" (rule 21116; API-FINDINGS C4-2).
+    // The serialized output carries constant="false" (rule 21116).
     const xml = await serialize(page);
     expect(xml).not.toBe(baseline);
     expect(xml).toMatch(/<speciesReference[^>]*species="species_3"[^>]*>/);
@@ -207,7 +206,7 @@ test.describe('the reaction editor (task GHGAPS gap GAP-3; spec section 8 F-EDIT
     expect(xml).toMatch(/<modifierSpeciesReference[^>]*species="species_3"[^>]*>/);
     const created = xml.match(/<modifierSpeciesReference[^>]*species="species_3"[^>]*>/)?.[0] ?? '';
     expect(created).toContain('constant="false"');
-    // The equation column shows the modifier after the arrow as [E] (F-TABLES).
+    // The equation column shows the modifier after the arrow as [E].
     await expect(equationCell(page)).toContainText('[species_3]', { timeout: 20_000 });
 
     // Remove it again: one transaction, the equation back, undo restores the baseline.
@@ -231,7 +230,7 @@ test.describe('the reaction editor (task GHGAPS gap GAP-3; spec section 8 F-EDIT
     const baseline = await serialize(page);
 
     // The reference row's stoichiometry field is the inspector's own EditableAttribute (the
-    // manifest's double widget); blur commits (decision D23).
+    // manifest's double widget); blur commits.
     const input = reactantRows(page).first().getByTestId('field-input-stoichiometry');
     await input.fill('3');
     await input.press('Enter');

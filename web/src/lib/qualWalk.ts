@@ -1,5 +1,5 @@
 /**
- * The qual-package structural walk (task C8; workbench spec section 8 F-PKG, qual item).
+ * The qual-package structural walk.
  *
  * Like {@link ./layoutWalk | layoutWalk.ts}, this module is **pure**: it walks the minimal
  * element-tree interface and extracts the package content as plain JSON — the qualitative species
@@ -7,19 +7,18 @@
  * worker runs it on the live wasm element tree (`worker/document.ts`, the `read.qual` request);
  * the unit tests run the very same code against the built wasm module.
  *
- * Why a structural walk and not the typed qual classes (decision D39, extending D36): the walk
- * answers for every document the library reads — including documents whose values are malformed —
- * and every value crosses as the STORED TEXT. The view parses what it can display and shows what
- * it cannot parse raw with a marker (the "read a broken document" rule, spec §1; the C1B
- * malformed-value pattern), so a single broken attribute never breaks the view.
+ * Why a structural walk and not the typed qual classes: the walk answers for every document the
+ * library reads — including documents whose values are malformed — and every value crosses as
+ * the STORED TEXT. The view parses what it can display and shows what it cannot parse raw with a
+ * marker, so a single broken attribute never breaks the view.
  *
  * Package-qualified attributes (`qual:id`, `qual:sign`, ...) are read by LOCAL name with a
- * namespace-tolerance scan (the `identifierOf`/layout-walk pattern, API-FINDINGS C1B): the
+ * namespace-tolerance scan (the `identifierOf`/layout-walk pattern): the
  * unqualified attribute read cannot see them. The namespace tolerance accepts the empty namespace
  * and any URI containing `/qual`, which keeps the walk working across the published and
  * unpublished qual URLs.
  *
- * Counting convention (ARCHITECTURE §4h extension, task C8): the walk counts every item of
+ * Counting convention: the walk counts every item of
  * `listOfQualitativeSpecies` / `listOfTransitions` in document order — the same items the library's
  * typed lists (`model().qual_species()`, `model().transitions()`) hold, which the count test
  * derives independently through `read.list`.
@@ -84,7 +83,7 @@ export interface QualTransitionData {
 }
 
 /** The result of the walk. `present` is `false` when the document's model carries no qual lists
- *  at all — an honest fact (the view then says the package content is absent), never an error. */
+ *  at all — a fact (the view then says the package content is absent), never an error. */
 export interface QualWalkResult {
   present: boolean;
   species: QualSpeciesData[];

@@ -1,13 +1,12 @@
 /**
- * The reaction-network e2e suite (task C7 acceptance criteria 3 and 4; workbench spec section 8
- * F-NET):
+ * The reaction-network e2e suite:
  *
  *  - the graph renders with the counts the model's lists imply (the summary line is the
- *    aria-live affordance of decision D35 — the canvas itself is not the accessible surface);
+ *    aria-live affordance — the canvas itself is not the accessible surface);
  *  - **selection sync, both ways**: a graph-node click navigates to the object route and the
  *    inspector follows; a component-list row click highlights the node in the graph WITHOUT
  *    navigating (the store's `graphSelection`), and the selection survives a view switch;
- *  - the **currency-metabolite filter** hides the spec's default list (H2O, ATP present in the
+ *  - the **currency-metabolite filter** hides the default list (H2O, ATP present in the
  *    fixture) and the list is EDITABLE (remove H2O → it comes back);
  *  - the **SVG and PNG exports** download from the fixture model: the SVG parses as XML and
  *    carries the node/edge markers; the PNG has valid magic bytes and a plausible size;
@@ -39,8 +38,7 @@ function collectErrors(page: Page): string[] {
   return errors;
 }
 
-/** The read-only debug handle the graph component registers (decision D26's precedent;
- *  ARCHITECTURE.md documents it). The handle's METHODS live in the page (functions cannot cross
+/** The read-only debug handle the graph component registers. The handle's METHODS live in the page (functions cannot cross
  *  `page.evaluate`), so every read goes through an evaluate call. */
 interface NetworkGraphHandle {
   nodeScreenPosition(nodeId: string): { x: number; y: number } | null;
@@ -92,7 +90,7 @@ async function openNetwork(page: Page): Promise<void> {
   await expect.poll(() => graphReady(page), { timeout: 30_000 }).toBe(true);
 }
 
-test.describe('F-NET: the reaction network (spec section 8)', () => {
+test.describe('network: the reaction network', () => {
   test('the graph renders with the counts the model implies', async ({ page }) => {
     const errors = collectErrors(page);
     await openFixture(page, 'network_metabolites_selfauthored.xml');
@@ -103,7 +101,7 @@ test.describe('F-NET: the reaction network (spec section 8)', () => {
       'Showing 5 of 5 species · 3 reactions · 2 compartments · 9 connections',
     );
     expect(await nodeCount(page)).toBe(10);
-    // The fixture validates clean (the honest-copy rail: the status bar's zero-issue wording).
+    // The fixture validates clean (the status bar's zero-issue wording).
     await expect(page.getByTestId('status-issue-summary')).toContainText(
       'No issues found by the checks this library implements',
     );
@@ -128,7 +126,7 @@ test.describe('F-NET: the reaction network (spec section 8)', () => {
     await expect(page.getByTestId('network-summary')).toContainText('Showing 4 of 5 species');
     await expect(page.getByTestId('species-row')).toHaveCount(4);
 
-    // Reset restores the spec's default list (H2O hidden again).
+    // Reset restores the default list (H2O hidden again).
     await page.getByTestId('currency-reset').click();
     await expect(page.getByTestId('network-summary')).toContainText('Showing 3 of 5 species');
     expect(errors, `console errors: ${errors.join(' | ')}`).toHaveLength(0);
@@ -159,7 +157,7 @@ test.describe('F-NET: the reaction network (spec section 8)', () => {
     await expect(page.getByTestId('inspector-kind')).toHaveText('species');
     await expect(page.getByTestId('inspector-name')).toContainText('Substrate A');
 
-    // --- back to the network: the selection survived (the store remembers it, D38) -----------
+    // --- back to the network: the selection survived (the store remembers it) -----------------
     await page.getByTestId('nav-network').click();
     await expect(page.getByTestId('network-summary')).toBeVisible({ timeout: 30_000 });
     await expect.poll(() => selectedNodeId(page), { timeout: 30_000 }).toBe('species:A');
@@ -191,7 +189,7 @@ test.describe('F-NET: the reaction network (spec section 8)', () => {
     expect(svgFile.suggestedFilename()).toBe('network_metabolites_selfauthored-network.svg');
     const svgPath = await svgFile.path();
     const svgText = readFileSync(svgPath!, 'utf8');
-    // The advisor's condition: the SVG PARSES as XML and carries the expected markers.
+    // The SVG PARSES as XML and carries the expected markers.
     expect(svgText.startsWith('<svg')).toBe(true);
     expect(svgText).toContain('data-node-id="species:A"');
     expect(svgText).toContain('data-node-kind="reaction"');
@@ -209,7 +207,7 @@ test.describe('F-NET: the reaction network (spec section 8)', () => {
     expect(pngFile.suggestedFilename()).toBe('network_metabolites_selfauthored-network.png');
     const pngPath = await pngFile.path();
     const pngBytes = readFileSync(pngPath!);
-    // Valid PNG magic bytes and a plausible size (a 2× rasterisation of a 10-node drawing).
+    // Valid PNG magic bytes and a plausible size (a 2× rasterization of a 10-node drawing).
     expect(pngBytes.subarray(0, 8)).toEqual(
       Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     );
@@ -261,9 +259,7 @@ test.describe('F-NET: the reaction network (spec section 8)', () => {
     expect(errors, `console errors: ${errors.join(' | ')}`).toHaveLength(0);
   });
 
-  test('a document without a layout offers only the automatic layout (honest)', async ({
-    page,
-  }) => {
+  test('a document without a layout offers only the automatic layout', async ({ page }) => {
     const errors = collectErrors(page);
     await openFixture(page, 'network_metabolites_selfauthored.xml');
     await openNetwork(page);

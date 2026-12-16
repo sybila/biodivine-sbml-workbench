@@ -1,5 +1,5 @@
 :root {
-  /* One accent colour and the three severity colours (spec section 7.2), in light and dark. */
+  /* One accent color and the three severity colors, in light and dark. */
   --accent: #2563eb;
   --accent-soft: #dbeafe;
   --bg: #ffffff;
@@ -19,7 +19,7 @@
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
-/* Dark mode (spec section 7.2). The tokens are declared twice — once for the explicit
+/* Dark mode. The tokens are declared twice — once for the explicit
    `[data-theme='dark']` the top bar's toggle sets, once for the OS preference — because CSS
    cannot mix a media query into a selector list. `[data-theme='light']` pins light even when the
    OS prefers dark. The severity colours meet WCAG AA (4.5:1 for the text-on-soft-background
@@ -119,7 +119,7 @@ summary:focus-visible {
   outline-offset: 2px;
 }
 
-/* Severity carries an icon and a label, never colour alone (spec section 10.3). */
+/* Severity carries an icon and a label, never color alone. */
 .severity {
   display: inline-flex;
   align-items: center;
@@ -145,8 +145,8 @@ summary:focus-visible {
   color: var(--info);
 }
 
-/* Screen-reader-only text (task C2: the gutter markers carry an accessible name without
-   visual noise). Standard visually-hidden pattern. */
+/* Screen-reader-only text (for example, the accessible names of the gutter
+   markers). Standard visually-hidden pattern. */
 .sr-only {
   position: absolute;
   width: 1px;

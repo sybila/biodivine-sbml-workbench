@@ -1,6 +1,6 @@
 /**
- * The example gallery (workbench spec, section 8 F-OPEN: the bundled example gallery; the
- * provenance and licence of every bundled model are in `web/public/examples/README.md`).
+ * The bundled example gallery (the provenance and license of every bundled model are in
+ * `web/public/examples/README.md`).
  */
 
 import styles from './components.module.css';

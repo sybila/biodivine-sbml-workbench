@@ -1,16 +1,15 @@
 /**
- * The rule/assignment formula formatter (workbench spec section 8 F-TABLES: "Rules and
- * assignments show `x = f(...)` or `d(x)/dt = f(...)`"; gap GAP-2, task GHGAPS).
+ * The rule/assignment formula formatter: rules and assignments show `x = f(...)` or
+ * `d(x)/dt = f(...)`.
  *
  * This module is PURE: it takes the item's kind, its left-hand-side attribute (read as raw
- * document text) and the right-hand side as infix text (the A3 bridge's `MathNode.toInfix`,
+ * document text) and the right-hand side as infix text (the binding layer's `MathNode.toInfix`,
  * computed worker-side — see `worker/document.ts`'s `mathFormula` column) and renders the
  * equation string. No DOM, no worker, no library — the unit tests
- * `tests/ruleFormula.test.ts` pin every rule kind the manifest exposes, including the honest
+ * `tests/ruleFormula.test.ts` pin every rule kind the manifest exposes, including the
  * "no left-hand side" treatment of the kinds that have none.
  *
- * The left-hand side per kind (the spec bullet names the two forms; the library's rule kinds
- * decide the rest):
+ * The left-hand side per kind:
  *
  *  - `assignmentRule`      → `x = f(...)`        (the `variable` attribute);
  *  - `rateRule`            → `d(x)/dt = f(...)`  (the `variable` attribute);
@@ -19,10 +18,10 @@
  *    zero; there is no `x = …` to show. The table's formula cell says so (an em dash with the
  *    explanation) and the stored source stays reachable through the `math` column — never a
  *    silent gap, never an invented left-hand side;
- *  - `constraint`          → NO left-hand side: the same honest treatment as `algebraicRule`
+ *  - `constraint`          → NO left-hand side: the same treatment as `algebraicRule`
  *    (the constraint's `<math>` is a predicate, not an assignment);
  *  - `delay`, `localParameter` → no left-hand side either (a delay's `<math>` is the delay
- *    expression; a local parameter's is its value) — the same honest treatment.
+ *    expression; a local parameter's is its value) — the same treatment.
  *
  * A malformed or absent left-hand-side attribute yields no formula (the raw `math` column still
  * carries the source, and the issues panel reports the malformed attribute): the formatter does
@@ -43,7 +42,7 @@ export const FORMULA_BEARING_KINDS: readonly string[] = [
 ];
 
 /** The kinds that HAVE a left-hand-side variable (the `x = f(...)` / `d(x)/dt = f(...)` forms).
- *  Everything else in {@link FORMULA_BEARING_KINDS} gets the honest no-left-hand-side treatment. */
+ *  Everything else in {@link FORMULA_BEARING_KINDS} gets the no-left-hand-side treatment. */
 export const FORMULA_LHS_KINDS: readonly string[] = [
   'assignmentRule',
   'rateRule',
@@ -88,7 +87,7 @@ export function ruleFormulaLhs(
   }
 }
 
-/** The full formula string `x = f(...)` / `d(x)/dt = f(...)`, or `null` when there is no honest
+/** The full formula string `x = f(...)` / `d(x)/dt = f(...)`, or `null` when there is no
  *  formula to show: the left-hand side is absent (the kind has none, or its attribute is absent),
  *  or the right-hand side is empty. `null` is the cell's "nothing to show" state — the raw `math`
  *  column keeps the source reachable. The left-hand side carries the kind's shape (a rate rule's

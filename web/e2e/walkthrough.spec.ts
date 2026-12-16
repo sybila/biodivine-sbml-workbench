@@ -1,15 +1,14 @@
 /**
- * The repair walkthrough e2e (task C9 part 2, workbench spec section 8 F-SHOWCASE: "an example in
- * the gallery ('Fix a broken model') opens a model with a few deliberate issues and a side panel
- * that guides the user through repairing it with the editor. This demonstrates the read, repair
- * and validate loop.").
+ * The repair walkthrough e2e: the gallery example 'Fix a broken model' opens a model with a few
+ * deliberate issues and a side panel that guides the user through repairing it with the editor,
+ * demonstrating the read, repair and validate loop.
  *
  * The test FOLLOWS THE PANEL: it opens the gallery example, then repairs the three planted
  * issues with the real editors — the inspector form (the compartment's `constant` checkbox), the
  * malformed-value repair path (species `A`'s `initialAmount="oops"`), and the infix formula
  * editor (rule `ar1`'s `ghost` → `A`) — waiting for the automatic re-validation after each
- * transaction. The END STATE is pinned by the walkthrough's own completion criterion (the
- * advisor's condition): the three PLANTED rule ids resolved (`walkthrough-complete`), and —
+ * transaction. The END STATE is pinned by the walkthrough's own completion criterion: the three
+ * PLANTED rule ids resolved (`walkthrough-complete`), and —
  * because this self-authored base carries no issues beyond the planted ones — the status bar's
  * honest clean-report wording. The fixture and its modifications are recorded in
  * `web/public/examples/README.md`.
@@ -44,7 +43,7 @@ async function waitStepFixed(page: Page, ruleId: string): Promise<void> {
   );
 }
 
-test.describe('F-SHOWCASE: the repair walkthrough (spec section 8)', () => {
+test.describe('the repair walkthrough', () => {
   test.describe.configure({ timeout: 120_000 });
 
   test('the gallery example opens the panel with the three planted issues tracked', async ({
@@ -96,12 +95,12 @@ test.describe('F-SHOWCASE: the repair walkthrough (spec section 8)', () => {
     await expect(page.getByTestId('inspector-kind')).toHaveText('species', { timeout: 20_000 });
     const amountInput = page.getByTestId('field-input-initialAmount');
     await expect(amountInput).toHaveValue('oops', { timeout: 20_000 });
-    // The raw value with its parse error (the red marker path of F-INSPECT).
+    // The raw value with its parse error (the inspector's red marker path).
     await expect(page.getByTestId('inspector-field-initialAmount')).toContainText(/number|float/i);
     await amountInput.click();
     await amountInput.press('ControlOrMeta+a');
     await amountInput.fill('2.5');
-    await amountInput.press('Enter'); // Enter commits (decision D23)
+    await amountInput.press('Enter'); // Enter commits
     await waitStepFixed(page, '20618');
     await expect(page.getByTestId('walkthrough-progress')).toContainText('2 of 3');
 

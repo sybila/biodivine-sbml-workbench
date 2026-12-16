@@ -1,31 +1,31 @@
 /**
- * The multi dedicated view's e2e suite (task C10.2.2; workbench spec section 8 F-PKG, multi
- * item: "species types, their features and possible values, and binding sites" — P2).
+ * The multi dedicated view's e2e suite: species types, their features and possible values, and
+ * binding sites.
  *
- * Coverage, per the goal's acceptance criteria and the advisor's conditions:
+ * Coverage:
  *
  *  - `multi_example2_library.xml` (the richest bundled fixture — the byte-identical copy of the
  *    library's `test-inputs/multi/multi_example2.xml`): ALL FOUR SECTIONS POPULATED (species
- *    types / features / possible values / binding sites) with their counts, the honest UNRESOLVED
+ *    types / features / possible values / binding sites) with their counts, the UNRESOLVED
  *    markers for the partial model's dangling `multi:speciesType` references (the library README
  *    records this fixture as "the negative case of the reference checks" — it names species types
  *    it does not declare), a resolved speciesType link and a species link clicked into the
  *    inspector, and the compartment annotations. The possible-values section is populated HERE
  *    because this fixture genuinely contains `possibleSpeciesFeatureValue` elements (U, P under
- *    sft_Y1068) — the advisor's reality check searched for the literal `possibleValue`, which is
- *    NOT an element of the multi package; DECISIONS D64 records the verification.
+ *    sft_Y1068) — the element is `possibleSpeciesFeatureValue`; there is no `possibleValue`
+ *    element in the multi package.
  *  - `multi_example4_library.xml` (REUSED byte-identically — the fixture already in
  *    `e2e/fixtures/`, verified with cmp + SHA-256 against the library checkout; no duplicate
- *    copy): the ci-annotation section with the honest degradation note (the library's text
+ *    copy): the ci-annotation section with the degradation note (the library's text
  *    verdict flags formulas carrying `multi:speciesReference` / `multi:representationType` as
  *    not losslessly editable — the raw-XML view is the sanctioned fallback), the reaction link
- *    clicked into the inspector, and the honest per-section EMPTY states (this fixture carries no
+ *    clicked into the inspector, and the per-section EMPTY states (this fixture carries no
  *    features and no possible values).
- *  - `multi_empty_selfauthored.xml` (SELF-AUTHORED, D4/D11-labelled): the honest ABSENT state —
+ *  - `multi_empty_selfauthored.xml` (SELF-AUTHORED, labeled so in its name): the ABSENT state —
  *    the document declares the multi package and carries no multi content at all; the view says
- *    so plainly instead of inventing claims (the advisor's binding empty-state condition).
+ *    so plainly instead of inventing claims.
  *  - the visibility gate: cholesterol (declares no multi) shows NO navigator entry, and the
- *    typed URL `#/package/multi` answers the honest not-declared state.
+ *    typed URL `#/package/multi` answers the not-declared state.
  *
  * Every test asserts ZERO console errors (the suite-wide strict assertion).
  */
@@ -66,10 +66,10 @@ async function openMultiView(page: Page): Promise<void> {
 }
 
 /* -------------------------------------------------------------------------------------------- */
-/* multi_example2: the four sections populated + the honest unresolved markers                  */
+/* multi_example2: the four sections populated + the unresolved markers                         */
 /* -------------------------------------------------------------------------------------------- */
 
-test.describe('F-PKG multi: the dedicated view (multi_example2)', () => {
+test.describe('multi: the dedicated view (multi_example2)', () => {
   test('renders all four sections populated, with the unresolved markers and the links', async ({
     page,
   }) => {
@@ -77,7 +77,7 @@ test.describe('F-PKG multi: the dedicated view (multi_example2)', () => {
     await openFixture(page, 'multi_example2_library.xml');
     await openMultiView(page);
 
-    // The counts line: the walk's honest totals (the unit suite derives every one of them from
+    // The counts line: the walk's totals (the unit suite derives every one of them from
     // the library list total and an independent text scan).
     await expect(page.getByTestId('multi-counts')).toContainText('6 species types');
     await expect(page.getByTestId('multi-counts')).toContainText('7 features');
@@ -122,7 +122,7 @@ test.describe('F-PKG multi: the dedicated view (multi_example2)', () => {
     // The compartment annotations: Vo and V (isType false, verbatim).
     await expect(page.getByTestId('multi-compartment-row')).toHaveCount(2);
 
-    // The HONEST unresolved markers: the partial model's dangling multi:speciesType references
+    // The unresolved markers: the partial model's dangling multi:speciesType references
     // (instance EGFR → st_EGFR, sp_EGFR_free_U → st_EGFR, sp_A2 → st_A) show the stored text
     // with the marker — never a wrong link. Two references resolve (instance R → st_EGF_bs_R,
     // sp_EGF_free → st_EGF) and show as links.
@@ -150,10 +150,10 @@ test.describe('F-PKG multi: the dedicated view (multi_example2)', () => {
 });
 
 /* -------------------------------------------------------------------------------------------- */
-/* multi_example4: the ci annotations, the honest degradation, the empty states                 */
+/* multi_example4: the ci annotations, the degradation note, the empty states                   */
 /* -------------------------------------------------------------------------------------------- */
 
-test.describe('F-PKG multi: the ci annotations and the empty states (multi_example4)', () => {
+test.describe('multi: the ci annotations and the empty states (multi_example4)', () => {
   test('renders the ci section with the degradation note; the empty sections say so plainly', async ({
     page,
   }) => {
@@ -161,7 +161,7 @@ test.describe('F-PKG multi: the ci annotations and the empty states (multi_examp
     await openFixture(page, 'multi_example4_library.xml');
     await openMultiView(page);
 
-    // The species types: 4 (the count the C8B suite already pins through read.list).
+    // The species types: 4 (the count `packageViewsC8b.spec.ts` already pins through read.list).
     await expect(page.getByTestId('multi-species-type-row')).toHaveCount(4);
 
     // The features section: 13 species cards with multi content, NONE stating features — the
@@ -172,7 +172,7 @@ test.describe('F-PKG multi: the ci annotations and the empty states (multi_examp
       'states no features',
     );
 
-    // The possible-values section: the honest EMPTY state (this fixture declares no feature
+    // The possible-values section: the EMPTY state (this fixture declares no feature
     // types at all).
     await expect(page.getByTestId('multi-possible-values-empty')).toBeVisible();
     await expect(page.getByTestId('multi-possible-values-empty')).toContainText(
@@ -184,12 +184,12 @@ test.describe('F-PKG multi: the ci annotations and the empty states (multi_examp
     await expect(page.getByTestId('multi-bond-row')).toHaveCount(4);
 
     // The compartment annotations: membrane + inter_membrane (isType true), the latter with the
-    // m1/m2 references the spec's compartment-reference example declares.
+    // m1/m2 references the multi specification's compartment-reference example declares.
     await expect(page.getByTestId('multi-compartment-row')).toHaveCount(2);
     await expect(page.getByTestId('multi-compartment-reference-row')).toHaveCount(2);
 
     // The ci section: 4 annotations (3 multi:speciesReference + 1 multi:representationType),
-    // attributed to their two reactions, with the honest degradation note — the view NEVER
+    // attributed to their two reactions, with the degradation note — the view NEVER
     // claims an infix rendering for them; the raw-XML view is the sanctioned fallback.
     const ciSection = page.getByTestId('multi-ci-section');
     await expect(ciSection).toBeVisible();
@@ -211,10 +211,10 @@ test.describe('F-PKG multi: the ci annotations and the empty states (multi_examp
 });
 
 /* -------------------------------------------------------------------------------------------- */
-/* The self-authored empty fixture: the honest absent state                                     */
+/* The self-authored empty fixture: the absent state                                            */
 /* -------------------------------------------------------------------------------------------- */
 
-test.describe('F-PKG multi: the honest empty state (multi_empty_selfauthored)', () => {
+test.describe('multi: the empty state (multi_empty_selfauthored)', () => {
   test('declares the package, carries no content: the view says so plainly', async ({ page }) => {
     const errors = collectErrors(page);
     await openFixture(page, 'multi_empty_selfauthored.xml');
@@ -245,7 +245,7 @@ test.describe('F-PKG multi: the honest empty state (multi_empty_selfauthored)', 
 /* The visibility gate                                                                          */
 /* -------------------------------------------------------------------------------------------- */
 
-test.describe('F-PKG multi visibility: the view appears only for a declaring document', () => {
+test.describe('multi visibility: the view appears only for a declaring document', () => {
   test('cholesterol (no multi) hides the navigator entry; the typed URL says so', async ({
     page,
   }) => {
@@ -259,7 +259,7 @@ test.describe('F-PKG multi visibility: the view appears only for a declaring doc
     // vocabularies).
     await expect(page.getByTestId('nav-multi-view')).toHaveCount(0);
 
-    // The typed URL still answers — with the honest not-declared state.
+    // The typed URL still answers — with the not-declared state.
     await page.evaluate(() => {
       window.location.hash = '#/package/multi';
     });

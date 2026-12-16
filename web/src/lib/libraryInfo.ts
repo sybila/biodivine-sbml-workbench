@@ -1,10 +1,9 @@
 /**
- * The compiled-in library identity (task C9 part 2, workbench spec section 8 F-SHOWCASE: the
- * "About this library" page states the version compiled into the app, from the build).
+ * The compiled-in library identity: the "About this library" page states the version compiled
+ * into the app, from the build.
  *
  * Same shape as `lib/rules.ts`: one cached fetch per page life (the version is static for the
- * wasm module's lifetime), a failure is NOT cached — a retry on the next render is the honest
- * behaviour.
+ * wasm module's lifetime); a failure is NOT cached, so the next render retries.
  */
 
 import { supervisor } from '../state/store';
@@ -24,7 +23,7 @@ export function fetchLibraryVersion(): Promise<string> {
         throw new Error(result.error.message);
       }
       // The protocol validates the shape at the boundary; re-parse here so the cached value is
-      // the typed one (spec section 10.3: no unchecked casts of worker responses).
+      // the typed one (worker responses are never cast unchecked).
       return libraryInfoResultSchema.parse(result.result).libraryVersion;
     })();
   }

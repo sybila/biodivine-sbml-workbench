@@ -1,10 +1,10 @@
 /**
- * The element-data reads against the built wasm module (task C1B acceptance):
+ * The element-data reads against the built wasm module:
  *
  *  - **malformed-value resilience** — the core "read a broken document" showcase: one malformed
  *    attribute breaks only its own field (red marker + raw + parse error), leaving the rest of
  *    the object usable;
- *  - the reaction equation data (the F-TABLES equation column's source) and the kinetic law's
+ *  - the reaction equation data (the reactions table's equation column) and the kinetic law's
  *    MathML (the read-only rate-law column);
  *  - the namespaced-identifier fallback (`qual:id`) that makes package objects selectable;
  *  - the MathML fields, notes and child lists the inspector reads.
@@ -98,7 +98,7 @@ const BROKEN_FIXTURE = 'e2e/fixtures/broken_values_selfauthored.xml';
 const QUAL_FIXTURE = 'e2e/fixtures/qual_minimal_selfauthored.xml';
 const CHOLESTEROL = 'public/examples/cholesterol_metabolism_and_atherosclerosis.xml';
 
-describe('typed attribute reads (spec section 5.1 rule 3: no panic crosses the boundary)', () => {
+describe('typed attribute reads (no panic crosses the boundary)', () => {
   let manifest: ReturnType<typeof parseManifest>;
   let speciesClasses: ReturnType<typeof classesForElement>;
 
@@ -119,9 +119,8 @@ describe('typed attribute reads (spec section 5.1 rule 3: no panic crosses the b
   });
 
   /**
-   * The advisor's condition for C1B, verbatim in spirit: "one malformed attribute breaks only its
-   * own cell/field (red marker + raw + error), leaving the rest of the row and the other fields
-   * of the same object usable".
+   * One malformed attribute breaks only its own cell/field (red marker + raw + error), leaving
+   * the rest of the row and the other fields of the same object usable.
    */
   it('a malformed attribute breaks only its own field; the rest of the object stays usable', () => {
     const doc = readFixture(BROKEN_FIXTURE);
@@ -180,7 +179,7 @@ describe('typed attribute reads (spec section 5.1 rule 3: no panic crosses the b
   });
 });
 
-describe('the reaction equation data (F-TABLES equation column)', () => {
+describe('the reaction equation data (the equation column)', () => {
   beforeAll(async () => {
     await ensureModule();
   });

@@ -1,12 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  Self-authored for this repository (task C4 part 2, decision D11 precedent): a minimal, valid
-  Level 3 Version 2 document whose species NAMES contain commas and double quotes, so the table
-  CSV export can be checked end-to-end against RFC 4180 quoting (the advisor's condition for C4
-  part 2: "including at least one row with a comma/quote/newline"). Newlines cannot appear in an
-  XML attribute value — the parser normalises them to spaces — so the newline case is covered by
-  the unit tests (tests/tableExport.test.ts) instead. Nothing is copied from another source; no
-  third-party licence chain applies.
+  Written for this repository; nothing is copied from another source.
+  A minimal, valid Level 3 Version 2 document whose species names contain commas and double
+  quotes, which the CSV export must quote (RFC 4180). Attribute values cannot contain newlines
+  (the parser normalizes them to spaces), so `tests/tableExport.test.ts` covers that case.
 -->
 <sbml xmlns="http://www.sbml.org/sbml/level3/version2/core" level="3" version="2">
   <model id="tableExportDemo" name="Table export demo">

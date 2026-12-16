@@ -1,9 +1,9 @@
 /**
- * The pure document-comparison logic (task C10.1.1; workbench spec section 8 F-DIFF, P2).
+ * The pure document-comparison logic.
  *
- * The pairs below are CRAFTED indexed sides (the shape the worker's `diffSideOf` extracts): the
- * acceptance criteria's "crafted pair including an attribute-level change and a malformed-value
- * case" lives here, together with the matching rules of decision D57 — id / metaid / structural
+ * The pairs below are CRAFTED indexed sides (the shape the worker's `diffSideOf` extracts): a
+ * crafted pair including an attribute-level change and a malformed-value case lives here,
+ * together with the matching rules — id / metaid / structural
  * path, duplicate ids matched positionally and reported, scopes that never cross component
  * groups. The full worker path (real wasm, real SBML text, the single-document invariant) is
  * `tests/workerDiff.test.ts`.
@@ -48,7 +48,7 @@ function doc(entries: DiffIndexedEntry[]): DiffIndexedDocument {
   };
 }
 
-describe('diffDocuments — the crafted pair (the acceptance criteria)', () => {
+describe('diffDocuments — the crafted pair', () => {
   const left = doc([
     entry({ kind: 'species', id: 's1', name: 'Sugar', attributes: [attr('initialAmount', '2')] }),
     entry({ kind: 'species', id: 's_gone', attributes: [attr('initialAmount', '1')] }),
@@ -119,9 +119,9 @@ describe('diffDocuments — the crafted pair (the acceptance criteria)', () => {
   });
 });
 
-describe('diffDocuments — the value states (decision D57, point 4)', () => {
+describe('diffDocuments — the value states', () => {
   it('a malformed → ok transition IS a change even when the raw texts are equal', () => {
-    // The honesty case: the stored text did not move, but the typed read went from broken to
+    // The stored text did not move, but the typed read went from broken to
     // parsed (e.g. the document was re-spelled around the same characters). Comparing texts
     // alone would call this "unchanged"; comparing STATES calls it the change it is.
     const left = doc([
@@ -212,7 +212,7 @@ describe('diffDocuments — the value states (decision D57, point 4)', () => {
   });
 });
 
-describe('diffDocuments — the matching rules (decision D57)', () => {
+describe('diffDocuments — the matching rules', () => {
   it('id-less objects match by metaid, even at different paths', () => {
     const left = doc([
       entry({
@@ -240,7 +240,7 @@ describe('diffDocuments — the matching rules (decision D57)', () => {
     expect(diff.changed[0].changes[0].name).toBe('variable');
   });
 
-  it('id-less, metaid-less objects match by their structural path (the D15 form)', () => {
+  it('id-less, metaid-less objects match by their structural path', () => {
     const left = doc([
       entry({
         kind: 'rateRule',
@@ -264,12 +264,12 @@ describe('diffDocuments — the matching rules (decision D57)', () => {
     expect(diff.changed[0].changes[0].name).toBe('onlyOnRight');
   });
 
-  it('the documented path-shift cost: an id-less insertion mispairs the survivor (the D57 caveat, pinned)', () => {
+  it('the documented path-shift cost: an id-less insertion mispairs the survivor', () => {
     // The left document carries ONE id-less rule (variable p1) at rateRule[1]. The right
     // document INSERTS a new rule at [1] (variable p2); the survivor moves to [2]. Path
     // matching pairs by the path, so the left rule pairs with the INSERTED one (a bogus
-    // variable change) and the survivor shows as added. This is the honest, documented cost of
-    // structural matching for id-less objects (decision D57, point 2) — pinned so a future
+    // variable change) and the survivor shows as added. This is the documented cost of
+    // structural matching for id-less objects — pinned so a future
     // refinement of the matching is a deliberate, tested change.
     const left = doc([
       entry({

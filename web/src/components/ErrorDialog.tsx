@@ -1,13 +1,12 @@
 /**
- * The parser-error dialog (workbench spec, section 8 F-OPEN: "A document that is not well-formed
- * XML shows the parser error message with its location as reported, not a crash").
+ * The parser-error dialog: a document that is not well-formed XML shows the parser error message
+ * with its location as reported, not a crash.
  *
  * The message is shown **verbatim**: whatever the library's parser reported (its wording names
  * the element or the character position it stopped at) appears in the `<pre>` below exactly as
  * the worker sent it. The UI never re-formats it — inventing a line/column the parser did not
- * report would be exactly the dishonesty this dialog must not commit (see
- * `docs/API-FINDINGS.md`, C1-1: the parser reports positions as element names or character
- * offsets, not line/column).
+ * report would mislead (the parser reports positions as element names or character offsets, not
+ * line/column).
  *
  * Other typed action failures (a file over the 20 MB cap, a fetch that failed) show here too,
  * with their kind.

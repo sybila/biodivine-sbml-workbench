@@ -1,7 +1,6 @@
 /**
- * The HTML model report's collector tests (task C10.3.2; workbench spec section 8 F-SAVE P2,
- * decision D67). The builder's own guarantees are pinned in `reportHtml.test.ts`; these pin the
- * collection rules the advisor set for this task:
+ * The HTML model report's collector tests. The builder's own guarantees are pinned in
+ * `reportHtml.test.ts`; these pin the collection rules:
  *
  *  - ONE capped `read.list` page per NON-EMPTY group, `limit = min(REPORT_TABLE_ROW_CAP, total)`
  *    — the existing protocol, no new message;

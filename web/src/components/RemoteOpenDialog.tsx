@@ -1,13 +1,12 @@
 /**
- * The remote-open dialog (task C9 part 2, workbench spec section 8 F-OPEN P1): "Open from URL"
- * and "Open from BioModels" by identifier.
+ * The remote-open dialog: "Open from URL" and "Open from BioModels" by identifier.
  *
- * The two actions are the app's ONLY network requests beyond its own static assets (section 10.3 —
- * the privacy audit holds that line); they happen on the explicit submit only, never on focus or
+ * The two actions are the app's ONLY network requests beyond its own static assets (the privacy
+ * audit holds that line); they happen on the explicit submit only, never on focus or
  * typing. A CORS-blocked fetch gets the clear message `lib/remoteOpen.ts` writes — the workbench
- * has no proxy and says so (spec section 8 F-OPEN: "show a clear message when CORS blocks it").
+ * has no proxy and says so.
  *
- * The dialog follows the settings dialog's focus practice: focus lands on the labelled container,
+ * The dialog follows the settings dialog's focus practice: focus lands on the labeled container,
  * Escape closes (captured before the app-level handler), and the focus returns to the control that
  * opened it.
  */
@@ -34,7 +33,7 @@ export function RemoteOpenDialog({ mode, onClose }: RemoteOpenDialogProps): Reac
 
   useEffect(() => {
     // The focus practice of the other dialogs (the settings dialog is the pattern): focus the
-    // labelled container first, Escape closes, the opener gets the focus back.
+    // labeled container first, Escape closes, the opener gets the focus back.
     const opener = document.activeElement;
     dialogRef.current?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
@@ -64,8 +63,8 @@ export function RemoteOpenDialog({ mode, onClose }: RemoteOpenDialogProps): Reac
       const result = isBioModels ? await fetchBioModels(value) : await fetchRemoteText(value);
       // The open path: the text goes through the SAME session open as every other path (parse
       // errors surface in the parser-error dialog, validation runs automatically). A remote open
-      // does NOT establish a save-back target (decision D27's rule: only the file picker and the
-      // gallery do) — the save suggests the fetched name through `saveFileNameFor`'s fallback.
+      // does NOT establish a save-back target (only the file picker and the gallery do) — the save
+      // suggests the fetched name through `saveFileNameFor`'s fallback.
       await openText(result.suggestedName, result.text);
       onClose();
     } catch (openError) {
@@ -99,15 +98,14 @@ export function RemoteOpenDialog({ mode, onClose }: RemoteOpenDialogProps): Reac
             <>
               The identifier of a BioModels model (for example <code>BIOMD0000000010</code>). The
               app downloads it from the BioModels REST API — this is one of the app&apos;s two
-              explicit network actions (spec section 10.3); the CORS support of that API was
-              verified before the feature was built (decision D50).
+              explicit network actions.
             </>
           ) : (
             <>
               The address of an SBML document over <code>http</code> or <code>https</code>. The
               browser fetches it with CORS — if the server does not allow cross-origin reads, the
-              app shows why and offers no workaround (no proxy; spec section 8, F-OPEN). This is one
-              of the app&apos;s two explicit network actions (spec section 10.3).
+              app shows why and offers no workaround (there is no proxy). This is one of the
+              app&apos;s two explicit network actions.
             </>
           )}
         </p>

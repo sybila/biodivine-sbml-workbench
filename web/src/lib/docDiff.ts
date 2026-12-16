@@ -1,24 +1,23 @@
 /**
- * The pure document-comparison logic (task C10.1.1; workbench spec section 8 F-DIFF, P2).
+ * The pure document-comparison logic.
  *
  * The worker extracts one {@link DiffIndexedDocument} per side — a structured object index over a
- * parsed document (the live one read-only, the comparison one from a temporary parse; decision
- * D56) — and this module turns the pair into the added/removed/changed tables WITHOUT touching
+ * parsed document (the live one read-only, the comparison one from a temporary parse) — and this
+ * module turns the pair into the added/removed/changed tables WITHOUT touching
  * any document: plain data in, plain data out. The unit test `tests/docDiff.test.ts` runs it on
  * crafted pairs; the worker-level test `tests/workerDiff.test.ts` runs the full path on crafted
  * SBML strings and pins the single-document invariant.
  *
- * **The matching rules** (decision D57 — recorded there in full; summarised here so the code and
- * the decision cannot drift apart):
+ * **The matching rules**:
  *
  *  1. Objects are matched WITHIN a component group: the scope is
  *     (`comp` definition path, `listOf*` container name, element kind). An object that changed
- *     its list or kind is removed on one side and added on the other — honest, never guessed.
+ *     its list or kind is removed on one side and added on the other — never guessed.
  *  2. Inside a scope, the match key is the object's `id` when it carries one; an object WITHOUT
  *     an `id` matches by its `metaid` when it carries one; otherwise by its structural path
- *     (the D15 `@path` form). The path carries the list index, so inserting an id-less object
+ *     (the `@path` form). The path carries the list index, so inserting an id-less object
  *     before another shifts the later paths: the shifted objects then show as removed + added.
- *     That is the documented cost of structural matching (D57); ids and metaids are unaffected.
+ *     That is the cost of structural matching; ids and metaids are unaffected.
  *  3. A DUPLICATE id (the same `id` more than once within one scope on at least one side) is
  *     matched POSITIONALLY — the first occurrence with the first, and so on — and the id is
  *     reported in the result's `duplicateIds` so the view can say the pairing is positional
@@ -64,7 +63,7 @@ export interface DiffIndexedEntry {
   name: string | null;
   metaid: string | null;
   path: string;
-  /** The `comp` model definition path, when the entry comes from one (API-FINDINGS B2-4). */
+  /** The `comp` model definition path, when the entry comes from one. */
   definitionPath?: string;
   attributes: DiffIndexedAttribute[];
 }
@@ -80,7 +79,7 @@ export interface DiffIndexedDocument {
 /* -------------------------------------------------------------------------------------------- */
 
 /** The result of {@link diffDocuments}: the tables (in document order) plus the duplicate-id
- *  reports (decision D57). */
+ *  reports. */
 export interface DocDiff {
   added: DiffEntry[];
   removed: DiffEntry[];
@@ -94,7 +93,7 @@ function scopeOf(entry: DiffIndexedEntry): string {
   return [entry.definitionPath ?? '', entry.listName ?? '', entry.kind].join('\u0000');
 }
 
-/** The match key inside a scope (decision D57): `id`, else `metaid`, else the structural path. */
+/** The match key inside a scope: `id`, else `metaid`, else the structural path. */
 function keyOf(entry: DiffIndexedEntry): string {
   if (entry.id !== null) {
     return `id:${entry.id}`;
@@ -138,8 +137,8 @@ function sideValue(attr: DiffIndexedAttribute): DiffAttributeValue {
   return { raw: attr.raw, typed: attr.typed };
 }
 
-/** The identity of an indexed entry as the wire shape carries it, with the match-group numbers
- *  (decision D57). */
+/** The identity of an indexed entry as the wire shape carries it, with the match-group
+ *  numbers. */
 function identityOf(entry: DiffIndexedEntry, ordinal: number, groupSize: number): DiffEntry {
   return {
     listName: entry.listName,
@@ -198,7 +197,7 @@ function changesOf(left: DiffIndexedEntry, right: DiffIndexedEntry): DiffAttribu
   return changes;
 }
 
-/** Diffs two indexed documents (spec section 8 F-DIFF). Pure: neither input is mutated, and no
+/** Diffs two indexed documents. Pure: neither input is mutated, and no
  *  document is involved — the caller (the worker) owns the documents' lifetimes. */
 export function diffDocuments(left: DiffIndexedDocument, right: DiffIndexedDocument): DocDiff {
   const added: DiffEntry[] = [];

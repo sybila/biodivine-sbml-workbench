@@ -1,5 +1,5 @@
 /**
- * The localStorage shim for the unit tests (task C9).
+ * The localStorage shim for the unit tests.
  *
  * Node 26 exposes an EXPERIMENTAL `localStorage` global (it warns "localStorage is not available
  * because --localstorage-file was not provided" and answers `undefined` without the flag), and

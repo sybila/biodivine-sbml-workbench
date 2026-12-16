@@ -1,7 +1,6 @@
 /**
- * The developer-console handle's read-only ENFORCEMENT tests (task C10.3.2 acceptance; workbench
- * spec section 8 F-SHOWCASE P2, decision D68 — the advisor's condition: "read-only BY
- * ENFORCEMENT, not by omission").
+ * The developer-console handle's read-only ENFORCEMENT tests: the handle is read-only by
+ * enforcement, not by omission.
  *
  * The load-bearing test is the first one: an edit-family request CONSTRUCTED by the caller and
  * pushed through the handle's low-level `request` passthrough is REFUSED at the client boundary —
@@ -10,8 +9,8 @@
  * state-changers, the history movers and an unknown type.
  *
  * The rest pins the surface: the allowlist contents, the convenience methods delegating to the
- * right protocol request, the D26 pair's exact shapes (the editing e2e's oracle) and the error
- * propagation.
+ * right protocol request, the `serialize()`/`historyState()` pair's exact shapes (the editing
+ * e2e's oracle) and the error propagation.
  */
 
 import { describe, it, expect, vi } from 'vitest';
@@ -51,7 +50,7 @@ function refusedHandle(send: ConsoleSend) {
   return createWorkbenchConsoleHandle(send);
 }
 
-describe('the read-only enforcement (decision D68)', () => {
+describe('the read-only enforcement', () => {
   it('REFUSES every edit-family request pushed through the passthrough — the sender is never called', async () => {
     const send = okSend();
     const handle = refusedHandle(send);
@@ -195,7 +194,7 @@ describe('the convenience methods', () => {
     );
   });
 
-  it('the D26 pair keeps its exact shapes (the editing e2e oracle)', async () => {
+  it('serialize() and historyState() keep their exact shapes (the editing e2e oracle)', async () => {
     const send: ConsoleSend = async (request) =>
       request.type === 'session.serialize'
         ? { ok: true, result: { revision: 4, xml: '<sbml/>' } }

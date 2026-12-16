@@ -1,39 +1,36 @@
 /**
- * The inspector pane (workbench spec, section 7.1 pane 3, section 8 F-INSPECT — the read-only
- * part; task C1B, extended by task C6).
+ * The inspector pane.
  *
  * For the selected object: a manifest-driven typed form (attributes of the declared packages
  * only, "Show all attributes" revealing the rest plus the unknown raw attributes), malformed
  * values shown raw with a red marker and the parse error, the MathML fields rendered typeset
  * from the `read.math` formula tree with the raw-XML view, the not-representable fallback and
- * the infix formula editor (tasks C3 and C5, spec section 8 F-MATH; a reaction without a
+ * the infix formula editor (a reaction without a
  * kinetic law gets the editor directly — Apply creates the `<kineticLaw>` in one transaction),
- * the notes sanitised with DOMPurify and editable through the textarea-with-live-preview editor
- * (spec section 10.3, section 8 F-EDIT "Edit notes"; task C9),
+ * the notes sanitized with DOMPurify and editable through the textarea-with-live-preview editor,
  * the RDF annotations (`bqbiol:*`, `bqmodel:*`) as qualifier → URI lists with readable namespace
  * names and identifiers.org links (`rel="noopener noreferrer"`), the SBO term with its bundled
- * label, the "Used by" reference list (task C6: every site of the library's reference scan that
+ * label, the "Used by" reference list (every site of the library's reference scan that
  * spells the object's identifier — the reference attributes AND the MathML `<ci>` texts — each
- * linking to the nearest indexed object above it), the issues on this element (the basic list of
- * F-INSPECT; the full issues panel is C2), and the collapsible raw XML view.
+ * linking to the nearest indexed object above it), the issues on this element (a basic list; the
+ * full issues panel is separate), and the collapsible raw XML view.
  *
- * For a REACTION, the inspector also carries the reference editor of task GHGAPS (gap GAP-3;
- * spec section 8 F-EDIT "Reaction editor"): the reactant/product/modifier sides from
- * `read.object`'s `reactionSides`, with the manifest-driven species pickers, stoichiometry
- * editing and add/remove through the generic edit surface — every change ONE undoable
+ * For a REACTION, the inspector also carries the reference editor: the reactant/product/modifier
+ * sides from `read.object`'s `reactionSides`, with the manifest-driven species pickers,
+ * stoichiometry editing and add/remove through the generic edit surface — every change ONE undoable
  * transaction (`components/ReactionReferencesSection.tsx`).
  *
- * The object actions (task C4 part 1 + C6) are Duplicate, Rename… (the rename refactoring — the
+ * The object actions are Duplicate, Rename… (the rename refactoring — the
  * dialog lives in `InspectorPane`, outside the route branching: a successful rename remounts the
- * object inspector, and the dialog must survive it — decision D31) and Delete… (the safe delete:
+ * object inspector, and the dialog must survive it) and Delete… (the safe delete:
  * the confirmation lists the references that would be left dangling, from the same scan the
  * "Used by" section ran).
  *
  * Everything comes from ONE `read.object` request (plus the raw XML, fetched when the raw view
- * is opened); the form's field list is generated from the section 5.5 manifest, so a new library
- * class needs no UI change. The selection contract is the URL hash (decision D8), including the
- * `@path` form for the objects that carry no `id` — the rules (API-FINDINGS C1-4) — and, since
- * task C6, package objects' structural paths (API-FINDINGS C4-4).
+ * is opened); the form's field list is generated from the library's class manifest, so a new
+ * library class needs no UI change. The selection contract is the URL hash, including the `@path`
+ * form for the objects that carry no `id` (the rules, and package objects addressed by their
+ * structural paths).
  */
 
 import { useEffect, useMemo, useState } from 'react';
@@ -65,8 +62,8 @@ import type {
 
 /** The route a "Used by" row (or the delete confirmation's listing) links to: the owner object
  *  by its identifier when it has one, by its structural path otherwise (the rules and the
- *  id-less package objects — decision D15's `@path` form, which since task C6 also accepts the
- *  qualified segments of package elements, API-FINDINGS C4-4). */
+ *  id-less package objects — the `@path` form, which also accepts the qualified segments of
+ *  package elements). */
 function ownerRoute(owner: { path: string; id: string | null; kind: string }): HashRoute {
   return owner.id !== null
     ? { view: 'object', kind: owner.kind, id: owner.id }
@@ -74,7 +71,7 @@ function ownerRoute(owner: { path: string; id: string | null; kind: string }): H
 }
 
 export function InspectorPane({ route }: { route: HashRoute }) {
-  // The rename refactoring dialog (task C6) lives HERE, outside the route branching and outside
+  // The rename refactoring dialog lives HERE, outside the route branching and outside
   // `ObjectInspector`: a successful rename moves the route (to the renamed object, and the
   // store's stale-selection guard may briefly land the route on the overview), which remounts
   // the object inspector — a dialog rendered inside it would unmount before its outcome view
@@ -123,7 +120,7 @@ function InspectorBody({
     );
   }
 
-  // The overview and the view routes (task C7's F-NET and layout drawing, task C8's dedicated
+  // The overview and the view routes (the network view, the layout drawing, the dedicated
   // package views) select no object: the inspector says so (the views carry their own selection
   // surfaces).
   if (
@@ -189,7 +186,7 @@ function ObjectInspector({
   onRename,
 }: {
   route: Extract<HashRoute, { view: 'object' | 'objectByPath' }>;
-  /** Opens the rename refactoring dialog for this object's identifier (task C6). The dialog
+  /** Opens the rename refactoring dialog for this object's identifier. The dialog
    *  itself is rendered by `InspectorPane` — a successful rename remounts this component (its
    *  key names the object), and the dialog must survive that. */
   onRename: (kind: string, id: string, path: string) => void;
@@ -313,7 +310,7 @@ function ObjectDetails({
 }) {
   const issues = useWorkbench((state) => state.issues);
   const issuesRevision = useWorkbench((state) => state.issuesRevision);
-  // The unmodelled-level gate (spec section 8 F-OPEN): a Level 1/2 document resolves no model,
+  // The unmodelled-level gate: a Level 1/2 document resolves no model,
   // so the workbench shows it with the library's notice and READ-ONLY generic views — the edit
   // controls stay hidden (the library's object model describes Level 3).
   const readOnly = useWorkbench((state) => state.document?.summary.hasModel === false);
@@ -326,18 +323,17 @@ function ObjectDetails({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [duplicatedNote, setDuplicatedNote] = useState<string | null>(null);
-  // The notes editor's open flag (task C9, F-EDIT "Edit notes"): a successful apply moves the
+  // The notes editor's open flag: a successful apply moves the
   // revision, which remounts this component with the new notes — the flag resets with it.
   const [notesEditing, setNotesEditing] = useState(false);
-  // The API peek's open flag (task C9 part 2, F-SHOWCASE): the "</>" toggle generates the
+  // The API peek's open flag: the "</>" toggle generates the
   // library-access snippets from the manifest and this object's path (lib/apiPeek.ts).
   const [peekOpen, setPeekOpen] = useState(false);
 
-  /** The reference scan of the selected object's identifier (task C6; spec section 8 F-INSPECT
-   *  "Used by", F-EDIT's rename preview and the safe delete's dangling listing all read it):
-   *  one `read.references` scan per revision — a USER-ACTION read (the bridge's cost note: one
-   *  model walk per call). `null` when the object carries no identifier (the scan addresses
-   *  objects by identifier). */
+  /** The reference scan of the selected object's identifier ("Used by", the rename preview and
+   *  the safe delete's dangling listing all read it): one `read.references` scan per revision —
+   *  a USER-ACTION read (one model walk per call). `null` when the object carries no identifier
+   *  (the scan addresses objects by identifier). */
   const [references, setReferences] = useState<{
     loading: boolean;
     sites: ReferenceSite[] | null;
@@ -377,7 +373,8 @@ function ObjectDetails({
     };
   }, [data.id, data.path, revision, fetchReferences]);
 
-  /** The declared packages (the outline's declaration scan — API-FINDINGS C1-2). */
+  /** The declared packages (the outline's declaration scan, not `packages()`, which omits
+   *  untyped and unknown-URL packages). */
   const declaredPackages = useMemo(() => {
     const declared = new Set<string>();
     for (const decl of outline?.declarations ?? []) {
@@ -430,17 +427,16 @@ function ObjectDetails({
       <h2 className={styles.inspectorTitle}>
         <span className={styles.mono}>{data.id ?? data.path}</span>
       </h2>
-      {/* The object actions (task C4 part 1 + task C6, spec section 8 F-EDIT: delete with a
-          confirmation listing the dangling references, duplicate as a deep clone with fresh ids,
-          and the rename refactoring with its preview). Hidden for an unmodelled level (F-OPEN:
-          read-only generic views). */}
+      {/* The object actions (delete with a confirmation listing the dangling references, duplicate
+          as a deep clone with fresh ids, and the rename refactoring with its preview). Hidden for
+          an unmodelled level (read-only generic views). */}
       <div className={styles.objectActions} data-testid="object-actions" hidden={readOnly}>
-        {/* The reordering controls (task C10.3.1; spec section 8 F-EDIT P2 "Reorder within a
-            list"): up/down move the object within its parent list, ONE undoable transaction per
-            move. The structural path carries the list index, so a successful move re-routes the
-            selection to the object's NEW path — the route stays on the moved object, and the
-            issue badges follow it through the revalidation (the worker-level pins are
-            `tests/listReorder.test.ts`). The scope of the reorderable lists is decision D65. */}
+        {/* The reordering controls: up/down move the object within its parent list, ONE undoable
+            transaction per move. The structural path carries the list index, so a successful move
+            re-routes the selection to the object's NEW path — the route stays on the moved object,
+            and the issue badges follow it through the revalidation (the worker-level pins are
+            `tests/listReorder.test.ts`). They appear in EVERY list with more than one element
+            child, not a hand-picked subset. */}
         {!readOnly && data.siblingCount > 1 ? (
           <>
             <button
@@ -607,7 +603,7 @@ function ObjectDetails({
             className={styles.showAllButton}
             aria-pressed={peekOpen}
             data-testid="api-peek-toggle"
-            title="API peek (spec section 8, F-SHOWCASE): how to obtain this object and the selected value with the library — generated from the manifest and the object's structural path, never hand-written"
+            title="API peek: how to obtain this object and the selected value with the library — generated from the manifest and the object's structural path, never hand-written"
             onClick={() => setPeekOpen((open) => !open)}
           >
             {'</>'}
@@ -648,10 +644,9 @@ function ObjectDetails({
                     ) : null}
                   </dt>
                   <dd className={styles.formValue} data-testid={`inspector-field-${field.name}`}>
-                    {/* Task C4 part 1 (spec section 8 F-EDIT): the manifest-driven form is
-                        EDITABLE — the widget follows the manifest type, the commit policy is
-                        blur/Enter/toggle (decision D23), and the malformed-value repair path is
-                        here too. The reference picker for SIdRef attributes is task C6's. */}
+                    {/* The manifest-driven form is EDITABLE — the widget follows the manifest
+                        type, the commit policy is blur/Enter/toggle, and the malformed-value repair
+                        path and the SIdRef reference picker are here too. */}
                     <EditableAttribute
                       path={data.path}
                       field={field}
@@ -686,7 +681,7 @@ function ObjectDetails({
             ))}
           </dl>
         )}
-        {/* The API peek (task C9 part 2, F-SHOWCASE): the "</>" toggle above opens it. The
+        {/* The API peek: the "</>" toggle above opens it. The
             snippets are generated from the manifest and this object's path — nothing hand-written
             per object (lib/apiPeek.ts is the generator; its golden tests pin the contract). */}
         {peekOpen && manifest !== null ? (
@@ -713,12 +708,11 @@ function ObjectDetails({
         </section>
       ) : null}
 
-      {/* The reaction reference editor (task GHGAPS, gap GAP-3; spec section 8 F-EDIT "Reaction
-          editor"): the reactant/product/modifier sides of an EXISTING reaction, with the species
-          pickers, stoichiometry editing and add/remove — every change one undoable transaction
-          through the generic edit surface. The section answers `null` for every non-reaction
-          (`reactionSides` is a reaction-only field of `read.object`). No dialog here moves the
-          route, so the D31 lesson does not force it above the route branching. */}
+      {/* The reaction reference editor: the reactant/product/modifier sides of an EXISTING
+          reaction, with the species pickers, stoichiometry editing and add/remove — every change
+          one undoable transaction through the generic edit surface. The section answers `null`
+          for every non-reaction (`reactionSides` is a reaction-only field of `read.object`). No
+          dialog here moves the route, so nothing needs to live above the route branching. */}
       <ReactionReferencesSection data={data} manifest={manifest} readOnly={readOnly} />
 
       {data.mathFields.length > 0 ? (
@@ -736,9 +730,9 @@ function ObjectDetails({
               <summary>
                 <span className={styles.mono}>{field.field}</span>
               </summary>
-              {/* Tasks C3 + C5 (spec section 8 F-MATH): the field renders typeset from the
-                  `read.math` formula tree, with the raw-XML view, the not-representable fallback
-                  and the infix editor (which the A3 verdict gates). A failure here breaks only
+              {/* The field renders typeset from the `read.math` formula tree, with the raw-XML
+                  view, the not-representable fallback and the infix editor (gated by the
+                  library's lossless-editability verdict). A failure here breaks only
                   this field — the form above comes from `read.object`. */}
               <MathFieldView field={field.field} path={data.path} fallbackXml={field.xml} />
             </details>
@@ -746,7 +740,7 @@ function ObjectDetails({
         </section>
       ) : null}
 
-      {/* A reaction WITHOUT a kinetic law (task C5, spec section 8 F-EDIT/F-MATH): the formula
+      {/* A reaction WITHOUT a kinetic law: the formula
           editor still applies — `edit.setMath` with the field `kineticLaw.math` creates the
           `<kineticLaw>` container in the same transaction as the formula. Once applied, the
           revision moves, this section disappears and the regular math field above takes over. */}
@@ -781,8 +775,8 @@ function ObjectDetails({
         </section>
       ) : null}
 
-      {/* The notes (task C9, F-EDIT "Edit notes (P1)"): the sanitised rendering, and the
-          textarea-with-live-preview editor the spec's lighter allowed shape (decision D45). The
+      {/* The notes: the sanitized rendering, and a textarea-with-live-preview editor (no
+          rich-text dependency). The
           editor is offered even without notes yet (an empty source creates the `<notes>`), and
           hidden on the read-only Level 1/2 documents like every other edit control. */}
       <section aria-label="Notes">
@@ -805,7 +799,7 @@ function ObjectDetails({
             onClose={() => setNotesEditing(false)}
           />
         ) : data.notesXml !== null ? (
-          /* Sanitised with DOMPurify before insertion (spec section 10.3: no scripts, no event
+          /* Sanitized with DOMPurify before insertion (no scripts, no event
              handlers, no external resources). */
           <div
             className={styles.notes}
@@ -817,19 +811,15 @@ function ObjectDetails({
         )}
       </section>
 
-      {/* The annotation section (spec section 8 F-INSPECT "Annotations" + F-EDIT "Edit
-          annotations (P2)"; task C10.3.1 moved it into components/AnnotationSection.tsx and added
-          the qualifier add/remove and the raw-XML editing on top of the read side — the rendering
-          rails (DOMPurify-adjacent: the links carry rel="noopener noreferrer", the identifiers.org
-          mapping is lib/annotations.ts) are unchanged, and the read-only e2e of task C1B
-          regression-pins them. */}
+      {/* The annotation section (components/AnnotationSection.tsx): the read side plus the
+          qualifier add/remove and the raw-XML editing. The links carry rel="noopener noreferrer";
+          the identifiers.org mapping is lib/annotations.ts. */}
       <AnnotationSection path={data.path} annotation={data.annotation} readOnly={readOnly} />
 
-      {/* The "Used by" section (task C6; spec section 8 F-INSPECT: "reference sites from B2,
-          each clickable"). Every site of the library's reference scan that spells this object's
-          identifier — the reference attributes AND the MathML <ci> texts — links to the nearest
-          indexed object at or above the site (a <ci> belongs to the reaction, rule or function
-          definition whose formula spells it). */}
+      {/* The "Used by" section. Every site of the library's reference scan that spells this
+          object's identifier — the reference attributes AND the MathML <ci> texts — links to the
+          nearest indexed object at or above the site (a <ci> belongs to the reaction, rule or
+          function definition whose formula spells it). */}
       <section aria-label="Used by" data-testid="inspector-used-by">
         <h3 className={styles.sectionTitle}>Used by</h3>
         {data.id === null ? (
@@ -956,7 +946,7 @@ function ObjectDetails({
                 return;
               }
               // The route names the deleted object; the store's stale-selection guard lands the
-              // UI on the overview (spec section 4.4: the selection re-resolves or clears).
+              // UI on the overview (the selection re-resolves or clears).
             })();
           }}
         >
@@ -964,8 +954,7 @@ function ObjectDetails({
             The object <span className={styles.mono}>{data.id ?? data.path}</span> and its whole
             subtree leave the document. Undo (Ctrl/Cmd+Z) brings it back — one history entry.
           </p>
-          {/* The safe delete (task C6; spec section 8 F-EDIT: "Delete, with a confirmation
-              listing dangling references (P1, needs B2)"): the reference scan the "Used by"
+          {/* The safe delete: the reference scan the "Used by"
               section already ran tells the user exactly what would be left dangling. */}
           {data.id === null ? (
             <p className={styles.inspectorHint} data-testid="delete-dangling-note">
@@ -1008,15 +997,14 @@ function ObjectDetails({
 }
 
 /**
- * The raw XML of one element, with gutter markers (spec section 8 F-VALIDATE: "a gutter marker
- * in the raw XML view"; task C2).
+ * The raw XML of one element, with gutter markers for its issues.
  *
- * The HONEST LIMITATION (spec section 6.4, `docs/API-FINDINGS.md` finding 15): the library's
+ * The LIMITATION: the library's
  * elements carry no source line or column, so a marker CANNOT point at the line the element sat
  * on in the user's original file. What is marked here is the line of the element's start tag in
- * the LIBRARY'S RE-SERIALISATION of this subtree — the text you are looking at — which is stated
+ * the LIBRARY'S RE-SERIALIZATION of this subtree — the text you are looking at — which is stated
  * in the note below the block. `lib/issueLines.ts` computes the marks; its unit tests pin them
- * against real serialisations.
+ * against real serializations.
  */
 function RawXmlWithGutter({
   xml,
@@ -1083,19 +1071,19 @@ function RawXmlWithGutter({
       </pre>
       <p className={styles.inspectorHint} data-testid="rawxml-gutter-note">
         {marks.length > 0
-          ? `⚠ marks this re-serialisation: ${marks.length} issue${marks.length === 1 ? '' : 's'} on this element or inside it. `
+          ? `⚠ marks this re-serialization: ${marks.length} issue${marks.length === 1 ? '' : 's'} on this element or inside it. `
           : 'No issues on this element or inside it. '}
-        Line numbers refer to the library&apos;s serialisation of this subtree, NOT to positions in
-        the original file — the library reports no source positions (spec section 6.4).
+        Line numbers refer to the library&apos;s serialization of this subtree, not to positions in
+        the original file — the library reports no source positions.
       </p>
     </div>
   );
 }
 
-/** The identifier label-mode toggle of the maths section (spec section 7.2: "Names are preferred
- *  in labels when present, with the id as secondary text, and the user can switch this"; the
- *  formula renderer reads the setting for `ci` labels — spec section 8 F-MATH). The setting lives
- *  in the store and persists locally (decision D19); the full settings view is task C9's. */
+/** The identifier label-mode toggle of the maths section: names are preferred in labels when
+ *  present, with the id as secondary text, and the user can switch this (the formula renderer
+ *  reads the setting for `ci` labels). The setting lives in the store and persists locally; the
+ *  settings dialog offers it too. */
 function LabelModeToggle() {
   const labelMode = useWorkbench((state) => state.labelMode);
   const setLabelMode = useWorkbench((state) => state.setLabelMode);

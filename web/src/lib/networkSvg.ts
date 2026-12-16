@@ -1,13 +1,12 @@
 /**
- * The network graph's SVG serializer (task C7; workbench spec section 8 F-NET: "Export the view
- * as SVG and PNG").
+ * The network graph's SVG serializer, behind the view's SVG and PNG exports.
  *
  * Cytoscape.js renders the interactive view on a canvas; its core has no SVG export, so the export
- * serialises the SAME graph model — the same nodes, the same edges, the same positions the canvas
+ * serializes the SAME graph model — the same nodes, the same edges, the same positions the canvas
  * shows — with this pure function. The result is what the unit tests parse (XML, with the node and
- * edge markers) and what the PNG export rasterises, so the two exports cannot drift apart.
+ * edge markers) and what the PNG export rasterizes, so the two exports cannot drift apart.
  *
- * The output is deterministic (no timestamps, no random ids): the same input serialises to the
+ * The output is deterministic (no timestamps, no random ids): the same input serializes to the
  * same bytes, which is what makes the download test's content assertions exact.
  */
 
@@ -27,7 +26,7 @@ export interface NetworkSvgInput {
   nodes: readonly SvgExportNode[];
   edges: readonly NetworkEdge[];
   /** Node ids carrying at least one validation issue (the issue overlay: a red ring and a `⚠`
-   *  suffix on the label — colour is never the only carrier, spec section 10.3). */
+   *  suffix on the label — color is never the only carrier). */
   issueNodeIds: ReadonlySet<string>;
   /** Node ids the network view's search highlights (a heavier accent ring). */
   searchHitIds?: ReadonlySet<string>;
@@ -66,7 +65,7 @@ function round(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
-/** Serialises the graph to a standalone SVG document (the F-NET SVG export). Nodes without a
+/** Serializes the graph to a standalone SVG document (the SVG export). Nodes without a
  *  position are not drawable and are skipped (the caller's accounting reports them). */
 export function networkGraphToSvg(input: NetworkSvgInput): string {
   const byId = new Map<string, SvgExportNode>();
@@ -86,7 +85,7 @@ export function networkGraphToSvg(input: NetworkSvgInput): string {
     maxY = Math.max(maxY, entry.position.y + SPECIES_RY);
   }
   if (!Number.isFinite(minX)) {
-    // An empty graph still serialises (an honest empty drawing, not a failure).
+    // An empty graph still serializes (an empty drawing, not a failure).
     minX = 0;
     minY = 0;
     maxX = 100;
@@ -139,7 +138,7 @@ export function networkGraphToSvg(input: NetworkSvgInput): string {
   }
 
   // Edges: straight lines between the node centers, under the nodes. Modifiers are dashed and
-  // carry no arrowhead (the F-NET convention); the others point at their target.
+  // carry no arrowhead; the others point at their target.
   for (const edge of input.edges) {
     const source = byId.get(edge.source);
     const target = byId.get(edge.target);

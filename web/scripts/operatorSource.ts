@@ -1,6 +1,5 @@
 /**
- * The source-layer half of the operator-exhaustiveness gate (task C3, workbench spec section 8
- * F-MATH).
+ * The source-layer half of the operator-exhaustiveness check.
  *
  * The renderer's operator table (`web/src/math/operatorTable.ts`) must cover EXACTLY the library's
  * closed `MathOperator`/`MathConstant` sets and the four SBML `csymbol` URLs. Two independent
@@ -24,7 +23,7 @@
  * covered because the test compares the parsed names against the checked-in table AND against the
  * wasm list — a silent drift fails at least one of the two. The failure mode itself is
  * demonstrated by `web/scripts/demo-operator-exhaustiveness.mjs` against a synthetic copy of the
- * source with an invented variant (recorded in the repository's TASK-LOG).
+ * source with an invented variant.
  */
 
 import { readFileSync } from 'node:fs';

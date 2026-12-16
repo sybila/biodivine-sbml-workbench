@@ -1,7 +1,6 @@
 // @vitest-environment node
 /**
- * The dedicated package views' data tests (task C8 acceptance criterion 2; workbench spec
- * section 8 F-PKG): the counts each view shows EQUAL the library's list lengths for the
+ * The dedicated package views' data tests: the counts each view shows EQUAL the library's list lengths for the
  * fixtures — DERIVED, never hardcoded: every expected count comes from the worker's own
  * `read.list` answer (the library's typed lists through the object index — the same derivation
  * `outlineCounts.test.ts` pins to the typed list lengths), read independently of the walk that

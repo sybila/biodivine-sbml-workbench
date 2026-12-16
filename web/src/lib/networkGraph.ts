@@ -1,25 +1,24 @@
 /**
- * The reaction-network graph builder (task C7; workbench spec section 8 F-NET).
+ * The reaction-network graph builder.
  *
  * This module is **pure**: it takes the plain row data the worker's `read.list` answers (species,
  * compartments, reactions with their equation data) and computes the bipartite graph the network
  * view renders — and the unit test that pins the graph's node/edge counts derives the expected
- * values from the very same `read.list` data (the advisor's condition: never hardcoded numbers).
+ * values from the very same `read.list` data, never from hardcoded numbers.
  *
- * **The counting convention** (documented in `docs/ARCHITECTURE.md` §4h so later tasks use the
- * same definition):
+ * **The counting convention** (the other graph builders and walks count the same way):
  *
  *  - one **species node** per species in `listOfSpecies` (a broken document's undeclared species
  *    get no node — a reference to one counts as an unresolved reference, never as a node);
  *  - one **reaction node** per reaction in `listOfReactions`;
  *  - one **compartment compound node** per compartment in `listOfCompartments`; a species whose
  *    `compartment` names a declared compartment is a child of that compound node, otherwise it
- *    sits at the graph root (an undeclared compartment reference is honest root placement — the
+ *    sits at the graph root (an undeclared compartment reference means root placement — the
  *    issue stream already reports the broken reference);
  *  - one **edge per `speciesReference`** whose species resolves: reactant→reaction,
  *    reaction→product, modifier→reaction (the modifier edges render dashed). Parallel references
  *    (the same species twice on one side) are parallel edges, never merged — the equation data is
- *    the document's, and the graph does not editorialise;
+ *    the document's, and the graph does not editorialize;
  *  - a reference whose species is absent or undeclared is counted in `unresolvedReferences` and
  *    gets no edge (a Cytoscape edge to a missing node would be dropped silently — the builder
  *    reports the fact instead).
@@ -30,11 +29,10 @@
 
 import type { ReactionEquationData, SpeciesRefData } from '../protocol/messages';
 
-/** The default currency-metabolite list (spec section 8 F-NET: "H2O, ATP, ADP, NAD(P)(H), H+,
- *  Pi"). `NAD(P)(H)` expands to its four spellings — the list stores identifiers, not patterns.
+/** The default currency-metabolite list (H2O, ATP, ADP, NAD(P)(H), H+, Pi). `NAD(P)(H)` expands to its four spellings — the list stores identifiers, not patterns.
  *  Matching is exact against the species `id` (SBML identifiers are case-sensitive; a name match
  *  would silently hide objects the user did not mean). The list is editable (the store persists
- *  the user's edit; spec section 8 F-SETTINGS surfaces it — decision D38). */
+ *  the user's edit, and the settings view surfaces it). */
 export const CURRENCY_METABOLITES_DEFAULT: readonly string[] = [
   'H2O',
   'ATP',
@@ -79,7 +77,7 @@ export interface NetworkNode {
   parent: string | null;
 }
 
-/** A graph edge: `source`→`target`, by role (F-NET: reactant→reaction, reaction→product,
+/** A graph edge: `source`→`target`, by role (reactant→reaction, reaction→product,
  *  modifier→reaction). */
 export interface NetworkEdge {
   id: string;
@@ -88,7 +86,7 @@ export interface NetworkEdge {
   role: 'reactant' | 'product' | 'modifier';
 }
 
-/** The built graph plus the honest accounting of what the builder could not place. */
+/** The built graph plus the accounting of what the builder could not place. */
 export interface NetworkGraph {
   nodes: NetworkNode[];
   edges: NetworkEdge[];
@@ -112,8 +110,8 @@ function nodeLabel(node: NetworkNode, labelMode: 'name' | 'id'): string {
   return node.refId;
 }
 
-/** The label of a node under the user's label mode (spec section 7.2: names preferred when
- *  present, the id as secondary text; the switch lives in the store). Exported for the views and
+/** The label of a node under the user's label mode (names preferred when present, the id as
+ *  secondary text; the switch lives in the store). Exported for the views and
  *  the SVG export. */
 export function networkNodeLabel(node: NetworkNode, labelMode: 'name' | 'id'): string {
   return nodeLabel(node, labelMode);
@@ -226,8 +224,7 @@ export function buildNetworkGraph(input: NetworkGraphInput): NetworkGraph {
   return { nodes, edges, unresolvedReferences: unresolved, duplicateIds: duplicates };
 }
 
-/** What the filters hide (spec section 8 F-NET: "filters for hiding species and for hiding
- *  currency metabolites by an editable list"). */
+/** What the filters hide: species, and currency metabolites by an editable list. */
 export interface NetworkFilterOptions {
   /** Hide EVERY species node (and its edges). */
   hideSpecies: boolean;
@@ -235,7 +232,7 @@ export interface NetworkFilterOptions {
   currencyMetabolites: readonly string[];
 }
 
-/** The filtered view of the graph: the nodes and edges that survive the filters, plus the honest
+/** The filtered view of the graph: the nodes and edges that survive the filters, plus the
  *  accounting of what was hidden. Edges incident to a hidden species are hidden with it. */
 export function filterNetworkGraph(
   graph: NetworkGraph,
@@ -261,7 +258,7 @@ export function filterNetworkGraph(
   return { nodes, edges, hiddenSpecies };
 }
 
-/** The node ids the search hits (spec section 8 F-NET: "search and highlight"): the query matches
+/** The node ids the search highlights: the query matches
  *  the node's `id` or `name` as a case-insensitive substring; an empty query hits nothing. The
  *  highlight is additive — the graph stays readable. */
 export function networkSearchHits(graph: NetworkGraph, query: string): Set<string> {

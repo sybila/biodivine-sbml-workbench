@@ -1,22 +1,21 @@
 /**
- * The network graph canvas (task C7; workbench spec section 8 F-NET, rendered with Cytoscape.js +
- * the fcose layout — the DECIDED stack of section 4.2). This component is the ONLY importer of
- * `cytoscape` in the app, and the whole file sits behind a `React.lazy` boundary (the network
- * view lazy-loads this component, decision D30's pattern): Cytoscape and fcose stay out of the
- * initial bundle (the section 10.3 budget, decision D34).
+ * The network graph canvas, rendered with Cytoscape.js + the fcose layout. This component is the
+ * ONLY importer of `cytoscape` in the app, and the whole file sits behind a `React.lazy` boundary
+ * (the network view lazy-loads this component): Cytoscape and fcose stay out of the initial
+ * bundle.
  *
  * Responsibilities:
  *  - render the bipartite graph (species ellipses, reaction rectangles, compartment compounds)
- *    with the issue overlay (red ring + `⚠` label suffix — colour is never the only carrier,
- *    section 10.3) and the search highlight;
+ *    with the issue overlay (red ring + `⚠` label suffix — color is never the only carrier)
+ *    and the search highlight;
  *  - place the nodes: the fcose automatic layout, or the stored model layout ("Use model layout"
- *    — positions from `lib/modelLayout.ts`, y convention per D37);
+ *    — positions from `lib/modelLayout.ts`, the stored y-down coordinates, unflipped);
  *  - report node activations (the view navigates → the inspector follows) and apply the store's
- *    selection (the component-list rows highlight without navigating — D38);
+ *    selection (the component-list rows highlight without navigating);
  *  - register the graph exporter (`lib/graphExport.ts`) so the Export menu and the toolbar can
- *    serialise the CURRENT view (same positions the canvas shows).
+ *    serialize the CURRENT view (same positions the canvas shows).
  *
- * Accessibility (decision D35): a canvas graph is not keyboard-reachable by nature, and this
+ * Accessibility: a canvas graph is not keyboard-reachable by nature, and this
  * component does NOT claim otherwise. The graph is supplementary: every selection is fully
  * possible through the navigator, the component list beside the graph and the inspector; the
  * canvas is `aria-hidden` and the view carries an `aria-live` summary of what it shows.
@@ -34,9 +33,9 @@ import { rasterizeSvgToPngBlob, svgIntrinsicSize } from '../lib/svgRasterize';
 
 cytoscape.use(fcoseLayout);
 
-/** The read-only debug handle the e2e drives the canvas with (the `window.sbmlWorkbench`
- *  precedent, decision D26): the screen position of a node (so a test can click it like a user)
- *  and the currently selected node id. Documented in ARCHITECTURE.md; never a write path. */
+/** The read-only debug handle the e2e drives the canvas with (like `window.sbmlWorkbench`): the
+ *  screen position of a node (so a test can click it like a user) and the currently selected
+ *  node id. Never a write path. */
 declare global {
   interface Window {
     sbmlNetworkGraph?: {
@@ -47,7 +46,7 @@ declare global {
       /** The node's ABSOLUTE model position (the graph's coordinate space, compound-aware — a
        *  child of a compartment compound reports the position that includes the parent's offset;
        *  the same space the stored layout glyphs live in). The e2e's drag assertion and the
-       *  "Save positions…" read-back use it (task C10.2.1, decision D61). */
+       *  "Save positions…" read-back use it. */
       nodePosition(nodeId: string): { x: number; y: number } | null;
       selectedNodeId(): string | null;
       nodeCount(): number;
@@ -60,7 +59,7 @@ export interface NetworkGraphCanvasProps {
   nodes: readonly NetworkNode[];
   edges: readonly NetworkEdge[];
   /** `fcose` = the automatic layout; `model` = the stored glyph positions (nodes without a glyph
-   *  keep the fcose positions underneath — decision D37). */
+   *  keep the fcose positions underneath). */
   layoutMode: 'fcose' | 'model';
   /** The model-layout positions (only read in `model` mode). */
   modelPositions: ReadonlyMap<string, NodePosition>;
@@ -230,9 +229,9 @@ function elementsOf(
 /** The node's position in the graph's model coordinate space — the space the stored glyph boxes
  *  live in. Cytoscape 3.x stores a compound child's position ABSOLUTE (the parent's offset is
  *  already included — the library's own `relativePosition()` derives the relative form by
- *  SUBTRACTING the parent from `position()`, verified in the shipped source; D61 records the
- *  trail), so `position()` is exactly the on-screen position the save must store, and dragging a
- *  compartment compound moves its descendants with it (the drag handler moves them). */
+ *  SUBTRACTING the parent from `position()`, verified in the shipped source), so `position()` is
+ *  exactly the on-screen position the save must store, and dragging a compartment compound moves
+ *  its descendants with it (the drag handler moves them). */
 function positionOf(element: cytoscape.NodeSingular): { x: number; y: number } {
   const position = element.position();
   return { x: position.x, y: position.y };
@@ -245,7 +244,7 @@ export function NetworkGraphCanvas(props: NetworkGraphCanvasProps): React.ReactE
   const propsRef = useRef(props);
   propsRef.current = props;
 
-  // --- The one-time initialisation and teardown. ---------------------------------------------
+  // --- The one-time initialization and teardown. ---------------------------------------------
   useEffect(() => {
     const container = containerRef.current;
     if (container === null) {
@@ -255,14 +254,13 @@ export function NetworkGraphCanvas(props: NetworkGraphCanvasProps): React.ReactE
       container,
       style: STYLE,
       wheelSensitivity: 0.25,
-      // The canvas is not the accessible surface (decision D35): the component list and the
+      // The canvas is not the accessible surface: the component list and the
       // navigator carry selection; the view's aria-live summary carries the counts.
       boxSelectionEnabled: false,
-      // Node dragging (task C10.2.1, spec section 8 F-NET P2): cytoscape's nodes are free-draggable
-      // by default (`autolock: false`), and nothing here locks them — the drag is a UI-only
-      // concern until "Save positions…" stores the on-screen positions into the layout package
-      // (D61). A drag ends with the `free` event, never the `tap` one, so dragging does not
-      // navigate.
+      // Node dragging: cytoscape's nodes are free-draggable by default (`autolock: false`), and
+      // nothing here locks them — the drag is a UI-only concern until "Save positions…" stores
+      // the on-screen positions into the layout package. A drag ends with the `free` event, never
+      // the `tap` one, so dragging does not navigate.
     });
     coreRef.current = core;
 
@@ -276,7 +274,7 @@ export function NetworkGraphCanvas(props: NetworkGraphCanvasProps): React.ReactE
       }
     });
 
-    // The e2e debug handle (decision D26's precedent; ARCHITECTURE.md documents it).
+    // The e2e debug handle (read-only, like `window.sbmlWorkbench`).
     window.sbmlNetworkGraph = {
       nodeScreenPosition(nodeId: string) {
         const element = core.getElementById(nodeId);
@@ -293,7 +291,7 @@ export function NetworkGraphCanvas(props: NetworkGraphCanvasProps): React.ReactE
           return;
         }
         // Centre the node in the viewport: cytoscape's rendering transform is
-        // rendered = model * zoom + pan, so the pan that centres the node at the canvas centre
+        // rendered = model * zoom + pan, so the pan that centers the node at the canvas center
         // follows directly. (`panIntoView` is not an API of cytoscape 3.x.)
         const position = positionOf(element);
         const zoom = core.zoom();
@@ -334,7 +332,7 @@ export function NetworkGraphCanvas(props: NetworkGraphCanvasProps): React.ReactE
     }
     // The positions SURVIVE a rebuild: the search highlight and the issue overlay change these
     // inputs without re-running the layout, and a rebuilt element would otherwise land at (0,0)
-    // — wiping a user's drag (task C10.2.1, D61). The stored positions are relative for compound
+    // — wiping a user's drag. The stored positions are relative for compound
     // children and stay correct as stored.
     const preserved: Array<[string, { x: number; y: number }]> = [];
     for (const node of core.nodes()) {
@@ -363,14 +361,14 @@ export function NetworkGraphCanvas(props: NetworkGraphCanvasProps): React.ReactE
     }
     const runFcose = (): void => {
       // `core.layout()` CREATES the layout; `.run()` starts it (the cytoscape API's own code
-      // calls run() explicitly — found by the C7 e2e, which caught a silently un-laid graph).
+      // calls run() explicitly; without it the graph stays silently un-laid).
       core
         .layout({
           name: 'fcose',
           quality: 'proof',
           randomize: true,
-          // Roomy spacing: the nodes must not overlap at their centres — the e2e clicks a node's
-          // centre like a user, and an overlapping neighbour would swallow the click (and a human
+          // Roomy spacing: the nodes must not overlap at their centers — the e2e clicks a node's
+          // center like a user, and an overlapping neighbor would swallow the click (and a human
           // would struggle to click it too).
           nodeRepulsion: 60000,
           idealEdgeLength: 180,
@@ -389,11 +387,11 @@ export function NetworkGraphCanvas(props: NetworkGraphCanvasProps): React.ReactE
       runFcose();
       return;
     }
-    // "Use model layout": place the glyph-covered nodes at their stored centres; the nodes
-    // WITHOUT a glyph keep an fcose position underneath (the honest fallback, D37) — so run fcose
-    // first, then overwrite the covered ones. The stored centre IS the model position: cytoscape
-    // stores a compound child's position absolute (D61's source trail), so a child lands at its
-    // glyph centre inside the compound, not offset by the parent.
+    // "Use model layout": place the glyph-covered nodes at their stored centers; the nodes
+    // WITHOUT a glyph keep an fcose position underneath (the fallback) — so run fcose first,
+    // then overwrite the covered ones. The stored center IS the model position: cytoscape stores
+    // a compound child's position absolute, so a child lands at its glyph center inside the
+    // compound, not offset by the parent.
     runFcose();
     core.batch(() => {
       for (const node of core.nodes()) {
@@ -479,7 +477,7 @@ export function NetworkGraphCanvas(props: NetworkGraphCanvasProps): React.ReactE
           return [];
         }
         const latest = propsRef.current;
-        // EXACTLY what the canvas shows: the current model positions (D61). The "Save
+        // EXACTLY what the canvas shows: the current model positions. The "Save
         // positions…" flow stores these, never a re-run layout.
         const positions: Array<{ id: string; x: number; y: number }> = [];
         for (const node of latest.nodes) {

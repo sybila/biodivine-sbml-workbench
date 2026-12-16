@@ -1,23 +1,22 @@
 /**
- * The validation-panel e2e suite (task C2 acceptance; workbench spec section 8 F-VALIDATE).
+ * The validation-panel e2e suite.
  *
  * The load-bearing assertions:
  *
  *  - the STATUS BAR shows the recorded issue counts for the cholesterol fixture — the same
  *    constant `tests/issueCountParity.test.ts` pins against a LIVE library run (recorded AND
- *    live-checked, per the advisor's condition);
+ *    live-checked);
  *  - the ISSUES PANEL groups by severity / rule / package and filters by all three axes, marks
  *    the two kinds visibly apart, and explains the `notValidated` marker inline;
  *  - CLICKING AN ISSUE selects the element: the inspector shows it and its issues, and the
- *    component table that owns it is rendered with the row SCROLLED INTO VIEW — the advisor's
- *    condition: the row's bounding box must sit INSIDE the scroll container, not merely "the
- *    hash changed";
- *  - F8 cycles the issues (spec section 7.2) and Esc closes the drawer;
+ *    component table that owns it is rendered with the row SCROLLED INTO VIEW: the row's bounding
+ *    box must sit INSIDE the scroll container, not merely "the hash changed";
+ *  - F8 cycles the issues and Esc closes the drawer;
  *  - the navigator groups and the table carry ISSUE BADGES;
  *  - the CSV / JSON EXPORTS download with content matching the CURRENT visible list — and a
  *    filter change provably changes the exported content;
- *  - the raw-XML view carries GUTTER MARKERS, with the honest note that they refer to the
- *    library's re-serialisation (spec section 6.4).
+ *  - the raw-XML view carries GUTTER MARKERS, with the note that they refer to the library's
+ *    re-serialization.
  *
  * Every test also asserts ZERO console errors (the strict pattern of `inspectSweep.spec.ts`).
  */
@@ -81,7 +80,7 @@ async function downloadText(page: Page, trigger: () => Promise<void>): Promise<s
   return readFileSync(path as string, 'utf8');
 }
 
-test.describe('F-VALIDATE: the issues panel, badges, navigation and export (spec section 8)', () => {
+test.describe('the issues panel, badges, navigation and export', () => {
   test('the status bar shows exactly the recorded issue counts (recorded AND live-checked)', async ({
     page,
   }) => {
@@ -93,10 +92,10 @@ test.describe('F-VALIDATE: the issues panel, badges, navigation and export (spec
     await expect(summary).toContainText(`${RECORDED.total} issues found by the checks`);
     await expect(summary).toContainText(`${RECORDED.bySeverity.error} errors`);
     await expect(summary).toContainText(`${RECORDED.bySeverity.info} infos`);
-    // The severity chips carry icon + label + count — never colour alone (spec section 10.3).
+    // The severity chips carry icon + label + count — never color alone.
     await expect(page.getByTestId('status-severity-error')).toContainText('error');
     await expect(page.getByTestId('status-severity-info')).toContainText('info');
-    // The blank-document case stays honest too: "no issues found by the checks this library
+    // The blank-document case says it too: "no issues found by the checks this library
     // implements" — never "the model is valid".
     expect(errors, `console errors: ${errors.join(' | ')}`).toHaveLength(0);
   });
@@ -171,7 +170,7 @@ test.describe('F-VALIDATE: the issues panel, badges, navigation and export (spec
     await expect(panel.getByTestId('issue-row')).toHaveCount(RECORDED.bySeverity.info);
     await page.getByTestId('clear-issue-filters').click();
 
-    // The two kinds are marked VISIBLY apart (spec section 8 F-VALIDATE), and the
+    // The two kinds are marked VISIBLY apart, and the
     // `notValidated` marker carries its inline explanation.
     await page.getByTestId('rule-filter').selectOption('not-validated');
     const lintRow = panel.getByTestId('issue-row').first();
@@ -224,9 +223,9 @@ test.describe('F-VALIDATE: the issues panel, badges, navigation and export (spec
     ).toBeVisible({ timeout: 15_000 });
 
     // ...with the row SCROLLED INTO VIEW: the row is rendered AND its bounding box sits inside
-    // the scroll container's box (the advisor's condition — not merely "the hash changed").
+    // the scroll container's box (not merely "the hash changed").
     const row = page.locator(`[data-row-path="${elementPath}"]`);
-    // Generous timeouts: under parallel load the virtualised table's first measurement can lag
+    // Generous timeouts: under parallel load the virtualized table's first measurement can lag
     // (the same latent race the inspectSweep wait documents).
     await expect(row).toHaveAttribute('data-focused-row', 'true', { timeout: 15_000 });
     await expect(row).toBeVisible({ timeout: 15_000 });
@@ -243,14 +242,14 @@ test.describe('F-VALIDATE: the issues panel, badges, navigation and export (spec
     });
     expect(scrollTop).toBeGreaterThan(0);
 
-    // The raw-XML view of the selected element carries the gutter markers, with the honest note.
+    // The raw-XML view of the selected element carries the gutter markers, with the note.
     await page.getByTestId('inspector-rawxml').locator('summary').click();
     await expect(page.getByTestId('rawxml-gutter-note')).toBeVisible({ timeout: 15_000 });
     const issueLines = page.getByTestId('rawxml-issue-line');
     await expect(issueLines.first()).toBeVisible();
     await expect(issueLines.first()).toHaveAttribute('data-line', '1');
     await expect(issueLines.first()).toHaveAttribute('title', /20623/);
-    await expect(page.getByTestId('rawxml-gutter-note')).toContainText('re-serialisation');
+    await expect(page.getByTestId('rawxml-gutter-note')).toContainText('re-serialization');
 
     expect(errors, `console errors: ${errors.join(' | ')}`).toHaveLength(0);
   });
@@ -286,7 +285,7 @@ test.describe('F-VALIDATE: the issues panel, badges, navigation and export (spec
     expect(thirdIndex).not.toBe(secondIndex);
     expect(page.url()).not.toBe(urlBefore);
 
-    // Esc closes the drawer (spec section 7.2).
+    // Esc closes the drawer.
     await page.keyboard.press('Escape');
     await expect(panel).toHaveCount(0);
 
@@ -333,7 +332,7 @@ test.describe('F-VALIDATE: the issues panel, badges, navigation and export (spec
     );
     expect(lines[1]?.startsWith('error,spec,20623,core,false,')).toBe(true);
 
-    // Filter to the errors only: the export MUST change with the filter (advisor condition).
+    // Filter to the errors only: the export MUST change with the filter.
     await page.getByTestId('severity-filter-info').uncheck();
     await expect(panel.getByTestId('issue-row')).toHaveCount(RECORDED.bySeverity.error);
     const filteredCsv = await downloadText(page, () => page.getByTestId('export-csv').click());
@@ -380,7 +379,7 @@ test.describe('F-VALIDATE: the issues panel, badges, navigation and export (spec
     await expect(page.getByTestId('issue-badge-root')).toContainText('1');
 
     // Mukandavire declares the untyped render package: the unmodelled-package lint explains
-    // itself the same honest way.
+    // itself the same way.
     await openFile(page, resolve(EXAMPLES, 'Mukandavire2020.xml'));
     await expect(page.getByTestId('status-issue-count')).toHaveText(
       '4 issues found by the checks this library implements',

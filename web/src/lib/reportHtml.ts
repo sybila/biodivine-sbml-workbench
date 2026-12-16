@@ -1,7 +1,5 @@
 /**
- * The self-contained HTML model report (workbench spec, section 8 F-SAVE P2: "a self-contained
- * HTML report of the model, in the spirit of a printable model summary"; task C10.3.2, decisions
- * D67).
+ * The self-contained HTML model report, in the spirit of a printable model summary.
  *
  * A PURE builder: it takes the data the app already has — the document summary, the navigator
  * outline (counts, declarations, notes, annotations), the validation issues and a capped page of
@@ -13,16 +11,16 @@
  *
  *  1. **SELF-CONTAINED** — inline CSS only; NO loadable external resource of any kind: no
  *     `<script>` (the report carries NO JavaScript at all — a printable summary does not need
- *     it, and script-free is the CSP-simplest answer, decision D67), no `<link>`, no `src`/
+ *     it, and script-free is the CSP-simplest answer), no `<link>`, no `src`/
  *     `srcset`-family attributes, no CSS `url()`. Model notes are the one place untrusted markup
  *     enters, and they go through `sanitizeNotesForReport` (the inspector's DOMPurify
- *     configuration plus `style` forbidden — decision D67). Plain `<a href>` anchors survive from
- *     sanitised notes; an anchor navigates only when the reader clicks it, it loads nothing.
+ *     configuration plus `style` forbidden). Plain `<a href>` anchors survive from
+ *     sanitized notes; an anchor navigates only when the reader clicks it, it loads nothing.
  *  2. **EVERY MODEL-SOURCED STRING ESCAPED** — ids, names, metaids, attribute text, equation
  *     text, issue messages, rule summaries, annotation URIs, creators/dates, file names: all of
  *     them pass through {@link escapeHtml}. The hostile-string fixture
  *     (`e2e/fixtures/report_hostile_selfauthored.xml`) drives the end-to-end half of this.
- *  3. **HONEST COPY** — the issues section says "No issues found by the checks this library
+ *  3. **ACCURATE COPY** — the issues section says "No issues found by the checks this library
  *     implements" when the validator found nothing (never "valid"), carries the coverage note
  *     (what the checks are and what they skip), and a truncated table says so with the true
  *     total ("showing 200 of 5,132 rows") — a printable summary is not a 5,000-row dump.
@@ -32,12 +30,11 @@ import type { Issue, ListRow, OutlineResult, Summary } from '../protocol/message
 import { sanitizeNotesForReport } from './sanitize';
 import { formatReactionEquation } from './reactionEquation';
 
-/** The per-group row cap of the report (decision D67): a printable summary shows the first
+/** The per-group row cap of the report: a printable summary shows the first
  *  `REPORT_TABLE_ROW_CAP` rows of each component group and says how many there are in total. */
 export const REPORT_TABLE_ROW_CAP = 200;
 
-/** The issue-list cap of the report (decision D67): the same honest-truncation rule as the
- *  tables, at a larger cap — the issue list IS the report's subject, and 1,000 rows still print. */
+/** The issue-list cap of the report: the same visible-truncation rule as the tables, at a larger cap — the issue list IS the report's subject, and 1,000 rows still print. */
 export const REPORT_ISSUE_ROW_CAP = 1_000;
 
 /** The data the report is built from — everything the app already holds or fetches through the
@@ -71,7 +68,7 @@ export interface ReportTableSection {
 }
 
 /** XML/HTML text escaping: the five characters that must never appear raw in HTML text or a
- *  double-quoted attribute. EVERY model-sourced string goes through this (decision D67). */
+ *  double-quoted attribute. EVERY model-sourced string goes through this. */
 export function escapeHtml(value: string): string {
   return value
     .replaceAll('&', '&amp;')
@@ -87,8 +84,7 @@ function formatCount(value: number): string {
   return value.toLocaleString('en-US');
 }
 
-/** The honest truncation note of a capped table (decision D67: "truncate with an honest, visible
- *  note stating the total count"). */
+/** The visible truncation note of a capped table, stating the total count. */
 function truncationNote(shown: number, total: number, itemKind: string): string {
   return (
     `<p class="note">Showing the first ${formatCount(shown)} of ${formatCount(total)} ` +
@@ -121,7 +117,7 @@ function cell(value: string): string {
 }
 
 /** One component group's table: identity columns plus the reaction equation when the group's rows
- *  carry equation data (spec section 8 F-TABLES's equation column, text form). */
+ *  carry equation data (the tables' equation column, text form). */
 function componentTableHtml(section: ReportTableSection): string {
   const hasEquation = section.rows.some((row) => row.equation !== undefined);
   const headers = ['#', 'id', 'name', 'metaid'];
@@ -175,7 +171,7 @@ function issuesSectionHtml(input: ModelReportInput): string {
   }
   const summaryLine =
     issues.length === 0
-      ? // The honest copy rail (spec sections 10.3 and 8 F-VALIDATE): never "valid".
+      ? // Never "valid": the checks cover only what this library implements.
         '<p class="clean"><strong>No issues found by the checks this library implements.</strong></p>'
       : `<p>Validation found <strong>${formatCount(issues.length)}</strong> ` +
         `issue${issues.length === 1 ? '' : 's'}: ` +
@@ -220,7 +216,7 @@ function issuesSectionHtml(input: ModelReportInput): string {
 }
 
 /** Builds the complete report document. Every model-sourced string passes through
- *  {@link escapeHtml}; the notes pass through {@link sanitizeNotesForReport} (decision D67). */
+ *  {@link escapeHtml}; the notes pass through {@link sanitizeNotesForReport}. */
 export function buildModelReportHtml(input: ModelReportInput): string {
   const { summary, outline } = input;
   const titleName = input.fileName ?? summary.modelId ?? 'model';
@@ -237,7 +233,7 @@ export function buildModelReportHtml(input: ModelReportInput): string {
   );
   parts.push('<meta name="viewport" content="width=device-width, initial-scale=1">');
   parts.push(`<title>SBML model report — ${escapeHtml(titleName)}</title>`);
-  // Inline CSS ONLY, and no `url()` in it: the file must load nothing external (decision D67).
+  // Inline CSS ONLY, and no `url()` in it: the file must load nothing external.
   parts.push(`<style>
 :root { color-scheme: light dark; }
 body { font-family: Georgia, 'Times New Roman', serif; margin: 2rem auto; max-width: 60rem; padding: 0 1rem; line-height: 1.45; color: #1a1a2e; background: #ffffff; }
@@ -371,19 +367,19 @@ footer { margin-top: 2.5rem; font-size: 0.75rem; color: #5b6b7a; border-top: 1px
     parts.push('</section>');
   }
 
-  /* ---- Model notes (sanitised — decision D67) ------------------------------------- */
+  /* ---- Model notes (sanitized) ---------------------------------------------------- */
   parts.push('<section id="notes">');
   parts.push('<h2>Model notes</h2>');
   if (outline.notesXml === null || outline.notesXml.trim() === '') {
     parts.push('<p class="muted">No notes.</p>');
   } else {
-    // The ONE untrusted-markup surface of the report: sanitised with the inspector's DOMPurify
-    // configuration plus `style` (decision D67). Everything else in this file is escaped text.
+    // The ONE untrusted-markup surface of the report: sanitized with the inspector's DOMPurify
+    // configuration plus `style`. Everything else in this file is escaped text.
     parts.push(`<div class="notes">${sanitizeNotesForReport(outline.notesXml)}</div>`);
   }
   parts.push('</section>');
 
-  /* ---- Component tables (capped — decision D67) ----------------------------------- */
+  /* ---- Component tables (capped) ------------------------------------------------- */
   parts.push('<section id="components">');
   parts.push('<h2>Component tables</h2>');
   const nonEmpty = input.tables.filter((section) => section.total > 0);

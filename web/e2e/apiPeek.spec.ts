@@ -1,7 +1,6 @@
 /**
- * The API peek e2e (task C9 part 2, workbench spec section 8 F-SHOWCASE: the inspector's "</>"
- * toggle shows how to obtain the selected value with the library, generated from the manifest and
- * the object's path).
+ * The API peek e2e: the inspector's "</>" toggle shows how to obtain the selected value with the
+ * library, generated from the manifest and the object's path.
  *
  * The unit-level contract (golden strings, the .d.ts and library-source cross-checks, the
  * no-frozen-strings mutation proof) is `web/tests/apiPeek.test.ts`; this spec drives the real UI:
@@ -17,7 +16,7 @@ const FIXTURE = new URL('./fixtures/broken_values_selfauthored.xml', import.meta
  *  class of the second golden case. Its species carry namespaced ids (`qual:id="s_Cl"`). */
 const QUAL_FIXTURE = new URL('./fixtures/qual_basic_example_library.xml', import.meta.url).pathname;
 
-test.describe('F-SHOWCASE: API peek (spec section 8)', () => {
+test.describe('API peek', () => {
   test('the inspector toggle generates the snippets for a core object', async ({ page }) => {
     await page.goto('/');
     await page.getByTestId('file-input').setInputFiles(FIXTURE);

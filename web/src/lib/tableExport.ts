@@ -1,29 +1,24 @@
 /**
- * The component-table CSV export (workbench spec, section 8 F-TABLES / F-SAVE; task C4 part 2).
+ * The component-table CSV export: the export mirrors the table the user is looking at — the same
+ * columns, in the same display order, with the current filter and sort applied — and pages
+ * through the worker's `read.list` to collect every matching row, because the table itself only
+ * loads pages lazily (the UI never pulls a whole list into memory; the export does, bounded).
  *
- * "Table CSV export (current table, current filter)": the export mirrors the table the user is
- * looking at — the same columns, in the same display order, with the current filter and sort
- * applied — and pages through the worker's `read.list` to collect every matching row, because the
- * table itself only loads pages lazily (spec section 4.4: the UI never pulls a whole list into
- * memory; the export does, bounded).
- *
- * The row cap and the truncation rule are decision D28: **10 000 rows**, collected **1 000 per
- * `read.list` page** (at most 11 requests). A table whose filtered total exceeds the cap exports
- * its first `cap` rows and the UI says so honestly — a truncated export is never silent (the
- * advisor's condition for C4 part 2). The cap covers the 5 000-species performance fixture in
+ * The row cap: **10 000 rows**, collected **1 000 per `read.list` page** (at most 11 requests). A
+ * table whose filtered total exceeds the cap exports its first `cap` rows and the UI says so — a
+ * truncated export is never silent. The cap covers the 5 000-species performance fixture in
  * full and keeps a single export bounded on the 10 MB model (34 000 species).
  *
- * Cell text follows what the table displays, with two deliberate differences recorded in D28:
- * the `rateLaw` cell carries the FULL infix text the column shows (task GHGAPS, gap GAP-1) and
+ * Cell text follows what the table displays, with two deliberate differences: the `rateLaw` cell
+ * carries the FULL infix text the column shows and
  * falls back to the FULL stored XML when no text form exists; the `mathXml` cells carry the FULL
  * stored XML (the on-screen truncation is a rendering concern, not an export one), and a
  * malformed value exports its raw attribute text (the document's content; the parse error is a
  * rendering annotation). Identity columns export the empty string for a missing value where the
  * table shows an em dash.
  *
- * RFC 4180 escaping is C2's `csvField` (lib/issues.ts), reused unchanged: the advisor's condition
- * for C4 part 2 names it. Newlines cannot come from an XML attribute value (the parser
- * normalises them to spaces), so the escaping test for newlines feeds synthetic rows; commas and
+ * RFC 4180 escaping is the issue export's `csvField` (lib/issues.ts), reused unchanged. Newlines
+ * cannot come from an XML attribute value (the parser normalizes them to spaces), so the escaping test for newlines feeds synthetic rows; commas and
  * double quotes are exercised end-to-end on a self-authored fixture.
  */
 
@@ -31,10 +26,10 @@ import { csvField } from './issues';
 import { formatReactionEquation } from './reactionEquation';
 import type { ListRow } from '../protocol/messages';
 
-/** The maximum number of rows a single table CSV export collects (decision D28). */
+/** The maximum number of rows a single table CSV export collects. */
 export const TABLE_EXPORT_ROW_CAP = 10_000;
 
-/** The `read.list` page size the export collector asks for (decision D28). */
+/** The `read.list` page size the export collector asks for. */
 export const TABLE_EXPORT_PAGE_SIZE = 1_000;
 
 /** The column keys that are not manifest attributes: the table's identity columns and its
@@ -44,7 +39,7 @@ export const EQUATION_KEY = 'equation';
 export const RATE_LAW_KEY = 'rateLaw';
 export const MATH_XML_KEY = 'mathXml';
 const ISSUES_KEY = 'issues';
-/** The groups-membership column of task C8 (spec section 8 F-PKG groups): a UI-side special —
+/** The groups-membership column: a UI-side special —
  *  its badges come from the `read.groups` walk, never from a `read.list` typed column. */
 const GROUPS_KEY = 'groups';
 
@@ -82,7 +77,7 @@ export function tableCellText(
     return String(issueCounts.get(row.path) ?? 0);
   }
   if (columnKey === GROUPS_KEY) {
-    // The membership badges, as their joined group ids (task C8). Empty when the document
+    // The membership badges, as their joined group ids. Empty when the document
     // declares no groups (the column is not offered then anyway) or the row has no id.
     if (row.id === null || memberships === undefined) {
       return '';
@@ -97,8 +92,8 @@ export function tableCellText(
     return row.equation === undefined ? '' : formatReactionEquation(row.equation);
   }
   if (columnKey === RATE_LAW_KEY) {
-    // The infix text the column shows by default (task GHGAPS, gap GAP-1); the stored XML when
-    // no honest text form exists (no kinetic law -> empty; outside the subset -> the source).
+    // The infix text the column shows by default; the stored XML when no faithful text form
+    // exists (no kinetic law -> empty; outside the subset -> the source).
     return row.rateLawInfix?.text ?? row.rateLawXml ?? '';
   }
   const read = row.values?.[columnKey];

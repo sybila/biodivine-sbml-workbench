@@ -1,15 +1,14 @@
 /**
- * The URL-hash routing of the workbench (spec section 7.2: "Everything selectable is linkable:
- * selection is reflected in the URL hash (`#/species/glucose`), so the back and forward buttons
- * work within a session"). Task C1 (GC1A) defines the scheme and the back/forward behaviour; the
- * object selection it carries is *rendered* by the inspector, which lands with C1B.
+ * The URL-hash routing of the workbench: everything selectable is linkable, because selection is
+ * reflected in the URL hash, so the back and forward buttons work within a session. The object
+ * selection a route carries is *rendered* by the inspector.
  *
- * The scheme (decision D8 in `docs/DECISIONS.md`):
+ * The scheme:
  *
  *  - `#/overview` — the model overview dashboard (the default route of an open document);
  *  - `#/group/<js>` — a component group of the navigator (`species`, `compartments`, ...);
- *  - `#/object/<kind>/<id>` — one object, addressed by its component kind and its SBML `id`
- *    (the spec's own example: `#/species/glucose`). The id is URI-encoded.
+ *  - `#/object/<kind>/<id>` — one object, addressed by its component kind and its SBML `id`.
+ *    The id is URI-encoded.
  *
  * Anything else — an empty hash, a malformed route, a route naming a group or object the
  * document does not have — falls back to `#/overview` when a document is open, and to no route
@@ -17,16 +16,14 @@
  * browser's back and forward buttons walk the session's navigation history.
  */
 
-/** The dedicated package views of task C8 (spec section 8 F-PKG). C8 part 2 adds `comp`;
- *  layout's dedicated drawing already lives at `#/layout` (task C7); `multi` joined the set at
- *  task C10.2.2 (spec section 8 F-PKG multi item, P2) — its generic manifest-driven tables stay
- *  as they are, the dedicated view is additive. */
+/** The dedicated package views. Layout's dedicated drawing lives at `#/layout` instead. A
+ *  dedicated view is additive: the package's generic manifest-driven tables stay as they are. */
 export const PACKAGE_VIEW_NAMES = ['qual', 'fbc', 'groups', 'comp', 'multi'] as const;
 export type PackageViewName = (typeof PACKAGE_VIEW_NAMES)[number];
 
-/** The two UNTYPED packages (render, spatial — spec section 1.2: untyped in the library, shown
- *  as raw XML only). They get a raw-XML section instead of a typed view (task C8 part 2, spec
- *  section 8 F-PKG render/spatial items), addressed by their own route family `#/untyped/<name>`.
+/** The two UNTYPED packages (render, spatial — untyped in the library, shown as raw XML only).
+ *  They get a raw-XML section instead of a typed view, addressed by their own route family
+ *  `#/untyped/<name>`.
  *  The navigator offers the entry only when the document DECLARES the package (the outline's
  *  declaration scan classifies the URL as untyped — the same source the overview's badges use). */
 export const RAW_PACKAGE_NAMES = ['render', 'spatial'] as const;
@@ -41,23 +38,21 @@ export type HashRoute =
   | { view: 'objectByPath'; kind: string; path: string }
   | { view: 'network' }
   | { view: 'layout' }
-  /** The "About this library" page (task C9 part 2, spec section 8 F-SHOWCASE): `#/about`. It
+  /** The "About this library" page: `#/about`. It
    *  needs NO open document (the version and the rule table come from the wasm module, not from
    *  a document), so the shell renders it even on the welcome screen. */
   | { view: 'about' }
-  /** The document comparison view (task C10.1.1, spec section 8 F-DIFF, P2): `#/diff`. It
-   *  compares the OPEN document against a second document loaded in the view; like the other
-   *  document views it needs an open document (the shell falls back to the welcome route
-   *  without one). The view is a lazy boundary (D34's accounting). */
+  /** The document comparison view: `#/diff`. It compares the OPEN document against a second
+   *  document loaded in the view; like the other document views it needs an open document (the
+   *  shell falls back to the welcome route without one). The view is a lazy-loaded chunk. */
   | { view: 'diff' }
-  /** A dedicated package view (task C8, spec section 8 F-PKG): `#/package/qual`,
-   *  `#/package/fbc`, `#/package/groups`, `#/package/comp`, `#/package/multi` (the multi view
-   *  joined at task C10.2.2). The route always parses; the VIEW
-   *  gates on the document's declaration scan (a route for an undeclared package shows the
-   *  honest not-declared state — decision D40). */
+  /** A dedicated package view: `#/package/qual`, `#/package/fbc`, `#/package/groups`,
+   *  `#/package/comp`, `#/package/multi`. The route always parses; the VIEW gates on the
+   *  document's declaration scan (a route for an undeclared package shows the not-declared
+   *  state). */
   | { view: 'package'; name: PackageViewName }
-  /** The raw-XML section of one of the two untyped packages (task C8 part 2; spec section 8
-   *  F-PKG render/spatial, section 1.2): `#/untyped/render`, `#/untyped/spatial`. The route
+  /** The raw-XML section of one of the two untyped packages: `#/untyped/render`,
+   *  `#/untyped/spatial`. The route
    *  always parses; the view gates on the declaration scan like the package views do. */
   | { view: 'untypedPackage'; name: RawPackageName };
 
@@ -72,8 +67,8 @@ export function parseHash(hash: string): HashRoute {
   if (parts[0] !== undefined && parts[0] === 'overview' && parts.length === 1) {
     return { view: 'overview' };
   }
-  // The two view routes of task C7 (F-NET and the F-PKG layout drawing): `#/network` and
-  // `#/layout`. Neither takes a payload — the views read the open document themselves.
+  // The network view and the layout drawing: `#/network` and `#/layout`. Neither takes a
+  // payload — the views read the open document themselves.
   if (parts[0] === 'network' && parts.length === 1) {
     return { view: 'network' };
   }
@@ -109,8 +104,8 @@ export function parseHash(hash: string): HashRoute {
   ) {
     const last = safeDecode(parts[2]);
     if (last.startsWith('@')) {
-      // The path form (task C1B, an extension of decision D8): objects without an `id` — the
-      // rules, API-FINDINGS C1-4 — are addressed by their structural path, URI-encoded into one
+      // The path form: objects without an `id` — such as the rules — are addressed by their
+      // structural path, URI-encoded into one
       // segment. `@` is the marker; an id can never start with it (SId syntax).
       return { view: 'objectByPath', kind: safeDecode(parts[1]), path: last.slice(1) };
     }

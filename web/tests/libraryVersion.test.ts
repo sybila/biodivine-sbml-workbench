@@ -1,8 +1,7 @@
 /**
- * The compiled library version the app reports (task C9 part 2, workbench spec section 8
- * F-SHOWCASE: the "About this library" page states "the version compiled into the app" — FROM THE
- * BUILD, not hardcoded; the goal's acceptance criterion: "a test compares against Cargo
- * metadata").
+ * The compiled library version the app reports: the "About this library" page states the
+ * version compiled into the app — FROM THE BUILD, not hardcoded, and compared against Cargo
+ * metadata.
  *
  * The chain under test:
  *

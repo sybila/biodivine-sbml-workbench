@@ -1,16 +1,16 @@
 /**
- * The document session (workbench spec, sections 4.1 and 4.4): the worker owns the only live
+ * The document session: the worker owns the only live
  * document. This module holds the wasm `SbmlDocument`, the revision counter, and the object
  * handles — the `{ revision, nodeId, path, id }` triples that address elements across the worker
  * boundary.
  *
- * Handle resolution follows spec section 4.4: by `nodeId` while the handle's `revision` matches
+ * Handles resolve by `nodeId` while the handle's `revision` matches
  * the live document, otherwise by structural `path`, falling back to the `id`/`metaid` recorded
  * in the handle when the path no longer resolves.
  *
  * The wasm module is loaded lazily on the first document request, so a worker that only answers
  * `read.manifest` or `read.rules` still pays for the module load — but the main thread never
- * loads it (spec section 4.1; the e2e smoke test asserts this).
+ * loads it (the e2e smoke test asserts this).
  */
 
 import loadWasm, * as sbml from '../wasm-pkg/biodivine_sbml_workbench_wasm.js';
@@ -113,8 +113,8 @@ import { HandleNotFound, InvalidRequest, NoDocument, rethrowEditError } from './
 import { SnapshotHistory, type HistoryLimits } from './history';
 import type { EditCreateItem, EditResult, SaveLayoutNodePosition } from '../protocol/messages';
 
-/** The address of a `read.object` request: handle, structural path or identifier (spec section
- *  4.3; the path form addresses the id-less rules, API-FINDINGS C1-4). */
+/** The address of a `read.object` request: handle, structural path or identifier (the path form
+ *  addresses id-less elements such as rules). */
 export interface ObjectTarget {
   handle?: Handle;
   path?: string;
@@ -125,16 +125,14 @@ type SbmlDocument = sbml.SbmlDocument;
 type XmlElement = sbml.XmlElement;
 
 /** The MathML kinds that have no typeset form: a formula containing one of them is not
- *  representable, and the inspector shows the stored XML with the explanation instead (task C3,
- *  spec section 8 F-MATH: "Formulas the printer cannot render losslessly ... open in raw XML mode
- *  with an explanation"). */
+ *  representable, and the inspector shows the stored XML with the explanation instead. */
 const UNREPRESENTABLE_MATH_KINDS = new Set(['semantics', 'annotation', 'annotation-xml']);
 
-/** Validates the A3 bridge's `toInfix` answer (a plain JS object) against the protocol's shape:
- *  a malformed verdict is a worker-internal problem, never a cast through (spec section 10.3). */
+/** Validates the binding layer's `toInfix` answer (a plain JS object) against the protocol's
+ *  shape: a malformed verdict is a worker-internal problem, never a cast through. */
 function toInfixVerdict(raw: unknown): InfixVerdict {
   if (typeof raw !== 'object' || raw === null) {
-    throw new Error('the infix bridge answered a value that is not an object');
+    throw new Error('toInfix answered a value that is not an object');
   }
   const record = raw as {
     text?: unknown;
@@ -148,7 +146,7 @@ function toInfixVerdict(raw: unknown): InfixVerdict {
     typeof record.marker !== 'string' ||
     !Array.isArray(record.offenders)
   ) {
-    throw new Error('the infix bridge answered an object without the A3 contract fields');
+    throw new Error('toInfix answered an object without the expected fields');
   }
   const offenders = record.offenders.flatMap((entry) => {
     if (
@@ -171,10 +169,10 @@ function toInfixVerdict(raw: unknown): InfixVerdict {
   };
 }
 
-/** Reads the structured syntax-error list off a thrown `SbmlValueError` (the A3 bridge's
+/** Reads the structured syntax-error list off a thrown `SbmlValueError` (the binding layer's
  *  `parseInfix` failure model): `null` when the thrown value is not that shape, so the caller
- *  rethrows anything else untouched. The spans are the UTF-16 code-unit offsets the bridge
- *  exposes (task A3) — they slice the editor's JavaScript string directly. */
+ *  rethrows anything else untouched. The spans are UTF-16 code-unit offsets, so they slice the
+ *  editor's JavaScript string directly. */
 function syntaxSpansOf(
   error: unknown,
 ): Array<{ start: number; end: number; message: string }> | null {
@@ -206,10 +204,10 @@ function syntaxSpansOf(
   return spans;
 }
 
-/** The bridge's reference-site fields as the protocol schema states them (task C6): the worker
- *  validates the A4 bridge's plain objects at its own boundary like anywhere else (spec section
- *  10.3 — no unchecked casts). `owner` is the workbench's own addition and is not part of the
- *  bridge's answer, hence the `pick`. */
+/** The binding layer's reference-site fields as the protocol schema states them: the worker
+ *  validates its plain objects at its own boundary like anywhere else (no unchecked casts).
+ *  `owner` is the workbench's own addition and is not part of the binding's answer, hence the
+ *  `pick`. */
 const BRIDGE_SITE_FIELDS = referenceSiteSchema.pick({
   kind: true,
   class: true,
@@ -224,8 +222,8 @@ const BRIDGE_SITE_FIELDS = referenceSiteSchema.pick({
 
 let loaded: typeof sbml | null = null;
 
-/** Loads the wasm module exactly once (the panic hook of the failure model, spec section 4.5,
- *  is installed by the crate's `init()`; the module itself is fetched from the URL Vite emitted
+/** Loads the wasm module exactly once (the panic hook is installed by the crate's `init()`;
+ *  the module itself is fetched from the URL Vite emitted
  *  for it). */
 async function ensureWasm(): Promise<typeof sbml> {
   if (loaded === null) {
@@ -258,11 +256,11 @@ function rawAttributeOf(element: OutlineElement, name: string): string | null {
 export class DocumentSession {
   private doc: SbmlDocument | null = null;
   private revision = 0;
-  /** The snapshot history of spec section 4.6 (decision D24): `stack[cursor]` is the live
-   *  document's serialisation; every edit transaction pushes one snapshot, undo/redo re-parse.
-   *  The limits are configurable so the unit test can lower the byte cap (D24). */
+  /** The snapshot history: `stack[cursor]` is the live document's serialization; every edit
+   *  transaction pushes one snapshot, undo/redo re-parse. The limits are configurable so the
+   *  unit test can lower the byte cap. */
   private readonly history: SnapshotHistory;
-  /** `nodeId` -> live element wrapper, valid only while `revision` is current (spec section 4.4).
+  /** `nodeId` -> live element wrapper, valid only while `revision` is current.
    *  Cleared on every document change; handles from older revisions resolve by path. */
   private registry = new Map<string, OutlineElement>();
   /** The text of the open document: the namespace-declaration scan of the navigator runs over it
@@ -271,7 +269,7 @@ export class DocumentSession {
   /** The manifest-derived package atlas, built once (the manifest is static for the worker's
    *  lifetime). */
   private atlas: Promise<PackageAtlas> | null = null;
-  /** Per-revision caches of the navigator reads (spec section 7.1): the outline result and the
+  /** Per-revision caches of the navigator reads: the outline result and the
    *  object index. Both are dropped with the document. */
   private outlineCache: { revision: number; value: OutlineResult } | null = null;
   private indexCache: { revision: number; entries: ObjectIndexEntry[] } | null = null;
@@ -288,9 +286,9 @@ export class DocumentSession {
     return this.doc !== null;
   }
 
-  /** The live document's current serialisation — the snapshot the history holds and the worker
-   *  pushes to the supervisor as the last good state after every transaction (spec section 4.5:
-   *  a restart reloads "the last good snapshot"). `null` when no document is open. */
+  /** The live document's current serialization — the snapshot the history holds and the worker
+   *  pushes to the supervisor as the last good state after every transaction (a restart reloads
+   *  it). `null` when no document is open. */
   get currentSnapshot(): string | null {
     return this.history.current;
   }
@@ -307,16 +305,16 @@ export class DocumentSession {
     this.outlineCache = null;
     this.indexCache = null;
     this.revision += 1;
-    // The baseline of the snapshot history: the serialisation of the freshly parsed document (not
-    // the raw text — the history stores serialisations, so undoing to the baseline answers the
+    // The baseline of the snapshot history: the serialization of the freshly parsed document (not
+    // the raw text — the history stores serializations, so undoing to the baseline answers the
     // same bytes the baseline was made of).
     this.history.reset(doc.toXmlString());
   }
 
-  /** Creates the blank Level 3 Version 2 document of spec section 8 F-EDIT "New model": a model
-   *  and one compartment, which validates cleanly (the unit test pins it). The binding layer's
-   *  `createBlank` yields the empty root; the app's New menu item opens THIS document (decision
-   *  D22, `wasm/src/edit.rs::create_blank_model_xml`). */
+  /** Creates the blank Level 3 Version 2 document of "New model": a model and one compartment,
+   *  which validates cleanly (the unit test pins it). The binding layer's `createBlank` yields
+   *  the empty root; the app's New menu item opens THIS document
+   *  (`wasm/src/edit.rs::create_blank_model_xml`). */
   async newDocument(): Promise<void> {
     const wasm = await ensureWasm();
     const text = wasm.createBlankModelXml();
@@ -331,8 +329,7 @@ export class DocumentSession {
     this.history.reset(doc.toXmlString());
   }
 
-  /** Serialises the live document (spec section 4.6: snapshot-based history re-parses exactly
-   *  this string). */
+  /** Serializes the live document (the snapshot history re-parses exactly this string). */
   serialize(): string {
     return this.requireDoc().toXmlString();
   }
@@ -348,9 +345,8 @@ export class DocumentSession {
     this.history.clear();
   }
 
-  /** The model summary (the C0 subset of spec section 8, F-OVERVIEW). `level`/`version` are
-   *  `null` when the root does not carry the attribute — a broken document still summarises
-   *  instead of failing the request (see `docs/API-FINDINGS.md`, C0-2). */
+  /** The model summary. `level`/`version` are `null` when the root does not carry the
+   *  attribute — a broken document still summarizes instead of failing the request. */
   summary(): Summary {
     const doc = this.requireDoc();
     let level: number | null = null;
@@ -381,8 +377,8 @@ export class DocumentSession {
   }
 
   /** Validates and converts every issue to its protocol shape, each with a handle to its element
-   *  (spec sections 4.3 and 4.4). The wasm issue and element wrappers are freed after the
-   *  conversion: read, convert to JSON, drop (spec section 5.1 rule 6). */
+   *  The wasm issue and element wrappers are freed after the conversion: read, convert to JSON,
+   *  drop. */
   validate(): Issue[] {
     const doc = this.requireDoc();
     const issues = doc.validate();
@@ -417,22 +413,22 @@ export class DocumentSession {
     return out;
   }
 
-  /** The section 5.5 manifest (validated structurally by the protocol; the tasks that consume it
-   *  type it deeply). The binding layer builds every entry as a plain JS object. */
+  /** The element manifest (validated structurally by the protocol; its consumers type it
+   *  deeply). The binding layer builds every entry as a plain JS object. */
   async manifest(): Promise<unknown[]> {
     await ensureWasm();
     return sbml.sbmlManifest() as unknown[];
   }
 
-  /** The version of `biodivine-lib-sbml` compiled into this wasm module (task C9 part 2, spec
-   *  section 8 F-SHOWCASE). The module's `build.rs` baked it out of `Cargo.lock` — cargo's own
+  /** The version of `biodivine-lib-sbml` compiled into this wasm module. The module's
+   *  `build.rs` baked it out of `Cargo.lock` — cargo's own
    *  resolved metadata — so the About page never hardcodes it. */
   async libraryVersion(): Promise<string> {
     await ensureWasm();
     return sbml.libraryVersion();
   }
 
-  /** The rule table (spec section 5.3). `rules()` answers `RuleInfo` class instances, so each is
+  /** The rule table. `rules()` answers `RuleInfo` class instances, so each is
    *  converted to the protocol's plain shape and freed (read, convert to JSON, drop). */
   async rules(): Promise<RuleInfo[]> {
     await ensureWasm();
@@ -462,7 +458,7 @@ export class DocumentSession {
   }
 
   /* ------------------------------------------------------------------------------------------ */
-  /* The navigator reads (task C1): outline, one group page, identifier search                   */
+  /* The navigator reads: outline, one group page, identifier search                             */
   /* ------------------------------------------------------------------------------------------ */
 
   /** The manifest-derived package atlas (list → package, URL → package), built once. */
@@ -488,8 +484,8 @@ export class DocumentSession {
     return entries;
   }
 
-  /** The navigator outline and the overview's document facts, in one request (spec sections 7.1
-   *  and 8 F-OVERVIEW). Cached per revision. */
+  /** The navigator outline and the overview's document facts, in one request. Cached per
+   *  revision. */
   async outline(): Promise<OutlineResult> {
     const doc = this.requireDoc();
     if (this.outlineCache !== null && this.outlineCache.revision === this.revision) {
@@ -535,20 +531,20 @@ export class DocumentSession {
     return value;
   }
 
-  /** One page of one component group (spec section 4.3 `list(kind, ...)`). `kind` accepts the
+  /** One page of one component group. `kind` accepts the
    *  group's `js` name (`species`), its XML name (`listOfSpecies`) or the manifest's list name;
-   *  the match is exact first, then case-insensitive. Rows carry handles (spec section 4.4).
+   *  the match is exact first, then case-insensitive. Rows carry handles.
    *
-   *  The filter, the sort and the pagination all run HERE, worker-side (the advisor's condition
-   *  for C1B: the UI never pulls a whole list into memory to sort or filter), and the requested
-   *  `columns` travel with the rows as typed values — one request answers a whole table page,
-   *  equation data for reactions included (spec section 4.4; the e2e pins the request count). */
+   *  The filter, the sort and the pagination all run HERE, worker-side (the UI never pulls a
+   *  whole list into memory to sort or filter), and the requested `columns` travel with the rows
+   *  as typed values — one request answers a whole table page, equation data for reactions
+   *  included (the e2e pins the request count). */
   async list(kind: string, options: ReadListOptions = {}): Promise<ListResult> {
     const entries = this.objectIndex();
     const wanted = kind.trim();
     const find = (predicate: (entryName: string) => boolean): ObjectIndexEntry[] => {
-      // Model-scoped only (task C6): the `comp` model definitions join the OBJECT INDEX (so the
-      // search, the formula scope and the reference owners reach them — API-FINDINGS B2-4), but
+      // Model-scoped only: the `comp` model definitions join the OBJECT INDEX (so the
+      // search, the formula scope and the reference owners reach them), but
       // the component tables keep the navigator's group counts: a definition's `listOfParameters`
       // is not the model's `listOfParameters` group.
       const found = entries.filter(
@@ -639,11 +635,10 @@ export class DocumentSession {
       }
       if (isReaction) {
         // The equation column's data and the rate-law column ride along in the same page request
-        // (the advisor's one-request-per-page invariant, equations included). The rate law ships
-        // BOTH renderings (task GHGAPS, gap GAP-1): the stored MathML source (`rateLawXml`) and
-        // the A3 bridge's infix verdict (`rateLawInfix`) the column shows by default. The bridge
-        // walk is read-convert-drop like `math()`'s (spec section 5.1 rule 6); the row-build cost
-        // is measured and recorded in the GHGAPS block of /sandbox/TASK-LOG.md.
+        // (one request per page, equations included). The rate law ships BOTH renderings: the
+        // stored MathML source (`rateLawXml`) and the binding layer's infix verdict
+        // (`rateLawInfix`) the column shows by default. The infix walk is read-convert-drop like
+        // `math()`'s.
         row.equation = reactionEquationOf(entry.element);
         const mathElement = kineticLawMathElement(entry.element);
         row.rateLawXml = mathElement === null ? null : mathElement.toXmlString();
@@ -654,11 +649,10 @@ export class DocumentSession {
     return { revision: this.revision, listName, total, items };
   }
 
-  /** The A3 bridge's infix verdict on one `<math>` element (task GHGAPS, gaps GAP-1/GAP-2), or
+  /** The binding layer's infix verdict on one `<math>` element, or
    *  `null` when there is no element or it sits outside the subset the library models (then
-   *  `MathNode.fromElement` answers nothing and no honest text form exists). Read-convert-drop:
-   *  the wrapper the walk creates is freed before the method returns (spec section 5.1 rule 6),
-   *  exactly like `math()`'s bridge use. */
+   *  `MathNode.fromElement` answers nothing and no text form exists). Read-convert-drop:
+   *  the wrapper the walk creates is freed before the method returns, exactly like `math()`. */
   private infixVerdictOf(mathElement: OutlineElement | null): InfixVerdict | null {
     if (mathElement === null) {
       return null;
@@ -675,15 +669,15 @@ export class DocumentSession {
       try {
         node.free();
       } catch {
-        // A wrapper the garbage collector already finalised; nothing to drop.
+        // A wrapper the garbage collector already finalized; nothing to drop.
       }
     }
   }
 
   /** The typed values of the requested columns of one element (the table cells). The special
    *  `mathXml` column reads the first `<math>` descendant; `mathFormula` renders the
-   *  `x = f(...)` / `d(x)/dt = f(...)` form of the MathML-carrying kinds (task GHGAPS, gap GAP-2;
-   *  `lib/ruleFormula.ts` decides the left-hand side per kind, the A3 bridge the right-hand
+   *  `x = f(...)` / `d(x)/dt = f(...)` form of the MathML-carrying kinds (`lib/ruleFormula.ts`
+   *  decides the left-hand side per kind, the binding layer's infix printer the right-hand
    *  side); `equation`/`rateLaw` are reaction row fields and are ignored here. Unknown column
    *  names answer `untyped` with the raw text. */
   private readColumnValues(
@@ -725,10 +719,9 @@ export class DocumentSession {
     return values;
   }
 
-  /** The `mathFormula` cell of one row (task GHGAPS, gap GAP-2; spec section 8 F-TABLES:
-   *  "Rules and assignments show `x = f(...)` or `d(x)/dt = f(...)`"). The left-hand side comes
-   *  from the kind and the raw attribute (`lib/ruleFormula.ts`); the right-hand side is the A3
-   *  bridge's infix text of the first `<math>` descendant. The honest empty state (`absent`) is
+  /** The `mathFormula` cell of one row: `x = f(...)` or `d(x)/dt = f(...)`. The left-hand side
+   *  comes from the kind and the raw attribute (`lib/ruleFormula.ts`); the right-hand side is
+   *  the infix text of the first `<math>` descendant. The empty state (`absent`) is
    *  answered when there is nothing to show: a kind with no left-hand side (algebraic rule,
    *  constraint, delay, local parameter), an absent left-hand-side attribute, no `<math>`, or a
    *  `<math>` outside the subset the library models. The stored source stays reachable through
@@ -747,11 +740,11 @@ export class DocumentSession {
   }
 
   /* ------------------------------------------------------------------------------------------ */
-  /* The inspector reads (task C1B): read.object, read.children, read.rawXml                     */
+  /* The inspector reads: read.object, read.children, read.rawXml                                */
   /* ------------------------------------------------------------------------------------------ */
 
-  /** Everything the inspector's typed form needs for one element, in one request (spec section
-   *  8 F-INSPECT). The element is addressed by handle, structural path or identifier; the raw
+  /** Everything the inspector's typed form needs for one element, in one request. The element
+   *  is addressed by handle, structural path or identifier; the raw
    *  attributes carry their typed read, so a malformed value is one field's problem, never the
    *  request's. */
   async object(target: ObjectTarget): Promise<ObjectResult> {
@@ -797,7 +790,7 @@ export class DocumentSession {
     const parent = element.parent?.();
     const listName =
       parent !== undefined && parent.localName().startsWith('listOf') ? parent.localName() : null;
-    // The reordering facts (task C10.3.1, spec section 8 F-EDIT P2): the element's position
+    // The reordering facts: the element's position
     // among its parent's element children and the parent's element-child count — the inspector's
     // up/down controls address the parent list through them. The wasm element answers the index
     // directly; the fallback keeps the read total for any other `OutlineElement` implementation.
@@ -836,15 +829,15 @@ export class DocumentSession {
         rawXml: annotationXml,
       },
       childLists: childListsOf(element, listJsName),
-      // The reaction reference sides (task GHGAPS, gap GAP-3; spec section 8 F-EDIT "Reaction
-      // editor"): present for reactions only; the inspector's section renders them and every
+      // The reaction reference sides: present for reactions only; the inspector's section
+      // renders them and every
       // add/remove/stoichiometry edit goes through the generic edit surface by each reference's
       // path, one transaction each.
       reactionSides: kind === 'reaction' ? reactionSidesOf(element) : undefined,
     };
   }
 
-  /** The direct children of one element and its `listOf*` containers (spec section 4.3). */
+  /** The direct children of one element and its `listOf*` containers. */
   async children(handle: Handle): Promise<ChildrenResult> {
     const element = this.resolveHandle(handle);
     const children: ChildElement[] = [];
@@ -879,34 +872,34 @@ export class DocumentSession {
     return { revision: this.revision, xml: element.toXmlString() };
   }
 
-  /** The stored layout of the document (task C7; spec section 8 F-PKG layout and F-NET "Use model
-   *  layout"): a structural walk of the `<listOfLayouts>` content (`lib/layoutWalk.ts`, decision
-   *  D36), answered as plain JSON — the network view places its nodes from it, the layout-drawing
-   *  view renders it. A document without layout content answers `present: false` (never an
-   *  error: the absence is a fact about the document, and both views say so honestly). */
+  /** The stored layout of the document: a structural walk of the `<listOfLayouts>` content
+   *  (`lib/layoutWalk.ts`, so it answers even where the typed layout classes refuse), answered as
+   *  plain JSON — the network view places its nodes from it, the layout-drawing view renders it.
+   *  A document without layout content answers `present: false` (never an error: the absence is
+   *  a fact about the document, and both views say so). */
   layout(): LayoutResult {
     const doc = this.requireDoc();
     return { revision: this.revision, ...walkLayouts(doc.root()) };
   }
 
-  /** The qual-package content of the document (task C8; spec section 8 F-PKG qual): a structural
-   *  walk (`lib/qualWalk.ts`, decision D39) answered as plain JSON — every value the STORED text,
+  /** The qual-package content of the document: a structural walk (`lib/qualWalk.ts`) answered
+   *  as plain JSON — every value the STORED text,
    *  so a malformed value renders raw instead of breaking the view. */
   qual(): QualResult {
     const doc = this.requireDoc();
     return { revision: this.revision, ...walkQual(doc.root()) };
   }
 
-  /** The fbc-package content of the document (task C8; spec section 8 F-PKG fbc): a structural
-   *  walk (`lib/fbcWalk.ts`, decision D39) — flux bounds resolved against the model's parameters,
+  /** The fbc-package content of the document: a structural walk (`lib/fbcWalk.ts`) — flux
+   *  bounds resolved against the model's parameters,
    *  gene-product associations parsed into the boolean AST with the raw-XML fallback. */
   fbc(): FbcResult {
     const doc = this.requireDoc();
     return { revision: this.revision, ...walkFbc(doc.root()) };
   }
 
-  /** The groups-package content of the document (task C8; spec section 8 F-PKG groups): a
-   *  structural walk (`lib/groupsWalk.ts`, decision D39); member references resolved against the
+  /** The groups-package content of the document: a structural walk (`lib/groupsWalk.ts`);
+   *  member references resolved against the
    *  per-revision object index (an `idRef` matches any indexed object `id`, a `metaIdRef` any
    *  indexed `metaid`), so the UI renders the members as clickable routes without re-deriving
    *  anything. */
@@ -930,8 +923,8 @@ export class DocumentSession {
       if (entry === undefined) {
         return null;
       }
-      // The route the resolved target opens: the D8 sid form when the object carries an id, the
-      // D15 `@path` form when it does not (the rules, API-FINDINGS C1-4).
+      // The route the resolved target opens: the sid form when the object carries an id, the
+      // `@path` form when it does not (rules, for example).
       const routable = entry.id !== null || entry.listName !== null;
       return {
         id: entry.id,
@@ -943,44 +936,43 @@ export class DocumentSession {
     return { revision: this.revision, ...walkGroups(doc.root(), resolve) };
   }
 
-  /** The comp-package content of the document (task C8 part 2; spec section 8 F-PKG comp item): a
-   *  structural walk (`lib/compWalk.ts`, decision D39) — model definitions with their ports,
+  /** The comp-package content of the document: a structural walk (`lib/compWalk.ts`) — model
+   *  definitions with their ports,
    *  external model definitions, submodels with their deletions, and every replacement site with
    *  its references resolved STRUCTURALLY inside the walk (the comp chain attributes are among
-   *  the reference-table rows the manifest does not type — API-FINDINGS A4 — so they are read off
-   *  the raw elements, as the task brief prescribes). */
+   *  the reference-table rows the manifest does not type, so they are read off the raw
+   *  elements). */
   comp(): CompResult {
     const doc = this.requireDoc();
     return { revision: this.revision, ...walkComp(doc.root()) };
   }
 
-  /** The multi-package content of the document (task C10.2.2; spec section 8 F-PKG multi item): a
-   *  structural walk (`lib/multiWalk.ts`, decision D39 extended by D63) — species types with their
+  /** The multi-package content of the document: a structural walk (`lib/multiWalk.ts`) —
+   *  species types with their
    *  instances, component indexes, in-type bonds and feature types (with possible values), the
    *  species feature trees and outward binding sites, the compartment type annotations and the ci
-   *  annotations of the package's MathML extension (read off the RAW elements, degraded honestly by
-   *  the view — the raw-XML fallback is the sanctioned path). A document without multi content
+   *  annotations of the package's MathML extension (read off the RAW elements; the view falls
+   *  back to raw XML where it cannot render them). A document without multi content
    *  answers `present: false` — a fact, never an error. */
   multi(): MultiResult {
     const doc = this.requireDoc();
     return { revision: this.revision, ...walkMulti(doc.root()) };
   }
 
-  /** The raw-XML content of one of the two UNTYPED packages (task C8 part 2; spec section 8
-   *  F-PKG render/spatial items, section 1.2): the declaration, the root's package attributes and
+  /** The raw-XML content of one of the two UNTYPED packages (render, spatial): the declaration,
+   *  the root's package attributes and
    *  every element in the package's namespace (`lib/unmodelledWalk.ts`). A document that declares
-   *  the package but carries no content in it answers an empty `elements` list — the honest empty
-   *  state, never an error. */
+   *  the package but carries no content in it answers an empty `elements` list, never an error. */
   unmodelledPackage(pkg: 'render' | 'spatial'): UnmodelledResult {
     const doc = this.requireDoc();
     return { revision: this.revision, ...walkUnmodelled(doc.root(), pkg) };
   }
 
-  /** One MathML field as a formula tree (task C3, spec section 8 F-MATH): the worker walks the
-   *  A1 `MathNode` wrapper of the field's `<math>` element and answers a plain JSON tree
+  /** One MathML field as a formula tree: the worker walks the `MathNode` wrapper of the
+   *  field's `<math>` element and answers a plain JSON tree
    *  (read-convert-drop: every wrapper the walk creates is freed before the method returns).
    *
-   *  A formula the renderer cannot typeset honestly — a `<math>` outside the library's MathML
+   *  A formula the renderer cannot typeset faithfully — a `<math>` outside the library's MathML
    *  subset, a subtree containing `semantics`/`annotation`/`annotation-xml` (no typeset form), or
    *  any child element outside the subset (`MathNode::children` skips those; the walk checks the
    *  raw children, so nothing is silently dropped) — answers `representable: false` with the
@@ -989,7 +981,7 @@ export class DocumentSession {
     const element = this.resolveObjectTarget(target);
     // The field addresses the `<math>` element below the object: `math` (a direct child), or
     // `<child>.math` (`kineticLaw.math`, `trigger.math`, ...). A segment that is not a direct
-    // child resolves through a `listOf*` container's items (task C5: an event's trigger sits in
+    // child resolves through a `listOf*` container's items (an event's trigger sits in
     // `listOfTriggers`, and `mathFieldsOf` names the field after the item).
     let current: OutlineElement | null = element;
     for (const segment of target.field.split('.')) {
@@ -1037,10 +1029,10 @@ export class DocumentSession {
     const toFree: Array<{ free(): void }> = [];
     toFree.push(node);
     try {
-      // The A3 bridge's verdict on the same formula (task C5): the infix text, the lossless
+      // The binding layer's verdict on the same formula: the infix text, the lossless
       // editability verdict and the offenders — computed here so the editor's open/refuse
       // decision needs no second request. `toInfix` answers a plain object; validate it at the
-      // boundary (spec section 10.3).
+      // boundary.
       const infixVerdict = toInfixVerdict(node.toInfix());
       const { tree, problems } = this.walkFormula(node, this.ciLabelIndex(), toFree);
       if (problems.size > 0) {
@@ -1055,21 +1047,21 @@ export class DocumentSession {
       }
       return { ...base, representable: true, reason: null, tree, infix: infixVerdict };
     } finally {
-      // Read-convert-drop (spec section 5.1 rule 6): nothing the walk created outlives the call.
+      // Read-convert-drop: nothing the walk created outlives the call.
       for (const wrapper of toFree) {
         try {
           wrapper.free();
         } catch {
-          // A wrapper the garbage collector already finalised; nothing to drop.
+          // A wrapper the garbage collector already finalized; nothing to drop.
         }
       }
     }
   }
 
   /** The shared walk of a `MathNode` tree into the protocol's JSON tree, with the renderer's
-   *  representability verdict accumulated in `problems` (task C3; task C5 reuses it for the
-   *  editor's live preview). Every wrapper the walk touches is pushed onto `toFree` by the
-   *  caller's ownership (read-convert-drop, spec section 5.1 rule 6). */
+   *  representability verdict accumulated in `problems` (the editor's live preview reuses it).
+   *  Every wrapper the walk touches is pushed onto `toFree` by the caller's ownership
+   *  (read-convert-drop). */
   private walkFormula(
     node: sbml.MathNode,
     labels: Map<string, string>,
@@ -1096,8 +1088,8 @@ export class DocumentSession {
       const owner = formula.element();
       toFree.push(owner);
       // `sbml:units` on a `cn` (the L3 style renders it after the number). The wrapper has a
-      // units accessor since task A3 (`cnUnits`), but the raw element's local-name scan is the
-      // reading C3 pinned (API-FINDINGS C3-1) and stays: one source for both request types.
+      // units accessor (`cnUnits`), but the raw element's local-name scan is kept: one source
+      // for both request types.
       if (kind === 'cn') {
         for (const attribute of owner.attributes()) {
           if (attribute.name === 'units') {
@@ -1123,7 +1115,7 @@ export class DocumentSession {
           walked.kind === 'sep' &&
           // A `rational` or `e-notation` number is two tokens around a `<sep/>`; the tree API's
           // `cnValue` concatenates the tokens and loses the separator's position, so printing the
-          // payload would render wrong math (API-FINDINGS C3-2). Fall back to the stored XML.
+          // payload would render wrong math. Fall back to the stored XML.
           !problems.has('<cn> with a <sep> separator')
         ) {
           problems.add('<cn> with a <sep> separator');
@@ -1134,11 +1126,11 @@ export class DocumentSession {
     return { tree: walk(node), problems };
   }
 
-  /** Parses formula text for the infix editor's diagnostics (task C5, spec section 8 F-MATH):
-   *  the library's `math::infix` parser through the A3 bridge, in a throwaway probe document —
-   *  the check is stateless, needs no open document and is never a transaction. Syntax errors
-   *  come back as DATA (`{start, end, message}`, spans in UTF-16 code-unit offsets — the bridge's
-   *  conversion, slice-able in the editor), never as protocol errors. On success the parsed tree
+  /** Parses formula text for the infix editor's diagnostics: the library's `math::infix` parser
+   *  through the binding layer, in a throwaway probe document — the check is stateless, needs no
+   *  open document and is never a transaction. Syntax errors come back as DATA
+   *  (`{start, end, message}`, spans in UTF-16 code-unit offsets, slice-able in the editor),
+   *  never as protocol errors. On success the parsed tree
    *  rides along as the live preview, or `null` when the renderer cannot typeset it faithfully
    *  (the same representability verdict `read.math` applies). */
   checkMath(infixText: string): MathCheckResult {
@@ -1167,7 +1159,7 @@ export class DocumentSession {
           try {
             wrapper.free();
           } catch {
-            // already finalised
+            // already finalized
           }
         }
       }
@@ -1176,7 +1168,7 @@ export class DocumentSession {
     }
   }
 
-  /** The identifiers in scope for a formula at `target` (task C5): the object index's species,
+  /** The identifiers in scope for a formula at `target`: the object index's species,
    *  parameters, compartments, reactions and function definitions — derived from the index,
    *  never hardcoded — plus the kinetic law's own local parameters when the target addresses a
    *  reaction or a kinetic law with them. */
@@ -1259,8 +1251,7 @@ export class DocumentSession {
   }
 
   /** Resolves a `read.object` address: handle first, then structural path, then the identifier
-   *  (the last-resort lookup of spec section 4.4; it is also what a cold load of an object URL
-   *  uses). */
+   *  (the last-resort lookup; it is also what a cold load of an object URL uses). */
   private resolveObjectTarget(target: ObjectTarget): OutlineElement {
     if (target.handle !== undefined) {
       return this.resolveHandle(target.handle);
@@ -1308,7 +1299,7 @@ export class DocumentSession {
 
   /** The typed wrapper instances an element dispatches to (most specific first, with the core
    *  upcast), or `null` for an untyped element. The caller MUST release the context with
-   *  {@link releaseTyped} (read-convert-drop, spec section 5.1 rule 6). */
+   *  {@link releaseTyped} (read-convert-drop). */
   private typedContextFor(element: OutlineElement): TypedContext | null {
     let instance: unknown;
     try {
@@ -1350,7 +1341,7 @@ export class DocumentSession {
     }
   }
 
-  /** The identifier search (spec section 7.1): subsequence-or-substring over id, name and
+  /** The identifier search: subsequence-or-substring over id, name and
    *  metaid, ranked, capped at `limit` (default 100; the UI never needs more at once). */
   async search(query: string, limit: number = 100): Promise<SearchResult> {
     const entries = this.objectIndex();
@@ -1368,17 +1359,16 @@ export class DocumentSession {
   }
 
   /* ------------------------------------------------------------------------------------------ */
-  /* The references bridge (task A4 → C6; workbench spec sections 6.2 and 8 F-INSPECT/F-EDIT)    */
+  /* The references read                                                                          */
   /* ------------------------------------------------------------------------------------------ */
 
-  /** Every site of the open document that refers to `sid` (spec section 4.3 `references(sid)`;
-   *  task C6): the A4 bridge's `referencesTo` answer, each site validated against the protocol's
-   *  schema at this boundary (spec section 10.3 — no unchecked casts, the bridge included) and
+  /** Every site of the open document that refers to `sid`: the binding layer's `referencesTo`
+   *  answer, each site validated against the protocol's schema at this boundary and
    *  carrying the workbench's `owner`: the nearest indexed object at or above the site, which is
    *  what the "Used by" rows link to (a MathML `<ci>` site belongs to the reaction, rule or
    *  function definition whose formula spells the identifier).
    *
-   *  COST (task A4's note, honoured): one model walk per call — sub-millisecond on the 320 KB
+   *  COST: one model walk per call — sub-millisecond on the 320 KB
    *  fixture — so this is a USER-ACTION read (inspector selection, dialog opening, the delete
    *  confirmation), never per keystroke. */
   references(sid: string, scope?: string): { revision: number; sites: ReferenceSite[] } {
@@ -1410,8 +1400,8 @@ export class DocumentSession {
    *  carrier itself when it is an indexed item (a `speciesReference`, a rule), otherwise the
    *  closest indexed ancestor (the reaction whose formula holds the `<ci>`, ...). `null` when no
    *  indexed ancestor exists or the path does not resolve — the UI then shows the path as text.
-   *  The walk uses the SAME structural-path machinery the handle fallback uses (spec section
-   *  4.4); package elements' qualified segments are accepted since task C6 (API-FINDINGS C4-4). */
+   *  The walk uses the SAME structural-path machinery the handle fallback uses; package
+   *  elements' qualified segments are accepted. */
   private ownerOfSite(
     path: string,
     byPath: ReadonlyMap<string, ObjectIndexEntry>,
@@ -1421,7 +1411,7 @@ export class DocumentSession {
     try {
       segments = parsePath(path);
     } catch {
-      return null; // a path this parser cannot read: the site stays unlinked, honestly
+      return null; // a path this parser cannot read: the site stays unlinked
     }
     const resolved = resolveSegments(doc.root(), segments);
     if (resolved === null) {
@@ -1439,7 +1429,7 @@ export class DocumentSession {
   }
 
   /* ------------------------------------------------------------------------------------------ */
-  /* The document comparison (task C10.1.1; workbench spec section 8 F-DIFF, P2; decision D56)   */
+  /* The document comparison                                                                      */
   /* ------------------------------------------------------------------------------------------ */
 
   /** The STATELESS document comparison: parse `text` into a TEMPORARY document, extract one
@@ -1449,8 +1439,8 @@ export class DocumentSession {
    *  snapshot history never move, and no snapshot notification is posted — `diff.compare` is not
    *  in the worker's `TRANSACTIONAL_EDITS`. A comparison text that is not well-formed XML or not
    *  readable SBML throws the binding layer's error, which `toWorkerError` maps to a typed
-   *  `parseError` carrying the message as reported (the advisor's condition: honest error, app
-   *  stays usable). The invariant test (`tests/workerDiff.test.ts`) pins serialisation +
+   *  `parseError` carrying the message as reported (the app stays usable). The invariant test
+   *  (`tests/workerDiff.test.ts`) pins serialization +
    *  revision + history depth around a diff. */
   async compare(text: string): Promise<DiffResult> {
     const live = this.requireDoc();
@@ -1466,13 +1456,13 @@ export class DocumentSession {
         ...diff,
       };
     } finally {
-      probe.free(); // read, extract, drop (spec section 5.1 rule 6)
+      probe.free(); // read, extract, drop
     }
   }
 
   /** One side's structured index: the document facts plus every indexed object with its
    *  attributes, each carrying its typed read (the ok/malformed/untyped states — a malformed
-   *  value crosses as its raw text and the parse error, so the diff shows it honestly). The
+   *  value crosses as its raw text and the parse error, so the diff shows it as stored). The
    *  manifest lookup is per element KIND and cached for the walk; the typed dispatch is
    *  released per element (read-convert-drop). */
   private async diffSideOf(doc: SbmlDocument): Promise<DiffIndexedDocument> {
@@ -1481,7 +1471,7 @@ export class DocumentSession {
     try {
       level = doc.level();
     } catch {
-      level = null; // a broken root still compares (the C0 pattern)
+      level = null; // a broken root still compares, as in `summary()`
     }
     try {
       version = doc.version();
@@ -1552,11 +1542,10 @@ export class DocumentSession {
   }
 
   /* ------------------------------------------------------------------------------------------ */
-  /* The edit family and the snapshot history (task C4 part 1, spec sections 4.3, 4.4 and 4.6;   */
-  /* decision D22). Every edit is ONE transaction: one `editApply` call on the current snapshot, */
-  /* one re-parse of the answer, one history entry. The multi-step edits (a reaction created      */
-  /* together with its reactants) travel in a single request's `items` tree, so they are ONE     */
-  /* history entry too.                                                                           */
+  /* The edit family and the snapshot history. Every edit is ONE transaction: one `editApply`    */
+  /* call on the current snapshot, one re-parse of the answer, one history entry. The multi-step */
+  /* edits (a reaction created together with its reactants) travel in a single request's `items` */
+  /* tree, so they are ONE history entry too.                                                     */
   /* ------------------------------------------------------------------------------------------ */
 
   /** The address of an edit target: the structural path of the element (handles resolve to it —
@@ -1599,9 +1588,8 @@ export class DocumentSession {
     }
   }
 
-  /** The parsed answer of one `editApply` call. The helper is ours (decision D22), but the
-   *  boundary discipline of spec section 10.3 applies to it like anywhere else: the shape is
-   *  checked here, not cast through. */
+  /** The parsed answer of one `editApply` call. The helper is ours, but the boundary discipline
+   *  applies to it like anywhere else: the shape is checked here, not cast through. */
   private parseEditEnvelope(raw: string): {
     xml: string;
     path: string | null;
@@ -1672,8 +1660,8 @@ export class DocumentSession {
     });
   }
 
-  /** The commit half of ONE edit transaction (shared with the rename refactoring, task C6): the
-   *  new serialisation is parsed BEFORE anything changes (a failure leaves the session untouched
+  /** The commit half of ONE edit transaction (shared with the rename refactoring): the
+   *  new serialization is parsed BEFORE anything changes (a failure leaves the session untouched
    *  and the history intact — the "parse first" discipline of `applyEditTransaction`), then the
    *  history takes the snapshot, the registry and the per-revision caches go, and the revision
    *  moves. */
@@ -1725,8 +1713,8 @@ export class DocumentSession {
     };
   }
 
-  /** Sets one attribute (spec section 8 F-EDIT; decision D23: the UI commits on blur/Enter/
-   *  toggle, so one call is one history entry). The value syntax (SId/metaid/sboTerm) is checked
+  /** Sets one attribute (the UI commits on blur/Enter/toggle, so one call is one history
+   *  entry). The value syntax (SId/metaid/sboTerm) is checked
    *  against the manifest type of the attribute; a malformed value throws `valueError`. */
   async setAttribute(
     target: { handle?: Handle; path?: string },
@@ -1742,7 +1730,7 @@ export class DocumentSession {
       name,
       value,
       valueType,
-      // The namespaced-attribute path (task C8 part 2): the inspector passes the raw attribute's
+      // The namespaced-attribute path: the inspector passes the raw attribute's
       // namespaceUri; absent/empty keeps the unqualified (core) spelling.
       ...(ns === undefined || ns.length === 0 ? {} : { ns }),
     });
@@ -1764,9 +1752,9 @@ export class DocumentSession {
     });
   }
 
-  /** Creates one object (spec section 8 F-EDIT). The `items` tree carries the structured children
-   *  (a reaction's reactants, its kinetic law) in the SAME transaction — one history entry
-   *  (spec section 4.6). Answers the new element's structural path. */
+  /** Creates one object. The `items` tree carries the structured children (a reaction's
+   *  reactants, its kinetic law) in the SAME transaction — one history entry. Answers the new
+   *  element's structural path. */
   async create(params: {
     parentHandle?: Handle;
     parentPath?: string;
@@ -1794,7 +1782,7 @@ export class DocumentSession {
   }
 
   /** Removes one element from its parent. The confirmation dialog's dangling-reference listing
-   *  (task C6, spec section 8 F-EDIT) is a `read.references` scan the UI runs BEFORE the removal;
+   *  is a `read.references` scan the UI runs BEFORE the removal;
    *  the removal itself is one transaction like every edit. */
   async remove(target: { handle?: Handle; path?: string }): Promise<EditResult> {
     const address = this.editAddress(target);
@@ -1803,7 +1791,7 @@ export class DocumentSession {
 
   /** Duplicates one element: a deep clone in the same list with fresh `id`/`metaid` values
    *  (`<old>_copy`, …). The references inside the clone still point at the ORIGINAL objects —
-   *  rewiring them is the rename refactoring of task C6 (needs B2); the UI says so. */
+   *  rewiring them is the rename refactoring's job; the UI says so. */
   async duplicate(target: { handle?: Handle; path?: string }): Promise<EditResult> {
     const address = this.editAddress(target);
     return this.applyEditTransaction({ op: 'duplicate', path: address.path });
@@ -1811,17 +1799,15 @@ export class DocumentSession {
 
   /** Moves one element within its parent to `newIndex` (the position among the parent's element
    *  children AFTER the move). ONE transaction, one history entry. The result carries the moved
-   *  element's NEW structural path (task C10.3.1): reordering changes the index the path
-   *  carries, and the inspector re-routes the selection through it. The reordering UI (the
-   *  inspector's up/down controls) landed with task C10.3.1; the protocol and the operation
-   *  landed with C4 part 1 because the protocol defined it (spec section 4.3). */
+   *  element's NEW structural path: reordering changes the index the path carries, and the
+   *  inspector's up/down controls re-route the selection through it. */
   async move(target: { handle?: Handle; path?: string }, newIndex: number): Promise<EditResult> {
     const address = this.editAddress(target);
     return this.applyEditTransaction({ op: 'move', path: address.path, newIndex });
   }
 
-  /** Replaces (or creates) a formula site's `<math>` with the tree the infix text denotes (task
-   *  C5, spec section 8 F-MATH). ONE transaction: the helper parses the text with the library's
+  /** Replaces (or creates) a formula site's `<math>` with the tree the infix text denotes. ONE
+   *  transaction: the helper parses the text with the library's
    *  `math::infix` parser and attaches the tree in a single `editApply` call, so "Apply" in the
    *  editor is exactly one history entry. The field addresses the site like `read.math` does
    *  (`math`, `kineticLaw.math`, `trigger.math`); the helper checks the addressed element
@@ -1840,10 +1826,10 @@ export class DocumentSession {
     });
   }
 
-  /** Replaces (or creates) an element's `<notes>` content with the XHTML source (task C9, spec
-   *  section 8 F-EDIT "Edit notes (P1)"). ONE transaction, one history entry: the helper parses
+  /** Replaces (or creates) an element's `<notes>` content with the XHTML source. ONE
+   *  transaction, one history entry: the helper parses
    *  the source as an XML fragment (unqualified elements land in the XHTML namespace the content
-   *  model requires; the source's own declarations are honoured as written) and swaps the
+   *  model requires; the source's own declarations are kept as written) and swaps the
    *  children of the element's `<notes>` — created as the element's first child when it does not
    *  have one. An empty source clears the notes; with no `<notes>` and an empty source nothing
    *  moves (the worker answers it as a clean no-transaction, like the other no-ops). */
@@ -1856,15 +1842,15 @@ export class DocumentSession {
     });
   }
 
-  /** Swaps the object's whole `<annotation>` element for the source element the request carries
-   *  (task C10.3.1, spec section 8 F-EDIT "Edit annotations (P2)"). ONE transaction, one history
-   *  entry. The helper parses the source BEFORE anything is touched (the text→text transport: the
+  /** Swaps the object's whole `<annotation>` element for the source element the request carries.
+   *  ONE transaction, one history entry. The helper parses the source BEFORE anything is touched
+   *  (the text→text transport: the
    *  snapshot string is only replaced when the whole edit succeeds), so a source that is not
    *  well-formed XML is a clean `valueError` with the parser's message — no history entry, no
    *  revision move, no half-applied swap. An empty source removes the annotation; with no
    *  annotation and an empty source nothing moves (the worker answers it as a clean
    *  no-transaction, like the other no-ops). The swap preserves position and re-binds every
-   *  namespace URI the source uses that is not in scope at the insertion point (the C9 lesson). */
+   *  namespace URI the source uses that is not in scope at the insertion point. */
   async setAnnotation(
     target: { handle?: Handle; path?: string },
     xml: string,
@@ -1878,10 +1864,10 @@ export class DocumentSession {
   }
 
   /** Adds or removes ONE qualifier statement (`bqbiol:*`/`bqmodel:*` by URI) on the object's
-   *  annotation (task C10.3.1, spec section 8 F-EDIT "Edit annotations (P2)"). ONE transaction,
-   *  one history entry; the helper creates or prunes the RDF structure around the statement (the
-   *  emptied containers included) and reuses the document's existing prefix bindings (the C8B
-   *  lesson). A no-op add (the statement is already there) or remove (nothing matches) changes
+   *  annotation. ONE transaction, one history entry; the helper creates or prunes the RDF
+   *  structure around the statement (the emptied containers included) and reuses the document's
+   *  existing prefix bindings. A no-op add (the statement is already there) or remove (nothing
+   *  matches) changes
    *  nothing, so the worker answers it as a clean no-transaction. */
   async annotationQualifier(
     target: { handle?: Handle; path?: string },
@@ -1902,14 +1888,14 @@ export class DocumentSession {
   }
 
   /** Renames one identifier everywhere — the declaration and every reference, the MathML `<ci>`
-   *  texts included (task C6, spec section 8 F-EDIT "Rename identifier with refactoring"). ONE
-   *  transaction, ONE history entry, like every edit.
+   *  texts included. ONE transaction, ONE history entry, like every edit.
    *
-   *  The A4 bridge runs on a PROBE document parsed from the current snapshot (decision D31): the
-   *  live document is untouched unless the whole transaction succeeds. A refusal (the bridge
-   *  throws its `SbmlValueError` with the `rename` marker) propagates before anything is written
-   *  — the document stays byte-identical and no history entry is made, which the bridge's own
-   *  check-before-write contract guarantees and this test asserts. `old === new` is the bridge's
+   *  The binding layer's `renameSid` walks and writes the document it is called on, so it runs
+   *  on a PROBE document parsed from the current snapshot: the live document is untouched unless
+   *  the whole transaction succeeds. A refusal (an `SbmlValueError` with the `rename` marker)
+   *  propagates before anything is written — the document stays byte-identical and no history
+   *  entry is made, which the binding's check-before-write contract guarantees and the tests
+   *  assert. `old === new` is the binding's
    *  no-op: answered as a clean no-transaction result (the current state, unchanged). */
   async renameSid(oldSid: string, newSid: string, scope?: string): Promise<EditResult> {
     if (oldSid === newSid) {
@@ -1920,7 +1906,7 @@ export class DocumentSession {
     if (current === null) {
       throw new NoDocument('edit.renameSid');
     }
-    // The probe: the rename walks and writes HERE, so a refusal (or a failure to serialise or
+    // The probe: the rename walks and writes HERE, so a refusal (or a failure to serialize or
     // re-parse) leaves the live document and the history untouched.
     const probe = wasm.SbmlDocument.read(current);
     let sites: RenameSite[];
@@ -1943,11 +1929,10 @@ export class DocumentSession {
     return this.commitEditedState(xml, { renameSites: sites });
   }
 
-  /** Declares one of the ten typed packages on the document (task C8 part 2; spec section 8
-   *  F-EDIT "Enable package"): ONE transaction through the helper's `enablePackage` op — the
-   *  library's `activate_package` plus the per-package `required` policy (task B3's finding
-   *  B3-1: arrays/comp/distrib/dyn/multi carry a rule that REQUIRES `"true"`, so the helper
-   *  writes it whatever is requested; the other five honour the request, default `"false"`).
+  /** Declares one of the ten typed packages on the document: ONE transaction through the
+   *  helper's `enablePackage` op — the library's `activate_package` plus the per-package
+   *  `required` policy (arrays/comp/distrib/dyn/multi carry a rule that REQUIRES `"true"`, so the
+   *  helper writes it whatever is requested; the other five honor the request, default `"false"`).
    *  Enabling a package an already-declared one with the same values is a clean no-op: no history
    *  entry, the revision does not move (the dialog disables declared packages, so the path is a
    *  backstop, not the flow). */
@@ -1977,20 +1962,18 @@ export class DocumentSession {
     return this.commitEditedState(envelope.xml, {});
   }
 
-  /** Saves the network view's on-screen node positions into the layout package (task C10.2.1;
-   *  workbench spec section 8 F-NET P2). ONE transaction, one history entry: the helper enables
-   *  the layout package when the document does not declare it and writes/updates the glyphs in
-   *  the SAME `editApply` call — so the enable-and-create of an undeclared document is ONE undo
-   *  (decision D61; the escape-valve rationale is recorded there too). Saving the positions a
-   *  document already stores is a clean no-transaction (the helper's output is byte-identical —
+  /** Saves the network view's on-screen node positions into the layout package. ONE
+   *  transaction, one history entry: the helper enables the layout package when the document
+   *  does not declare it and writes/updates the glyphs in the SAME `editApply` call — so the
+   *  enable-and-create of an undeclared document is ONE undo. Saving the positions a document
+   *  already stores is a clean no-transaction (the helper's output is byte-identical —
    *  the `applyEditTransaction` no-change rule). */
   async saveLayoutPositions(nodes: readonly SaveLayoutNodePosition[]): Promise<EditResult> {
     return this.applyEditTransaction({ op: 'saveLayoutPositions', nodes });
   }
 
-  /** Undo (spec section 4.6): re-parses the previous snapshot. A clean no-op (the current state,
-   *  unchanged) when the history has nothing to undo — undoing past the oldest kept entry is not
-   *  an error (decision D24). */
+  /** Undo: re-parses the previous snapshot. A clean no-op (the current state, unchanged) when
+   *  the history has nothing to undo — undoing past the oldest kept entry is not an error. */
   async undo(): Promise<EditResult> {
     const xml = this.history.undo();
     if (xml === null) {
@@ -2000,7 +1983,7 @@ export class DocumentSession {
     return this.noopHistoryResult();
   }
 
-  /** Redo (spec section 4.6): re-parses the next snapshot; a clean no-op at the redo head. */
+  /** Redo: re-parses the next snapshot; a clean no-op at the redo head. */
   async redo(): Promise<EditResult> {
     const xml = this.history.redo();
     if (xml === null) {
@@ -2010,13 +1993,13 @@ export class DocumentSession {
     return this.noopHistoryResult();
   }
 
-  /** The `history.state` answer (spec section 4.3): the revision plus the history state. */
+  /** The `history.state` answer: the revision plus the history state. */
   historyState(): { revision: number; canUndo: boolean; canRedo: boolean; depth: number } {
     return { revision: this.revision, ...this.history.state() };
   }
 
   /** Re-parses a snapshot into the live session (undo/redo): the node ids change, so the
-   *  registry goes; handles from older revisions resolve by their structural path — the §4.4
+   *  registry goes; handles from older revisions resolve by their structural path — the
    *  fallback the bounded-history unit test exercises. */
   private async reparseSnapshot(xml: string): Promise<void> {
     const wasm = await ensureWasm();
@@ -2031,7 +2014,7 @@ export class DocumentSession {
   }
 
   /* ------------------------------------------------------------------------------------------ */
-  /* Handles (spec section 4.4)                                                                   */
+  /* Handles                                                                                      */
   /* ------------------------------------------------------------------------------------------ */
 
   /** Makes a handle for a live element and registers its node id for the current revision. */
@@ -2087,8 +2070,8 @@ export class DocumentSession {
   }
 
   /** Depth-first search for an element whose `id` or `metaid` matches, the last-resort handle
-   *  fallback of spec section 4.4. The identifier read falls back to namespaced attributes
-   *  (`qual:id`), so package objects are findable by their identifier too (task C1B). */
+   *  fallback. The identifier read falls back to namespaced attributes (`qual:id`), so package
+   *  objects are findable by their identifier too. */
   private findElementById(id: string): XmlElement | null {
     const doc = this.requireDoc();
     const stack: XmlElement[] = [doc.root()];

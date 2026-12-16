@@ -1,15 +1,14 @@
 /**
- * The saving e2e suite (task C4 part 2 acceptance; workbench spec section 8 F-SAVE).
+ * The saving e2e suite.
  *
  * The load-bearing assertions:
  *
- *  - **the round-trip guarantee** (the F-SAVE acceptance criterion): for two fixtures — cholesterol
- *    (notes, 113 annotations, 107 formulas) and the self-authored notes+formula document —
- *    `serialise → save → re-open → serialise` is BYTE-IDENTICAL, and the downloaded file's
- *    content is exactly the first serialisation. The download branch is exercised by stubbing the
- *    File System Access picker away (feature detection at call time), and the download event is
- *    asserted to have fired with the original filename — the advisor's "fallback path tested in
- *    substance" condition;
+ *  - **the round-trip guarantee**: for two fixtures — cholesterol (notes, 113 annotations, 107
+ *    formulas) and the self-authored notes+formula document — `serialize → save → re-open →
+ *    serialize` is BYTE-IDENTICAL, and the downloaded file's content is exactly the first
+ *    serialization. The download branch is exercised by stubbing the File System Access picker
+ *    away (feature detection at call time), and the download event is asserted to have fired with
+ *    the original filename, so the fallback path is tested in substance;
  *  - **the File System Access branch**: a stubbed picker receives the write call with the right
  *    suggested name (the remembered filename) and the exact serialisation; its handle's name then
  *    becomes the suggested name of the next save (save-back continuity);
@@ -54,7 +53,7 @@ async function serialize(page: Page): Promise<string> {
   });
 }
 
-/** The snapshot history's state through the console handle (D26's read-only oracle). */
+/** The snapshot history's state through the console handle (its read-only oracle). */
 async function historyState(page: Page): Promise<{
   revision: number;
   canUndo: boolean;
@@ -163,7 +162,7 @@ const PASTED_XML = `<?xml version="1.0" encoding="UTF-8"?>
   </model>
 </sbml>`;
 
-test.describe('F-SAVE: saving (spec section 8, task C4 part 2)', () => {
+test.describe('saving', () => {
   const roundTrips: Array<{ name: string; path: string }> = [
     {
       name: 'cholesterol (notes, 113 annotations, 107 formulas, 300 issues)',
@@ -243,8 +242,8 @@ test.describe('F-SAVE: saving (spec section 8, task C4 part 2)', () => {
     await openViaPicker(page, resolve(FIXTURES, 'table_export_selfauthored.xml'));
     const first = await serialize(page);
 
-    // The advisor's condition: not merely that the stub was installed — the DOWNLOAD branch
-    // actually ran: a download event fired and its content equals the serialisation.
+    // Not merely that the stub was installed — the DOWNLOAD branch actually ran: a download event
+    // fired and its content equals the serialization.
     const download = await saveAndCaptureDownload(page);
     expect(download.suggestedFilename()).toBe('table_export_selfauthored.xml');
     const path = await download.path();

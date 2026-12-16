@@ -1,24 +1,23 @@
 /**
- * The qual regulatory-graph builder (task C8; workbench spec section 8 F-PKG, qual item: "a
- * regulatory graph, with qualitative species as nodes and transition inputs to outputs as edges,
- * the `sign` shown as arrow or bar heads").
+ * The qual regulatory-graph builder: qualitative species are nodes, transition inputs to outputs
+ * are edges, and the `sign` is shown as an arrow or bar head.
  *
- * PURE and deterministic (the `lib/networkGraph.ts` discipline): it turns the `read.qual` walk
- * into node positions and edge geometry — no DOM, no Cytoscape (decision D39: the qual graph is
- * small and needs no graph computation or canvas interaction, so it renders as plain SVG in the
- * view, the D37 layout-drawing precedent, and Cytoscape stays out of the initial budget).
+ * PURE and deterministic (like `lib/networkGraph.ts`): it turns the `read.qual` walk into node
+ * positions and edge geometry — no DOM, no Cytoscape (the qual graph is small and needs no graph
+ * computation or canvas interaction, so it renders as plain SVG, like the layout drawing, and
+ * Cytoscape stays out of the initial bundle).
  *
- * Counting convention (ARCHITECTURE §4h extension, task C8): one NODE per qualitative species;
- * one EDGE per RESOLVED (transition input × transition output) pair — an input that names no
- * qualitative species of the document, or an output that names one, is COUNTED as unresolved and
- * never drawn (the network graph's honesty rule). A self-referencing pair (an input and an output
+ * Counting convention: one NODE per qualitative species; one EDGE per RESOLVED (transition
+ * input × transition output) pair — an input that names no qualitative species of the document,
+ * or an output that names none, is COUNTED as unresolved and never drawn (as in the network
+ * graph). A self-referencing pair (an input and an output
  * of the same transition naming one species) is a self-loop, drawn as a loop.
  *
- * The layout is a deterministic circle: species in document order around a centre, edges as
- * quadratic Béziers bowed toward the centre (parallel edges between the same pair fan out by
+ * The layout is a deterministic circle: species in document order around a center, edges as
+ * quadratic Béziers bowed toward the center (parallel edges between the same pair fan out by
  * index). The `sign` decides the head the VIEW draws: `positive` → arrowhead, `negative` → bar
  * (T-head), `dual`/`unknown`/absent → a dashed line with a `?` label (the package's own enum is
- * open, so an unknown sign degrades honestly instead of guessing).
+ * open, so an unknown sign degrades instead of guessing).
  */
 
 import type { QualResult, QualSpeciesData } from '../protocol/messages';
@@ -131,7 +130,7 @@ function edgePath(
   const r = QUAL_NODE_RADIUS;
   if (from.id === to.id) {
     // A self-loop: a cubic that leaves and returns to the node, bulging AWAY from the graph
-    // centre (a loop through the centre would be unreadable).
+    // center (a loop through the center would be unreadable).
     const outwardX = from.x === cx && from.y === cy ? 0 : from.x - cx;
     const outwardY = from.y === cy ? -1 : from.y - cy;
     const norm = Math.hypot(outwardX, outwardY) || 1;
@@ -153,7 +152,7 @@ function edgePath(
     const c2 = { x: end.x + ux * reach - px * 18, y: end.y + uy * reach - py * 18 };
     return `M ${round(start.x)} ${round(start.y)} C ${round(c1.x)} ${round(c1.y)}, ${round(c2.x)} ${round(c2.y)}, ${round(end.x)} ${round(end.y)}`;
   }
-  // The control point: the midpoint bowed toward the centre; parallel edges fan out.
+  // The control point: the midpoint bowed toward the center; parallel edges fan out.
   const midX = (from.x + to.x) / 2;
   const midY = (from.y + to.y) / 2;
   const bow = 0.25 + parallelIndex * 0.18;

@@ -1,14 +1,13 @@
 /**
- * The worker's notes editing (task C9 acceptance; workbench spec sections 4.3, 4.6 and 8 F-EDIT
- * "Edit notes (P1)") — the worker half, run against the built wasm module in Node (the
+ * The worker's notes editing — the worker half, run against the built wasm module in Node (the
  * `workerSetMath.test.ts` pattern), so what is pinned here is the code path the UI's worker runs.
  *
- * The load-bearing facts (the advisor's conditions for C9):
+ * The load-bearing facts:
  *
  *  1. **one transaction per edit**: the history grows by exactly one; ONE undo restores the
  *     previous notes BYTE-IDENTICALLY; the redo re-applies;
  *  2. **round-trip fidelity**: notes edit → serialise → re-open → serialise leaves the notes
- *     content byte-stable (the §2 round-trip guarantee extends to edited notes) — the XHTML
+ *     content byte-stable (the round-trip guarantee extends to edited notes) — the XHTML
  *     namespace declaration the helper ensures on `<notes>` is what makes it stable (the
  *     xml-dom writer writes exactly the declarations stored per node);
  *  3. **unqualified source elements land in the XHTML namespace** the content model requires,
@@ -19,7 +18,7 @@
  *  5. **a malformed source is refused** with the parser's message and writes NOTHING;
  *  6. **the stored bytes are never sanitised — rendering is**: a `<script>` in the source is
  *     stored verbatim (the document is the user's) and `sanitizeNotes` strips it at render time
- *     (the section 10.3 policy, pinned here for the editor path).
+ *     (the sanitize-on-render policy, pinned here for the editor path).
  */
 
 import { readFileSync } from 'node:fs';
@@ -64,7 +63,7 @@ const NOTES_DOC = `<sbml xmlns="http://www.sbml.org/sbml/level3/version2/core" l
   </model>
 </sbml>`;
 
-// The structural path convention (C0): every non-root segment is `tagName[index]`, the index
+// The structural path convention: every non-root segment is `tagName[index]`, the index
 // among the parent's element children. The model's children: listOfCompartments[0],
 // listOfSpecies[1], listOfReactions[2].
 const P = {
@@ -79,7 +78,7 @@ async function openDoc(text = NOTES_DOC): Promise<DocumentSession> {
   return session;
 }
 
-describe('the notes editing (task C9, F-EDIT "Edit notes")', () => {
+describe('the notes editing', () => {
   beforeAll(ensureModule);
 
   it('replaces the notes of an object that has them, as exactly ONE transaction', async () => {
@@ -176,7 +175,7 @@ describe('the notes editing (task C9, F-EDIT "Edit notes")', () => {
     expect(session.historyState().depth).toBe(depth); // and no history entry
   });
 
-  it("stores a hostile source verbatim — sanitising is the RENDERER's job (section 10.3)", async () => {
+  it("stores a hostile source verbatim — sanitising is the RENDERER's job", async () => {
     const session = await openDoc();
     const hostile = '<p>hi</p><script>alert(1)</script><img src="http://example.com/x.png"/>';
     await session.setNotes({ path: P.species1 }, hostile);

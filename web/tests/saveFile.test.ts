@@ -1,21 +1,21 @@
 // @vitest-environment jsdom
 
 /**
- * The save-to-disk helpers (task C4 part 2 acceptance; workbench spec section 8 F-SAVE).
+ * The save-to-disk helpers.
  *
  * The load-bearing assertions:
  *
  *  - the filename rules: the remembered name wins (with its extension), anything unnamed saves as
  *    `model.xml`, a name without an XML extension gets `.xml` appended, path separators and
- *    control characters are stripped (the advisor's "filename logic" condition);
+ *    control characters are stripped;
  *  - the once-per-session notice flag lives in sessionStorage and survives within the tab session
- *    (a fresh context — fresh sessionStorage — sees it again; decision D27);
+ *    (a fresh context — fresh sessionStorage — sees it again);
  *  - the feature detection runs at CALL time, so a test can stub `showSaveFilePicker` away;
  *  - the File System Access path writes the bytes through the picker's writable stream and
  *    reports the handle's name; a dismissed picker (AbortError) is a clean `cancelled`; any other
  *    picker failure falls back to the download; with no picker the download branch runs (the
- *    advisor's "fallback path tested in substance" condition — the download is asserted to have
- *    been handed the exact serialisation and name, not merely that the stub was installed).
+ *    download is asserted to have been handed the exact serialization and name, not merely that
+ *    the stub was installed).
  *
  * The download helper itself is mocked: jsdom has no `URL.createObjectURL`, and the e2e suite
  * proves the real anchor-click path in a browser.
@@ -89,7 +89,7 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe('saveFileNameFor (the filename rules, decision D27)', () => {
+describe('saveFileNameFor (the filename rules)', () => {
   it('saves as model.xml when the open path did not remember a name', () => {
     expect(saveFileNameFor(null)).toBe('model.xml');
     expect(saveFileNameFor('')).toBe('model.xml');
@@ -104,7 +104,7 @@ describe('saveFileNameFor (the filename rules, decision D27)', () => {
     expect(saveFileNameFor('Model.XML')).toBe('Model.XML');
   });
 
-  it('appends .xml to a name without an XML extension (the spec: "download as .xml")', () => {
+  it('appends .xml to a name without an XML extension', () => {
     expect(saveFileNameFor('my model')).toBe('my model.xml');
     expect(saveFileNameFor('draft')).toBe('draft.xml');
   });
@@ -117,7 +117,7 @@ describe('saveFileNameFor (the filename rules, decision D27)', () => {
   });
 });
 
-describe('the once-per-session notice flag (sessionStorage, decision D27)', () => {
+describe('the once-per-session notice flag (sessionStorage)', () => {
   it('is unseen at the start of a session and set once acknowledged', () => {
     expect(hasSeenSaveNotice()).toBe(false);
     markSaveNoticeSeen();
@@ -176,8 +176,7 @@ describe('saveDocumentXml (the two write paths)', () => {
     });
     const outcome = await saveDocumentXml('<sbml>bytes</sbml>', 'keep.xml');
     expect(outcome).toEqual({ kind: 'download' });
-    // The advisor's condition: the DOWNLOAD branch actually ran — it was handed the exact
-    // serialisation and name, not merely that the stub was installed.
+    // The DOWNLOAD branch actually ran — it was handed the exact serialization and name, not merely that the stub was installed.
     expect(mockedDownload).toHaveBeenCalledExactlyOnceWith(
       'keep.xml',
       '<sbml>bytes</sbml>',

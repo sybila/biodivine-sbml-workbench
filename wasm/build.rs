@@ -1,11 +1,11 @@
-//! The build script of the app's wasm crate (workbench spec, section 8 F-SHOWCASE, task C9 part
-//! 2): it records the version of `biodivine-lib-sbml` that THIS build resolved, so the
-//! "About this library" page can state the version compiled into the app without hardcoding it.
+//! The build script of the app's wasm crate: it records the version of `biodivine-lib-sbml` that
+//! THIS build resolved, so the "About this library" page can state the version compiled into the
+//! app without hardcoding it.
 //!
 //! The source of truth is the crate's own `Cargo.lock` — cargo's resolved metadata for this exact
 //! build (the same file `cargo metadata` would report). The "About" page's test compares the
 //! exposed constant against the lockfile, so a dependency bump moves the page automatically and a
-//! stale page cannot pass the gate.
+//! stale page cannot pass the tests.
 
 use std::path::Path;
 
@@ -19,7 +19,7 @@ fn main() {
     let lock = std::fs::read_to_string(&lock_path).unwrap_or_else(|error| {
         panic!(
             "cannot read {}: {error} — the build script records the resolved \
-             version of {LIBRARY_NAME} for the About page (workbench spec, section 8 F-SHOWCASE)",
+             version of {LIBRARY_NAME} for the About page",
             lock_path.display()
         )
     });

@@ -1,7 +1,7 @@
 /**
- * The store's validation lifecycle (task C2 acceptance; workbench spec section 8 F-VALIDATE:
- * "Validation runs automatically after open and after each edit transaction, debounced by
- * 400 ms. Results are tagged with the revision they belong to, and stale results are discarded").
+ * The store's validation lifecycle: validation runs automatically after open and after each edit
+ * transaction, debounced by 400 ms; results are tagged with the revision they belong to, and
+ * stale results are discarded.
  *
  * The supervisor is MOCKED (vi.mock) so the test drives the request/response order itself:
  *
@@ -9,10 +9,9 @@
  *    opens inside the window collapse into ONE validation request;
  *  - `validateNow()` (the top bar's button) fires immediately, cancelling the pending debounce;
  *  - the STALE-RESULT DISCIPLINE: a validate response that arrives after the document moved on
- *    (a second open) is DROPPED — the store never shows issues for a revision it has left. This
- *    is the advisor's condition for C2 and the guarantee task C4's edit-triggered validation
- *    builds on;
- *  - `afterEditTransaction()` — the clearly marked hook for task C4 — schedules the debounced
+ *    (a second open) is DROPPED — the store never shows issues for a revision it has left; the
+ *    edit-triggered validation builds on this guarantee;
+ *  - `afterEditTransaction()` — the edit-transaction hook — schedules the debounced
  *    validation exactly like the open path does.
  *
  * The environment is jsdom because the store touches `window` (hash routing) at module scope.
@@ -149,7 +148,7 @@ afterEach(() => {
   vi.clearAllTimers();
 });
 
-describe('the automatic validation (spec section 8 F-VALIDATE)', () => {
+describe('the automatic validation', () => {
   it('is debounced by 400 ms after open — nothing fires early, then exactly one request', async () => {
     await openAndSettle('a.xml');
     expect(pendingCalls('validate')).toHaveLength(0);
@@ -206,7 +205,7 @@ describe('the automatic validation (spec section 8 F-VALIDATE)', () => {
     expect(controls.calls.filter((call) => call.type === 'validate')).toHaveLength(1);
   });
 
-  it('afterEditTransaction() — the task C4 hook — schedules the debounced validation', async () => {
+  it('afterEditTransaction() schedules the debounced validation', async () => {
     await openAndSettle('a.xml');
     await vi.advanceTimersByTimeAsync(VALIDATION_DEBOUNCE_MS);
     respondOk('validate', { revision: 1, issues: [issueAt('20623')] });
@@ -220,7 +219,7 @@ describe('the automatic validation (spec section 8 F-VALIDATE)', () => {
   });
 });
 
-describe('the stale-result discipline (the advisor\\u2019s condition for C2)', () => {
+describe('the stale-result discipline', () => {
   it('drops a validate response that arrives after the document moved on', async () => {
     // Document A opens; its validation is in flight when document B opens.
     await openAndSettle('a.xml');
@@ -264,7 +263,7 @@ describe('the stale-result discipline (the advisor\\u2019s condition for C2)', (
   });
 });
 
-describe('the issues panel selection (task C2)', () => {
+describe('the issues panel selection', () => {
   function withIssues(issues: Issue[]): void {
     useWorkbench.setState({
       document: { fileName: 'a.xml', revision: 1, summary: SUMMARY, saveFileName: null },
@@ -291,7 +290,7 @@ describe('the issues panel selection (task C2)', () => {
     });
     useWorkbench.getState().selectIssue(1);
     expect(useWorkbench.getState().activeIssueIndex).toBe(1);
-    // The @path form (decision D15): the element carries no id.
+    // The @path form: the element carries no id.
     expect(window.location.hash).toBe(
       '#/object/speciesReference/@sbml%2Fmodel%5B0%5D%2FlistOfReactions%5B8%5D%2Freaction%5B51%5D%2FlistOfReactants%5B0%5D%2FspeciesReference%5B0%5D',
     );

@@ -1,8 +1,8 @@
 /**
- * The DOMPurify sanitising test (task C1B acceptance; workbench spec section 10.3: "sanitise all
- * notes XHTML with DOMPurify, allowing no scripts, event handlers or external resources by
- * default"). The malicious-XHTML fixture below is the one the e2e suite also renders (the
- * `<notes>` of species `s1` in `e2e/fixtures/malicious_notes_selfauthored.xml`): the output must
+ * The DOMPurify sanitizing test: all notes XHTML is sanitized with DOMPurify, allowing no
+ * scripts, event handlers or external resources by default. The malicious-XHTML fixture below is
+ * the one the e2e suite also renders (the `<notes>` of species `s1` in
+ * `e2e/fixtures/malicious_notes_selfauthored.xml`): the output must
  * carry no script, no event-handler attribute, no `javascript:` URL and no external resource,
  * while the legitimate content survives.
  *
@@ -25,7 +25,7 @@ const MALICIOUS_XHTML = `<notes xmlns="http://www.w3.org/1999/xhtml">
   <p onclick="window.__xssFired = 4;">event handler paragraph</p>
 </notes>`;
 
-describe('sanitizeNotes (spec section 10.3)', () => {
+describe('sanitizeNotes', () => {
   it('neutralises the malicious fixture: no script, no handler, no javascript: URL', () => {
     const out = sanitizeNotes(MALICIOUS_XHTML);
     expect(out.toLowerCase()).not.toContain('<script');

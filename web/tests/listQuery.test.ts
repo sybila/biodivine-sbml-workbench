@@ -1,5 +1,5 @@
 /**
- * The worker-side group query (task C1B; the advisor's condition: sort and filter run worker-side
+ * The worker-side group query (sort and filter run worker-side
  * through `read.list`'s params, the UI never pulls a whole list into memory). The e2e pins the
  * request count; this test pins the semantics: the free-text filter over id/name/metaid, the
  * sorts (identity fields and attributes), the null-last discipline, and the pagination window.
@@ -62,7 +62,7 @@ function valueResolver(_field: string) {
   return (e: ObjectIndexEntry): SortableValue => (e as { __value?: SortableValue }).__value ?? null;
 }
 
-describe('matchesFilter (the free-text filter over id and name, spec section 8 F-TABLES)', () => {
+describe('matchesFilter (the free-text filter over id and name)', () => {
   it('matches the id, the name and the metaid, case-insensitively', () => {
     expect(matchesFilter(ENTRIES[0]!, 'b')).toBe(true);
     expect(matchesFilter(ENTRIES[0]!, 'BRA')).toBe(true);

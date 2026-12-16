@@ -1,10 +1,9 @@
 /**
- * The privacy audit (task C9 part 2, workbench spec section 10.3: "No analytics or telemetry.
- * No network requests beyond the app's own static assets and the explicit user actions
- * ('Open URL', 'Open from BioModels') when they land").
+ * The privacy audit: no analytics or telemetry, and no network requests beyond the app's own
+ * static assets and the explicit user actions ('Open URL', 'Open from BioModels').
  *
- * This is the REGRESSION GATE for that rule (the advisor's condition: "wired into the test suite
- * so a future regression fails a gate, not a review"): a normal session — load, open an example,
+ * This is the REGRESSION GATE for that rule (a future regression fails a gate, not a review): a
+ * normal session — load, open an example,
  * browse, inspect, edit, undo, open the panels — is recorded request by request, and every
  * request must be the app's own origin (or an app-internal `blob:`/`data:` URL). The two explicit
  * remote-open actions are the sanctioned exceptions and are exercised in `remoteOpen.spec.ts`
@@ -31,7 +30,7 @@ async function openExample(page: Page, testId: string): Promise<void> {
   await page.getByTestId(testId).click();
 }
 
-test.describe('privacy: no network beyond static assets and the explicit opens (spec 10.3)', () => {
+test.describe('privacy: no network beyond static assets and the explicit opens', () => {
   test('a cold load makes no cross-origin request', async ({ page }) => {
     const requests: string[] = [];
     page.on('request', (request) => requests.push(request.url()));

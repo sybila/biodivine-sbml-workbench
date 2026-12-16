@@ -1,17 +1,16 @@
 /**
- * The table CSV export e2e suite (task C4 part 2 acceptance; workbench spec sections 8 F-SAVE and
- * F-TABLES, decision D28).
+ * The table CSV export e2e suite.
  *
  * The load-bearing assertions:
  *
  *  - the export mirrors the table ON SCREEN: the species table of a self-authored fixture whose
- *    names carry commas and double quotes exports with RFC 4180 quoting end-to-end (the
- *    advisor's "filtered view whose rows match the exported content, including at least one row
- *    with a comma/quote" condition);
- *  - the CURRENT FILTER is honoured: filtering the table to one row exports exactly that row;
+ *    names carry commas and double quotes exports with RFC 4180 quoting end-to-end, the
+ *    exported rows matching the filtered view;
+ *  - the CURRENT FILTER is honored: filtering the table to one row exports exactly that row;
  *  - the Export menu's states are honest: "Current table" is disabled with no table mounted, the
- *    graph entries are disabled with a tooltip naming C7, and the validation-report entries wire
- *    C2's export (cholesterol: 300 issues in, 301 CSV lines / issueCount 300 out);
+ *    graph entries are disabled until the network view is mounted, and the validation-report
+ *    entries wire the issue export (cholesterol: 300 issues in, 301 CSV lines / issueCount 300
+ *    out);
  *  - a truncated export (a generated 11 000-species model against the 10 000-row cap) downloads
  *    the capped file AND raises the honest truncation notice — never a silently partial CSV.
  *
@@ -28,7 +27,7 @@ import { RECORDED_CHOLESTEROL_ISSUES as RECORDED } from '../tests/recordedIssueC
 const EXAMPLES = fileURLToPath(new URL('../public/examples', import.meta.url));
 const FIXTURES = fileURLToPath(new URL('./fixtures', import.meta.url));
 const REPO_ROOT = resolve(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
-/** A generated model with 11 000 species — over the 10 000-row export cap (decision D28). */
+/** A generated model with 11 000 species — over the 10 000-row export cap. */
 const TRUNCATION_MODEL = resolve(REPO_ROOT, 'web/test-results/truncation-model.xml');
 
 function collectErrors(page: Page): string[] {
@@ -54,7 +53,7 @@ async function downloadText(page: Page, trigger: () => Promise<void>): Promise<s
   return readFileSync(path as string, 'utf8');
 }
 
-/** The virtualised table renders no rows until its scroll element is measured (the C2 lesson):
+/** The virtualized table renders no rows until its scroll element is measured:
  *  wait for a settled state before counting. */
 async function expectTableSettled(page: Page): Promise<void> {
   const settled = page
@@ -69,7 +68,7 @@ function csvLines(csv: string): string[] {
   return csv.split('\r\n').filter((line) => line.length > 0);
 }
 
-test.describe('F-SAVE: the table CSV export (spec section 8, task C4 part 2)', () => {
+test.describe('the table CSV export', () => {
   test('exports the current table with its filter, quoting commas and quotes per RFC 4180', async ({
     page,
   }) => {
@@ -111,7 +110,7 @@ test.describe('F-SAVE: the table CSV export (spec section 8, task C4 part 2)', (
     expect(errors, `console errors: ${errors.join(' | ')}`).toEqual([]);
   });
 
-  test('the menu states are honest: no table → disabled; graph entries wait for the view; reports wire C2', async ({
+  test('the menu states are honest: no table → disabled; graph entries wait for the view; reports wire the issue export', async ({
     page,
   }) => {
     const errors = collectErrors(page);
@@ -119,10 +118,9 @@ test.describe('F-SAVE: the table CSV export (spec section 8, task C4 part 2)', (
     await openViaPicker(page, resolve(FIXTURES, 'table_export_selfauthored.xml'));
 
     // On the overview no table is mounted: "Current table" is disabled with a reason, and the
-    // graph entries are disabled with their reason — task C7 WIRED them (they export the network
-    // view on screen); without the view mounted they must not promise a file (the C4 part 2
-    // rule). The enabled state is pinned by e2e/network.spec.ts ("the Export menu wires the
-    // graph entries").
+    // graph entries are disabled with their reason: they export the network view on screen, so
+    // without the view mounted they must not promise a file. The enabled state is pinned by
+    // e2e/network.spec.ts ("the Export menu wires the graph entries").
     await page.getByTestId('export-menu').click();
     await expect(page.getByTestId('export-table-csv')).toBeDisabled();
     await expect(page.getByTestId('export-table-csv')).toHaveAttribute(
@@ -172,7 +170,7 @@ test.describe('F-SAVE: the table CSV export (spec section 8, task C4 part 2)', (
   });
 });
 
-test.describe('F-SAVE: the truncated table export (@large)', () => {
+test.describe('the truncated table export (@large)', () => {
   test.beforeAll(() => {
     // Deterministic generator (same arguments, same bytes); regenerate only when missing.
     if (!existsSync(TRUNCATION_MODEL) || statSync(TRUNCATION_MODEL).size < 1024 * 1024) {
@@ -216,7 +214,7 @@ test.describe('F-SAVE: the truncated table export (@large)', () => {
     // Header + exactly the cap's worth of rows — not the full 11 000.
     expect(csvLines(csv)).toHaveLength(10_001);
 
-    // The truncation is surfaced honestly (decision D28): the file is partial and why.
+    // The truncation is surfaced honestly: the file is partial and why.
     const notice = page.getByTestId('export-notice');
     await expect(notice).toContainText('TRUNCATED');
     await expect(notice).toContainText('11000');

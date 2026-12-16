@@ -1,15 +1,14 @@
 /**
- * The notes editor end to end (task C9; workbench spec section 8 F-EDIT "Edit notes (P1)" and
- * section 10.3's sanitising rule).
+ * The notes editor end to end: editing notes, which are always sanitized before rendering.
  *
  * The fixture is the self-authored `inspector_notes_math_selfauthored.xml`: a valid L3V2
- * document whose reaction `r1` carries XHTML notes (and a kinetic law, unused here). The spec
+ * document whose reaction `r1` carries XHTML notes (and a kinetic law, unused here). The suite
  * drives:
  *
- *  1. the read-only rendering (sanitised) and the Edit… affordance;
+ *  1. the read-only rendering (sanitized) and the Edit… affordance;
  *  2. the editor: the textarea prefilled with the `<notes>` CONTENT, the live preview
- *     DOMPurify-sanitised — a hostile source never executes and never renders as markup;
- *  3. Apply = ONE transaction: the serialisation oracle (D26) shows the new notes with the XHTML
+ *     DOMPurify-sanitized — a hostile source never executes and never renders as markup;
+ *  3. Apply = ONE transaction: the serialization oracle shows the new notes with the XHTML
  *     namespace, the history grew by exactly one, and ONE undo restores the previous notes;
  *  4. the add path: a species WITHOUT notes gains them through the same editor.
  *
@@ -72,13 +71,13 @@ async function openFixtureAtReaction(page: Page): Promise<void> {
   await expect(page.getByTestId('inspector-form')).toBeVisible({ timeout: 15_000 });
 }
 
-test('the notes editor replaces the notes in one transaction, sanitised, and undo restores them', async ({
+test('the notes editor replaces the notes in one transaction, sanitized, and undo restores them', async ({
   page,
 }) => {
   const errors = collectErrors(page);
   await openFixtureAtReaction(page);
 
-  // The read-only rendering (sanitised) with the Edit… affordance.
+  // The read-only rendering (sanitized) with the Edit… affordance.
   const notes = page.getByTestId('inspector-notes');
   await expect(notes).toContainText('A simple first-order conversion');
   await page.getByTestId('notes-edit-toggle').click();
@@ -89,7 +88,7 @@ test('the notes editor replaces the notes in one transaction, sanitised, and und
   await expect(source).toHaveValue(/A simple first-order conversion/);
   await expect(source).not.toHaveValue(/<notes/);
 
-  // A hostile source: the live preview is sanitised — no script element, no execution.
+  // A hostile source: the live preview is sanitized — no script element, no execution.
   await source.fill('<p>edited note</p><script>window.__notesXss = 1</script>');
   const preview = page.getByTestId('notes-preview');
   await expect(preview.locator('script')).toHaveCount(0);
@@ -98,8 +97,8 @@ test('the notes editor replaces the notes in one transaction, sanitised, and und
     await page.evaluate(() => (window as unknown as { __notesXss?: number }).__notesXss),
   ).toBeUndefined();
 
-  // Apply: one transaction — the history grows by exactly one, the serialisation carries the new
-  // notes in the XHTML namespace, and the stored bytes are the user's (sanitising is the
+  // Apply: one transaction — the history grows by exactly one, the serialization carries the new
+  // notes in the XHTML namespace, and the stored bytes are the user's (sanitizing is the
   // renderer's job).
   const before = await historyState(page);
   await page.getByTestId('notes-apply').click();
@@ -113,10 +112,10 @@ test('the notes editor replaces the notes in one transaction, sanitised, and und
   expect(xml).toContain('xmlns="http://www.w3.org/1999/xhtml"');
   expect(xml).not.toContain('A simple first-order conversion');
 
-  // The rendering shows the new note, sanitised like always.
+  // The rendering shows the new note, sanitized like always.
   await expect(page.getByTestId('inspector-notes')).toContainText('edited note');
 
-  // ONE undo restores the previous notes (byte-level: the oracle's serialisation returns).
+  // ONE undo restores the previous notes (byte-level: the oracle's serialization returns).
   await page.getByTestId('undo-button').click();
   await expect
     .poll(async () => (await serialize(page)).includes('A simple first-order conversion'), {

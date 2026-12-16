@@ -1,15 +1,14 @@
 // @vitest-environment jsdom
 
 /**
- * The store's persistence and settings wiring (task C9; workbench spec sections 4.6, 8 F-PERSIST
- * and F-SETTINGS). The supervisor is MOCKED (vi.mock) as in `storeValidation.test.ts`, and the
+ * The store's persistence and settings wiring. The supervisor is MOCKED (vi.mock) as in `storeValidation.test.ts`, and the
  * localStore module's backend factories are redirected at an in-memory fake, so the store's own
  * logic is what runs: the autosave debounce, the save-clears-the-record rule, the restore
  * offer/discard, the recent-files recording and the settings' clamping and persistence.
  *
- * The load-bearing facts (the advisor's conditions for C9):
+ * The load-bearing facts:
  *
- *  - the autosave record EQUALS the last good serialisation: it is written from the very
+ *  - the autosave record EQUALS the last good serialization: it is written from the very
  *    `session.serialize` the save path uses, debounced by 2 s after a moved edit;
  *  - a successful save clears the autosave record (the work is saved);
  *  - the restore offer opens EXACTLY the stored snapshot (content equality);
@@ -186,7 +185,7 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe('the autosave (spec section 4.6)', () => {
+describe('the autosave', () => {
   it('writes the last good serialisation, debounced by 2 s, after a moved edit', async () => {
     await openAndSettle('a.xml');
     // Validation OFF keeps this test about the autosave alone (and exercises the setting).
@@ -266,7 +265,7 @@ describe('the autosave (spec section 4.6)', () => {
   });
 });
 
-describe('the recent files (F-PERSIST)', () => {
+describe('the recent files', () => {
   it('an open records the entry and the list refreshes', async () => {
     await openAndSettle('recent.xml');
     await vi.advanceTimersByTimeAsync(0);
@@ -285,7 +284,7 @@ describe('the recent files (F-PERSIST)', () => {
   });
 });
 
-describe('the settings (F-SETTINGS)', () => {
+describe('the settings', () => {
   it('validation OFF schedules no automatic run; the Validate button still can', async () => {
     await openAndSettle('a.xml');
     // Turn the automatic validation off, then edit: no validate request may appear.

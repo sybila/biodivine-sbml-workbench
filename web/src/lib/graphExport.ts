@@ -1,27 +1,26 @@
 /**
- * The network graph's export registry (task C7; workbench spec section 8 F-NET's exports, wired
- * into the C4 part 2 Export menu and the network view's own toolbar).
+ * The network graph's export registry, used by the top bar's Export menu and the network view's
+ * own toolbar.
  *
  * The exporter is registered by the mounted graph component (it owns the Cytoscape instance and
  * the current positions) and cleared on unmount; the Export menu and the store's export actions
- * read it through this module. When no graph is mounted the entries stay DISABLED with an honest
- * tooltip ("open the network view first") — the menu never promises what the app cannot do (the
- * C4 part 2 rule, kept).
+ * read it through this module. When no graph is mounted the entries stay DISABLED with a tooltip
+ * ("open the network view first") — the menu never promises what the app cannot do.
  */
 
 /** What a mounted network graph can export. */
 export interface GraphExporter {
   /** The current view as a standalone SVG document (the same graph, the same positions). */
   exportSvg(): string;
-  /** The current view as a PNG blob (the same SVG, rasterised — decision D38). */
+  /** The current view as a PNG blob (the same SVG, rasterized). */
   exportPng(): Promise<Blob>;
-  /** The honest summary the export file names and the menu tooltip shows. */
+  /** The summary the export file names and the menu tooltip show. */
   summary(): { nodes: number; edges: number };
   /** The CURRENT on-screen position of every mounted graph node, in the graph's model coordinate
    *  space (compound-aware: a child of a compartment compound reports the ABSOLUTE position, the
-   *  same space the stored glyph boxes live in — task C10.2.1, decision D61). The "Save
-   *  positions…" flow reads this: it stores EXACTLY what the canvas shows, never a re-run layout
-   *  (D61's rationale). */
+   *  same space the stored glyph boxes live in). The "Save positions…" flow reads this: it stores
+   *  EXACTLY what the canvas shows, never a re-run layout (a seeded layout is not pixel-stable
+   *  across runs). */
   nodePositions(): Array<{ id: string; x: number; y: number }>;
 }
 

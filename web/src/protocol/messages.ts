@@ -1,44 +1,20 @@
 /**
  * The worker protocol: the typed request/response messages shared by the UI thread and the
- * Web Worker (workbench spec, sections 4.1, 4.3 and 10.3).
+ * Web Worker.
  *
  * Every request carries a `requestId`; every response carries the same `requestId` and either an
  * `ok` result or a typed `error`. Document-changing requests also return the new `revision`
  * number. The UI sends **intent** ("set this attribute"), never XML, except for the explicit
  * raw-XML import of an annotation.
  *
- * Both sides validate at the boundary with these zod schemas (spec section 10.3: no unchecked
- * casts of worker responses). The full message set of spec section 4.3 is defined here; the
- * messages whose implementing task has not landed yet (the notes/rename/package edits of C6–C8
- * and the `read.references` read) are accepted by the schema and answered by the worker
- * with a typed `notImplemented` error, so the protocol surface is complete from C0 on.
- * `read.summary`/`read.manifest`/`read.rules` landed at C0, `read.list`/`read.outline`/
- * `read.search` at C1 (task GC1A), `read.object`/`read.children`/`read.rawXml` — plus the
- * `read.list` filter/sort/columns options and the typed row values — at C1 (task GC1B),
- * `read.math` at C3 (task GC3: the formula tree as JSON, rendered by `web/src/math/`), and the
- * attribute-edit family (`edit.setAttribute`/`clearAttribute`/`create`/`remove`/`duplicate`/
- * `move`) plus the snapshot history (`history.undo`/`redo`/`state`) at C4 part 1 (task GC4A).
- * Task C5 (GC5) added the formula editing: `edit.setMath` (one transaction, like the other
- * edits), the stateless `edit.checkMath` diagnostics (parse-on-keystroke; never a transaction),
- * the `read.mathScope` autocomplete source, and the A3 verdict (`infix`) on `read.math`.
- * Task C6 (GC6) implemented the references bridge family: `read.references` (the A4 bridge's
- * `referencesTo` sites, each with the workbench's `owner` addition) and `edit.renameSid` (ONE
- * transaction; its result carries the `renameSites` the rename acted on). Task C8 (GC8A) added
- * the dedicated package views' reads: `read.qual`/`read.fbc`/`read.groups` (structural walks,
- * decision D39; every value crosses as the stored text). Task C9 (GC9A) implemented the last
- * `notImplemented` stub, `edit.setNotes` (spec section 8 F-EDIT "Edit notes (P1)"); with it every
- * protocol message has an implementation. Task C10.3.1 (GC10.3.1) added the annotation-editing
- * family (spec section 8 F-EDIT "Edit annotations (P2)"): `edit.setAnnotation` (the raw-annotation
- * swap — ONE transaction, well-formedness gated BEFORE anything moves) and
- * `edit.annotationQualifier` (add/remove one `bqbiol:`/`bqmodel:` statement); `read.object`
- * carries `indexInParent`/`siblingCount` for the inspector's reordering controls, and `edit.move`
- * answers the moved element's NEW structural path so the selection survives a reorder.
+ * Both sides validate at the boundary with these zod schemas: no unchecked casts of worker
+ * responses.
  */
 
 import { z } from 'zod';
 
 /* -------------------------------------------------------------------------------------------- */
-/* Handles (spec section 4.4)                                                                     */
+/* Handles                                                                                        */
 /* -------------------------------------------------------------------------------------------- */
 
 /**
@@ -60,7 +36,7 @@ export type Handle = z.infer<typeof handleSchema>;
 /* Result payloads                                                                                */
 /* -------------------------------------------------------------------------------------------- */
 
-/** One declared package, as `SbmlDocument.packages()` reports it (spec section 5.3). */
+/** One declared package, as `SbmlDocument.packages()` reports it. */
 export const packageSchema = z.object({
   name: z.string(),
   prefix: z.string(),
@@ -70,7 +46,7 @@ export const packageSchema = z.object({
 });
 export type PackageInfo = z.infer<typeof packageSchema>;
 
-/** The model summary (spec section 8, F-OVERVIEW; the C0 subset). */
+/** The model summary. */
 export const summarySchema = z.object({
   level: z.number().nullable(),
   version: z.number().nullable(),
@@ -82,7 +58,7 @@ export const summarySchema = z.object({
 export type Summary = z.infer<typeof summarySchema>;
 
 /**
- * One validation issue (spec sections 4.3 and 8, F-VALIDATE), each with a handle to its element.
+ * One validation issue, each with a handle to its element.
  * `kind` is `"spec"` (a rule of the SBML specification) or `"lint"` (a library diagnostic);
  * `severity` is `"error"`, `"warning"` or `"info"` — the spellings the binding layer states.
  */
@@ -98,7 +74,7 @@ export const issueSchema = z.object({
 });
 export type Issue = z.infer<typeof issueSchema>;
 
-/** One entry of the rule table (spec section 5.3, `RuleInfo`). */
+/** One entry of the rule table (`RuleInfo`). */
 export const ruleInfoSchema = z.object({
   id: z.string(),
   kind: z.string(),
@@ -134,8 +110,7 @@ export const validateResultSchema = z.object({
   issues: z.array(issueSchema),
 });
 
-/** The result of `read.manifest` (the section 5.5 schema; validated structurally, deeply typed
- *  by the tasks that consume it). */
+/** The result of `read.manifest` (validated structurally, deeply typed by its consumers). */
 export const manifestResultSchema = z.object({
   manifest: z.array(z.record(z.string(), z.unknown())),
 });
@@ -146,7 +121,7 @@ export const rulesResultSchema = z.object({
 });
 
 /* -------------------------------------------------------------------------------------------- */
-/* The navigator reads (task C1): the document outline, a page of one component group, and the
+/* The navigator reads: the document outline, a page of one component group, and the
 /* identifier search. All three are derived from the document's structure by the pure module
 /* `src/lib/outline.ts`, which the worker runs on the wasm element tree; the unit test
 /* `tests/outlineCounts.test.ts` pins its counts against the library's typed list lengths.       */
@@ -167,7 +142,7 @@ export type OutlineGroup = z.infer<typeof outlineGroupSchema>;
 
 /** How a namespace declaration on the document root classifies: the SBML core, a package the
  *  library types, a package it deliberately leaves untyped (render, spatial), or anything else
- *  ("not modelled" — the honest badge of spec section 7.1). */
+ *  ("not modelled"). */
 export const DECLARATION_KINDS = ['core', 'typed', 'untyped', 'unknown'] as const;
 export const namespaceDeclSchema = z.object({
   /** The namespace prefix; the empty string for the default `xmlns`. */
@@ -182,11 +157,11 @@ export type NamespaceDecl = z.infer<typeof namespaceDeclSchema>;
 
 /** One RDF statement of the model annotation: a qualifier element whose child carries an
  *  `rdf:resource`. `about` is the `rdf:about` of the nearest enclosing `Description`, when there
- *  is one. The UI turns these into the qualifier → URI lists of spec section 8 F-INSPECT. */
+ *  is one. The UI turns these into the inspector's qualifier → URI lists. */
 export const rdfStatementSchema = z.object({
   qualifier: z.string(),
   /** The namespace URI of the qualifier element — what tells `bqbiol:isDescribedBy` from
-   *  `bqmodel:isAbout` and plain RDF apart (task C1B). */
+   *  `bqmodel:isAbout` and plain RDF apart. */
   namespaceUri: z.string(),
   resource: z.string(),
   about: z.string().nullable(),
@@ -202,7 +177,7 @@ export const modelMetaSchema = z.object({
 export type ModelMeta = z.infer<typeof modelMetaSchema>;
 
 /** The result of `read.outline`: everything the navigator and the overview dashboard need in one
- *  round trip (spec sections 7.1 and 8 F-OVERVIEW). */
+ *  round trip. */
 export const outlineResultSchema = z.object({
   revision: z.number().int().nonnegative(),
   /** The `<model>` element's identity, or `null` when the document resolves no model — the
@@ -213,19 +188,19 @@ export const outlineResultSchema = z.object({
   /** The namespace declarations found on the document root (the `xmlns:` scan of the original
    *  text, plus the namespaced attributes of the live root), each classified. */
   declarations: z.array(namespaceDeclSchema),
-  /** The `<notes>` subtree of the model as XML text, or `null`. The UI sanitises it with
-   *  DOMPurify before rendering (spec section 10.3). */
+  /** The `<notes>` subtree of the model as XML text, or `null`. The UI sanitizes it with
+   *  DOMPurify before rendering. */
   notesXml: z.string().nullable(),
   rdfStatements: z.array(rdfStatementSchema),
   /** The text-valued terms of the model annotation (`dc:creator`, `dc:date`, ...): the
-   *  creators and dates of spec section 8 F-OVERVIEW "when present". */
+   *  creators and dates the overview shows when present. */
   annotationTexts: z.array(z.object({ term: z.string(), text: z.string() })),
 });
 export type OutlineResult = z.infer<typeof outlineResultSchema>;
 
 /* -------------------------------------------------------------------------------------------- */
-/* Typed attribute values (task C1B: the inspector form and the table cells, spec section 8
-/* F-INSPECT / F-TABLES). The worker reads each requested attribute through the generated
+/* Typed attribute values (the inspector form and the table cells). The worker reads each
+/* requested attribute through the generated
 /* wrapper's typed getter; a malformed value makes that getter throw the binding layer's
 /* `SbmlValueError`, which becomes the `malformed` state — one broken value breaks exactly one
 /* cell or field, never the rest of the row or object (the "read a broken document" showcase).   */
@@ -252,7 +227,7 @@ export const attributeValueSchema = z.discriminatedUnion('state', [
 ]);
 export type AttributeValueRead = z.infer<typeof attributeValueSchema>;
 
-/** One `speciesReference` of a reaction (the equation data of spec section 8 F-TABLES). */
+/** One `speciesReference` of a reaction (the equation column's data). */
 export const speciesRefSchema = z.object({
   species: z.string().nullable(),
   stoichiometry: z.number().nullable(),
@@ -268,14 +243,14 @@ export const reactionEquationSchema = z.object({
 });
 export type ReactionEquationData = z.infer<typeof reactionEquationSchema>;
 
-/** The A3 bridge's verdict on a formula's lossless editability as text (task A3,
- *  `MathNode.toInfix`): `text` is the libSBML Level 3 formula syntax rendering;
+/** The binding layer's verdict on a formula's lossless editability as text
+ *  (`MathNode.toInfix`): `text` is the libSBML Level 3 formula syntax rendering;
  *  `losslesslyEditable` says whether parsing `text` back rebuilds a tree structurally equal to
  *  the stored one; `marker` is the opaque marker the printer substitutes for a construct with no
  *  text form; `offenders` are the minimal subtrees the loss lives in, each the subtree's raw XML
  *  (`xml` — ready for the raw-XML view) and whether the printer replaced it with the marker
  *  (`opaque`). The workbench's infix editor opens exactly when `losslesslyEditable` is true;
- *  otherwise it offers the raw-XML view with the explanation (spec section 8 F-MATH). */
+ *  otherwise it offers the raw-XML view with the explanation. */
 export const infixVerdictSchema = z.object({
   text: z.string(),
   losslesslyEditable: z.boolean(),
@@ -289,8 +264,8 @@ export const infixVerdictSchema = z.object({
 });
 export type InfixVerdict = z.infer<typeof infixVerdictSchema>;
 
-/** One row of a component group: an item element with its identity and a handle (spec section
- *  4.4). `tables` (task C1B) pages through these; the navigator's search returns the same shape. */
+/** One row of a component group: an item element with its identity and a handle. `tables`
+ *  pages through these; the navigator's search returns the same shape. */
 export const listRowSchema = z.object({
   index: z.number().int().nonnegative(),
   /** The item's element name (`species`, `reaction`, ...). */
@@ -301,28 +276,27 @@ export const listRowSchema = z.object({
   listName: z.string(),
   path: z.string(),
   handle: handleSchema,
-  /** The typed read of the attribute columns the page was asked for (spec section 4.4: one
-   *  request per page — the values travel with the row, never in N+1 follow-ups). Only present
+  /** The typed read of the attribute columns the page was asked for (one request per page —
+   *  the values travel with the row, never in N+1 follow-ups). Only present
    *  when the request asked for `columns`. Keys are the column names the request used: manifest
    *  attribute names, or the special `mathXml` column. */
   values: z.record(z.string(), attributeValueSchema).optional(),
-  /** The equation data of a reaction row (spec section 8 F-TABLES: the equation column). Only
+  /** The equation data of a reaction row (the equation column). Only
    *  present for rows of a reaction list; the UI renders it with `lib/reactionEquation.ts`. */
   equation: reactionEquationSchema.optional(),
   /** The `<math>` subtree of the reaction's kinetic law, as XML text: the stored source. The
    *  table's rate-law column shows the INFIX rendering (`rateLawInfix` below) by default and
-   *  keeps this source reachable through the `math (stored)` column and the raw-XML views
-   *  (task GHGAPS, gap GAP-1); `null` when the reaction has no kinetic law. Only present for
+   *  keeps this source reachable through the `math (stored)` column and the raw-XML views;
+   *  `null` when the reaction has no kinetic law. Only present for
    *  rows of a reaction list. */
   rateLawXml: z.string().nullable().optional(),
-  /** The A3 bridge's verdict on the kinetic law's formula (task GHGAPS, gap GAP-1; spec section
-   *  8 F-TABLES: "a rate law column in infix"): `text` is the libSBML Level 3 formula-syntax
-   *  rendering the rate-law column shows; `losslesslyEditable: false` marks a formula the column
-   *  flags honestly (the text carries the printer's opaque marker, and the offenders name the
-   *  lossy subtrees — the stored MathML stays reachable). `null` when the reaction has no
-   *  kinetic law OR its `<math>` is outside the subset the library models (no text form exists;
+  /** The binding layer's verdict on the kinetic law's formula: `text` is the libSBML Level 3
+   *  formula-syntax rendering the rate-law column shows; `losslesslyEditable: false` marks a
+   *  formula the column flags (the text carries the printer's opaque marker, and the offenders
+   *  name the lossy subtrees — the stored MathML stays reachable). `null` when the reaction has
+   *  no kinetic law OR its `<math>` is outside the subset the library models (no text form exists;
    *  the cell falls back to the stored `rateLawXml`). Computed WORKER-SIDE inside the same
-   *  one-request-per-page batch (spec section 4.4). Only present for rows of a reaction list. */
+   *  one-request-per-page batch. Only present for rows of a reaction list. */
   rateLawInfix: infixVerdictSchema.nullable().optional(),
 });
 export type ListRow = z.infer<typeof listRowSchema>;
@@ -336,7 +310,7 @@ export const listResultSchema = z.object({
 });
 export type ListResult = z.infer<typeof listResultSchema>;
 
-/** One search match (spec section 7.1: fuzzy search by id, name or metaid). */
+/** One search match (fuzzy search by id, name or metaid). */
 export const searchMatchSchema = z.object({
   listName: z.string().nullable(),
   kind: z.string(),
@@ -358,11 +332,11 @@ export const searchResultSchema = z.object({
 export type SearchResult = z.infer<typeof searchResultSchema>;
 
 /* -------------------------------------------------------------------------------------------- */
-/* The inspector reads (task C1B): `read.object`, `read.children`, `read.rawXml`                  */
+/* The inspector reads: `read.object`, `read.children`, `read.rawXml`                             */
 /* -------------------------------------------------------------------------------------------- */
 
-/** One raw attribute of an element, with its typed read (spec section 8 F-INSPECT: malformed
- *  values shown raw with a red marker and the parse error). `namespaceUri` is the empty string
+/** One raw attribute of an element, with its typed read (the inspector shows a malformed value
+ *  raw with a red marker and the parse error). `namespaceUri` is the empty string
  *  for core attributes; package attributes (`qual:id`, ...) carry their package namespace. */
 export const objectAttributeSchema = z.object({
   name: z.string(),
@@ -373,7 +347,7 @@ export const objectAttributeSchema = z.object({
 export type ObjectAttribute = z.infer<typeof objectAttributeSchema>;
 
 /** One MathML field of an object: a `<math>` element below a named child (`kineticLaw.math`,
- *  `rateRule.math`, ...). Task C3 renders the field typeset: the inspector addresses it with the
+ *  `rateRule.math`, ...). The inspector renders the field typeset and addresses it with the
  *  object's own path plus the field name (`read.math`), which walks to the field's `<math>`;
  *  `xml` is the stored subtree, the fallback view's source. */
 export const mathFieldSchema = z.object({
@@ -382,16 +356,16 @@ export const mathFieldSchema = z.object({
 });
 export type MathField = z.infer<typeof mathFieldSchema>;
 
-/** One node of a formula tree, as JSON (the result of `read.math`, task C3).
+/** One node of a formula tree, as JSON (the result of `read.math`).
  *
- *  The shape mirrors the A1 `MathNode` wrapper: `kind` is the element name the node describes —
+ *  The shape mirrors the `MathNode` wrapper: `kind` is the element name the node describes —
  *  for an operator or a constant node it IS the operator/constant name as the document spells it
  *  (`plus`, `pi`, ...), which is why the node carries no separate operator field. The leaf payload
  *  fields (`ci`, `cn`, `cnType`, `cnUnits`, `csymbol`, `csymbolUrl`) are `null` on every node but
  *  the matching kind. `label` is the workbench's own addition: the `name` of the model object the
  *  `ci` refers to, when there is one (the renderer shows it in the "labels by name" mode).
- *  `cnUnits` is the unparsed `sbml:units` attribute text (the wrapper has no units accessor —
- *  API-FINDINGS C3-1), read off the raw element by the worker. */
+ *  `cnUnits` is the unparsed `sbml:units` attribute text, read off the raw element by the
+ *  worker. */
 export interface MathJsonNode {
   kind: string;
   ci: string | null;
@@ -419,10 +393,10 @@ export const mathNodeJsonSchema: z.ZodType<MathJsonNode> = z.lazy(() =>
   }),
 );
 
-/** The result of `edit.checkMath` (task C5): the formula-syntax check behind the infix editor's
+/** The result of `edit.checkMath`: the formula-syntax check behind the infix editor's
  *  parse-on-keystroke. `errors` are the parser's findings — `{start, end, message}` with the
- *  spans in UTF-16 code-unit offsets into the checked text (the A3 bridge's conversion, so they
- *  slice the editor's string directly) — empty when the text parses. `tree` is the parsed
+ *  spans in UTF-16 code-unit offsets into the checked text (so they slice the editor's string
+ *  directly) — empty when the text parses. `tree` is the parsed
  *  formula as the same JSON tree `read.math` answers (the editor's live preview), or `null` when
  *  the text does not parse OR parses to something the typeset renderer cannot show faithfully
  *  (the editor then says so instead of rendering wrong math; the Apply decision rests on
@@ -439,10 +413,9 @@ export const mathCheckResultSchema = z.object({
 });
 export type MathCheckResult = z.infer<typeof mathCheckResultSchema>;
 
-/** The result of `read.mathScope` (task C5): the identifiers the infix editor's autocomplete
- *  offers — derived worker-side from the object index (never hardcoded), plus the kinetic law's
- *  own local parameters when the target addresses one (spec section 8 F-MATH: "autocomplete of
- *  identifiers in scope"). */
+/** The result of `read.mathScope`: the identifiers the infix editor's autocomplete offers —
+ *  derived worker-side from the object index (never hardcoded), plus the kinetic law's own local
+ *  parameters when the target addresses one. */
 export const mathScopeResultSchema = z.object({
   revision: z.number().int().nonnegative(),
   identifiers: z.array(
@@ -465,12 +438,12 @@ export const mathScopeResultSchema = z.object({
 });
 export type MathScopeResult = z.infer<typeof mathScopeResultSchema>;
 
-/** The result of `read.math` (task C3, spec section 8 F-MATH).
+/** The result of `read.math`.
  *
  *  `representable` is the worker's verdict on whether the formula tree stays inside the constructs
  *  the renderer can typeset: a `<math>` outside the MathML subset the library models, or a subtree
  *  containing `semantics`/`annotation`/`annotation-xml` (no typeset form) or an element outside the
- *  subset (e.g. `gcd`), answers `false` with the honest `reason` and a `null` tree — the UI then
+ *  subset (e.g. `gcd`), answers `false` with the `reason` and a `null` tree — the UI then
  *  shows the raw XML with the explanation instead of rendering wrong math. `xml` always carries
  *  the stored subtree, so the fallback view needs no second request. */
 export const mathResultSchema = z.object({
@@ -480,9 +453,9 @@ export const mathResultSchema = z.object({
   reason: z.string().nullable(),
   xml: z.string(),
   tree: mathNodeJsonSchema.nullable(),
-  // Task C5: the A3 bridge's verdict on the same formula (or null when the `<math>` element is
+  // The binding layer's infix verdict on the same formula (or null when the `<math>` element is
   // outside the subset the library models). Independent of `representable`: a `rational` number
-  // literal is losslessly editable as text while the C3 renderer cannot typeset it.
+  // literal is losslessly editable as text while the renderer cannot typeset it.
   infix: infixVerdictSchema.nullable(),
 });
 export type MathResult = z.infer<typeof mathResultSchema>;
@@ -496,7 +469,7 @@ export const objectChildListSchema = z.object({
 });
 export type ObjectChildList = z.infer<typeof objectChildListSchema>;
 
-/** The annotation of one element (spec section 8 F-INSPECT): the RDF statements of the
+/** The annotation of one element: the RDF statements of the
  *  `bqbiol:*`/`bqmodel:*` qualifiers as qualifier → resource pairs, the text-valued terms
  *  (`dc:creator`, ...), and the raw `<annotation>` XML for everything else. */
 export const objectAnnotationSchema = z.object({
@@ -506,11 +479,9 @@ export const objectAnnotationSchema = z.object({
 });
 export type ObjectAnnotation = z.infer<typeof objectAnnotationSchema>;
 
-/** The result of `read.object`: the inspector's single-request source (spec section 8
- *  F-INSPECT). */
-/** One reference row of a reaction's reactant/product/modifier side (task GHGAPS, gap GAP-3;
- *  workbench spec section 8 F-EDIT: "Reaction editor (P1): add and remove reactants, products and
- *  modifiers with species pickers and stoichiometry"). Every value is the STORED document text:
+/** One reference row of a reaction's reactant/product/modifier side (the reaction editor adds
+ *  and removes them with species pickers and edits their stoichiometry). Every value is the
+ *  STORED document text:
  *  `species` and `stoichiometry` as written (a missing `stoichiometry` is SBML's default of 1,
  *  `constant` is required by L3V2 rule 21116 and the create path writes `false`), and `path`
  *  addresses the reference element for the edit surface (`edit.setAttribute` / `edit.remove` by
@@ -524,8 +495,8 @@ export const reactionRefSchema = z.object({
 });
 export type ReactionRefInfo = z.infer<typeof reactionRefSchema>;
 
-/** The three reference sides of a reaction element, as `read.object` carries them for reactions
- *  (task GHGAPS, gap GAP-3). A side's items are in document order. */
+/** The three reference sides of a reaction element, as `read.object` carries them for reactions.
+ *  A side's items are in document order. */
 export const reactionSidesSchema = z.object({
   reactants: z.array(reactionRefSchema),
   products: z.array(reactionRefSchema),
@@ -533,6 +504,7 @@ export const reactionSidesSchema = z.object({
 });
 export type ReactionSidesData = z.infer<typeof reactionSidesSchema>;
 
+/** The result of `read.object`: the inspector's single-request source. */
 export const objectResultSchema = z.object({
   revision: z.number().int().nonnegative(),
   /** The element's local name (`species`, `rateRule`, ...). */
@@ -541,9 +513,8 @@ export const objectResultSchema = z.object({
    *  path addressed outside a list). */
   listName: z.string().nullable(),
   /** The element's position among its parent's element children, and how many element children
-   *  the parent has (task C10.3.1, spec section 8 F-EDIT P2 "Reorder within a list"): the
-   *  inspector's up/down controls address the parent list through them — one transaction per
-   *  move, undoable. Declared here (zod strips unknown keys — the C6 lesson) because the
+   *  the parent has: the inspector's up/down controls address the parent list through them —
+   *  one transaction per move, undoable. Declared here (zod strips unknown keys) because the
    *  inspector cannot derive the sibling count from the path alone. */
   indexInParent: z.number().int().nonnegative(),
   siblingCount: z.number().int().nonnegative(),
@@ -551,16 +522,15 @@ export const objectResultSchema = z.object({
   id: z.string().nullable(),
   name: z.string().nullable(),
   metaid: z.string().nullable(),
-  /** The `sboTerm` attribute (spec section 8 F-INSPECT: the id, with a bundled label the UI
-   *  looks up in its static table). */
+  /** The `sboTerm` attribute (the id; the UI looks up a bundled label in its static table). */
   sboTerm: z.string().nullable(),
   attributes: z.array(objectAttributeSchema),
   mathFields: z.array(mathFieldSchema),
   notesXml: z.string().nullable(),
   annotation: objectAnnotationSchema,
   childLists: z.array(objectChildListSchema),
-  /** The reaction's reactant/product/modifier reference sides (task GHGAPS, gap GAP-3; spec
-   *  section 8 F-EDIT "Reaction editor"). Present ONLY for elements of kind `reaction`: the
+  /** The reaction's reactant/product/modifier reference sides. Present ONLY for elements of
+   *  kind `reaction`: the
    *  inspector's reaction-reference section renders it (the typed form, the pickers and the
    *  stoichiometry editing go through the generic edit surface addressed by each reference's
    *  `path`). Absent for every other kind. */
@@ -578,8 +548,8 @@ export const childElementSchema = z.object({
 });
 export type ChildElement = z.infer<typeof childElementSchema>;
 
-/** The result of `read.children`: the direct children of an element and its `listOf*` containers
- *  (spec section 4.3). */
+/** The result of `read.children`: the direct children of an element and its `listOf*`
+ *  containers. */
 export const childrenResultSchema = z.object({
   revision: z.number().int().nonnegative(),
   children: z.array(childElementSchema),
@@ -596,12 +566,12 @@ export const rawXmlResultSchema = z.object({
 export type RawXmlResult = z.infer<typeof rawXmlResultSchema>;
 
 /* -------------------------------------------------------------------------------------------- */
-/* The layout package read (task C7; spec section 8 F-PKG layout + F-NET "Use model layout")    */
+/* The layout package read                                                                        */
 /* -------------------------------------------------------------------------------------------- */
 
 /** A point of the layout coordinate system (`<position>`, `<start>`, `<end>`, `<basePoint1>`,
- *  `<basePoint2>`). The coordinate convention is recorded in decision D37: the values cross as
- *  stored — the workbench renders them in an SVG-native (y-down) space, which is how the stored
+ *  `<basePoint2>`). The values cross as stored — the workbench renders them in an SVG-native
+ *  (y-down) space, which is how the stored
  *  layout is consumed. `null` when the attribute is absent or unreadable (a malformed value never
  *  fails the whole read; the drawing skips what it cannot place). */
 export const layoutPointSchema = z.object({
@@ -682,10 +652,10 @@ export const storedLayoutSchema = z.object({
 });
 export type StoredLayout = z.infer<typeof storedLayoutSchema>;
 
-/** The result of `read.layout` (task C7): every `<layout>` of the document's
+/** The result of `read.layout`: every `<layout>` of the document's
  *  `<listOfLayouts>`. `present` is `false` when the document declares no layout content at all
- *  (the network view then offers only the automatic layout, and the layout-drawing view says so
- *  honestly). The read is a structural walk (decision D36): it answers for every document, the
+ *  (the network view then offers only the automatic layout, and the layout-drawing view says
+ *  so). The read is a structural walk: it answers for every document, the
  *  glyph references crossing as stored strings. */
 export const layoutResultSchema = z.object({
   revision: z.number().int().nonnegative(),
@@ -695,12 +665,11 @@ export const layoutResultSchema = z.object({
 export type LayoutResult = z.infer<typeof layoutResultSchema>;
 
 /* -------------------------------------------------------------------------------------------- */
-/* The package reads (task C8; spec section 8 F-PKG's dedicated views: qual, fbc, groups).      */
-/* Each is a structural walk (decision D39, extending D36 — `lib/qualWalk.ts`,                 */
-/* `lib/fbcWalk.ts`, `lib/groupsWalk.ts`), answered as plain JSON. EVERY value crosses as the   */
-/* STORED TEXT (`null` when absent): the views parse what they can display and show what they   */
-/* cannot raw with a marker (the C1B malformed-value pattern), so a malformed document renders  */
-/* the view with the broken value visible instead of breaking it (spec §1).                     */
+/* The package reads of the dedicated views (qual, fbc, groups, comp, multi). Each is a         */
+/* structural walk (`lib/qualWalk.ts`, `lib/fbcWalk.ts`, `lib/groupsWalk.ts`, ...), answered as */
+/* plain JSON. EVERY value crosses as the STORED TEXT (`null` when absent): the views parse     */
+/* what they can display and show what they cannot raw with a marker, so a malformed document   */
+/* renders the view with the broken value visible instead of breaking it.                       */
 /* -------------------------------------------------------------------------------------------- */
 
 /** One `<qual:qualitativeSpecies>` — `maxLevel`/`initialLevel`/`constant` cross as stored text. */
@@ -757,8 +726,8 @@ export const qualTransitionSchema = z.object({
 });
 export type QualTransitionData = z.infer<typeof qualTransitionSchema>;
 
-/** The result of `read.qual` (task C8): the qual content of the document's model. `present` is
- *  `false` when the model carries no qual lists at all (an honest fact, never an error). */
+/** The result of `read.qual`: the qual content of the document's model. `present` is
+ *  `false` when the model carries no qual lists at all (a fact, never an error). */
 export const qualResultSchema = z.object({
   revision: z.number().int().nonnegative(),
   present: z.boolean(),
@@ -839,7 +808,7 @@ export const fbcSpeciesSchema = z.object({
 });
 export type FbcSpeciesData = z.infer<typeof fbcSpeciesSchema>;
 
-/** The result of `read.fbc` (task C8): the fbc content of the document's model. `present` is
+/** The result of `read.fbc`: the fbc content of the document's model. `present` is
  *  `false` when the model carries no fbc content at all. */
 export const fbcResultSchema = z.object({
   revision: z.number().int().nonnegative(),
@@ -856,7 +825,7 @@ export type FbcResult = z.infer<typeof fbcResultSchema>;
 /** What a member reference resolved to: `clickable` is `false` for a resolved-but-not-an-object
  *  target (a `groups:id`-carrying `listOfMembers` has no object route). */
 export const groupsResolvedRefSchema = z.object({
-  /** The target's `id`; `null` for an id-less object (the rules — the D15 `@path` form). */
+  /** The target's `id`; `null` for an id-less object (rules, which route by `@path`). */
   id: z.string().nullable(),
   kind: z.string().nullable(),
   path: z.string().nullable(),
@@ -885,7 +854,7 @@ export const groupsGroupSchema = z.object({
 });
 export type GroupsGroupData = z.infer<typeof groupsGroupSchema>;
 
-/** The result of `read.groups` (task C8): every `<groups:group>` of the model. `present` is
+/** The result of `read.groups`: every `<groups:group>` of the model. `present` is
  *  `false` when the model carries no `listOfGroups` at all. */
 export const groupsResultSchema = z.object({
   revision: z.number().int().nonnegative(),
@@ -894,10 +863,10 @@ export const groupsResultSchema = z.object({
 });
 export type GroupsResult = z.infer<typeof groupsResultSchema>;
 
-/* --- The comp package (task C8 part 2; spec section 8 F-PKG comp item) ------------------------ */
+/* --- The comp package ------------------------------------------------------------------------- */
 
 /** One `<comp:port>` of a model definition, with the object it exposes resolved inside the
- *  definition (the D15 `@path` route form's payload). Mirrors `lib/compWalk.ts`. */
+ *  definition (the `@path` route form's payload). Mirrors `lib/compWalk.ts`. */
 export const compPortSchema = z.object({
   id: z.string().nullable(),
   idRef: z.string().nullable(),
@@ -956,8 +925,8 @@ export const compReplacementSchema = z.object({
   targetName: z.string().nullable(),
 });
 export type CompReplacementData = z.infer<typeof compReplacementSchema>;
-/** The result of `read.comp` (task C8 part 2). `present` is `false` when the document carries no
- *  comp content at all — an honest fact, never an error. */
+/** The result of `read.comp`. `present` is `false` when the document carries no
+ *  comp content at all — a fact, never an error. */
 export const compResultSchema = z.object({
   revision: z.number().int().nonnegative(),
   present: z.boolean(),
@@ -968,7 +937,7 @@ export const compResultSchema = z.object({
 });
 export type CompResult = z.infer<typeof compResultSchema>;
 
-/* --- The multi package (task C10.2.2; spec section 8 F-PKG multi item) ------------------------ */
+/* --- The multi package ------------------------------------------------------------------------ */
 
 /** One `<multi:possibleSpeciesFeatureValue>` of a feature type. Mirrors `lib/multiWalk.ts`. */
 export const multiPossibleValueSchema = z.object({
@@ -1044,7 +1013,7 @@ export const multiFeatureValueSchema = z.object({
 export type MultiFeatureValueData = z.infer<typeof multiFeatureValueSchema>;
 
 /** One node of a species' feature tree (recursive: a subList nests features). Mirrors
- *  `lib/multiWalk.ts::MultiFeatureNodeData` — every field declared (the C6 lesson: zod strips
+ *  `lib/multiWalk.ts::MultiFeatureNodeData` — every field declared (zod strips
  *  unknown keys, so an undeclared field would silently vanish at the boundary). The recursive
  *  annotation follows the `geneAssociationSchema` pattern (a locally declared type + `z.lazy`). */
 export interface MultiFeatureNodeJson {
@@ -1126,8 +1095,8 @@ export const multiCiAnnotationSchema = z.object({
 });
 export type MultiCiAnnotationData = z.infer<typeof multiCiAnnotationSchema>;
 
-/** The result of `read.multi` (task C10.2.2). `present` is `false` when the model carries no
- *  multi content at all — an honest fact, never an error. */
+/** The result of `read.multi`. `present` is `false` when the model carries no
+ *  multi content at all — a fact, never an error. */
 export const multiResultSchema = z.object({
   revision: z.number().int().nonnegative(),
   present: z.boolean(),
@@ -1138,7 +1107,7 @@ export const multiResultSchema = z.object({
 });
 export type MultiResult = z.infer<typeof multiResultSchema>;
 
-/* --- The untyped packages (task C8 part 2; spec section 8 F-PKG render/spatial, section 1.2) -- */
+/* --- The untyped packages (render, spatial) --------------------------------------------------- */
 
 /** One element of an untyped package, with its raw XML (the raw-XML section's content). */
 export const unmodelledElementSchema = z.object({
@@ -1146,9 +1115,9 @@ export const unmodelledElementSchema = z.object({
   name: z.string(),
   xml: z.string(),
 });
-/** The result of `read.unmodelledPackage` (task C8 part 2). `declared` is the declaration fact
- *  (the outline's classification agrees); `elements` is empty for a document that declares the
- *  package but carries no content in it — the honest empty state. */
+/** The result of `read.unmodelledPackage`. `declared` is the declaration fact (the outline's
+ *  classification agrees); `elements` is empty for a document that declares the package but
+ *  carries no content in it. */
 export const unmodelledResultSchema = z.object({
   revision: z.number().int().nonnegative(),
   package: z.enum(['render', 'spatial']),
@@ -1159,8 +1128,7 @@ export const unmodelledResultSchema = z.object({
 });
 export type UnmodelledResult = z.infer<typeof unmodelledResultSchema>;
 
-/** The result of `history.state`: the history's state plus the revision it belongs to (task C4
- *  part 1; the C0 stub carried no revision). */
+/** The result of `history.state`: the history's state plus the revision it belongs to. */
 export const historyStateResultSchema = z.object({
   revision: z.number().int().nonnegative(),
   canUndo: z.boolean(),
@@ -1169,24 +1137,24 @@ export const historyStateResultSchema = z.object({
 });
 
 /* -------------------------------------------------------------------------------------------- */
-/* The document comparison (task C10.1.1; spec section 8 F-DIFF, P2). The comparison is a        */
-/* STATELESS request: the worker parses the comparison text into a temporary document, extracts  */
-/* a structured object index (decision D56), diffs it against a read-only index of the live     */
-/* document and frees the temporary one. The live document's revision, selection and history    */
-/* never move (the invariant test pins serialisation + revision + history depth).               */
+/* The document comparison. The comparison is a STATELESS request: the worker parses the        */
+/* comparison text into a temporary document, extracts a structured object index, diffs it      */
+/* against a read-only index of the live document and frees the temporary one. The live         */
+/* document's revision, selection and history never move (the invariant test pins               */
+/* serialization + revision + history depth).                                                   */
 /* -------------------------------------------------------------------------------------------- */
 
 /** One side of a compared object's identity, as the diff table shows it. `ordinal`/`groupSize`
  *  disambiguate duplicate ids: the occurrence index (0-based) of this entry among the entries of
- *  its component group that share its match key, and how many share it on this side (1 = unique;
- *  decision D57). */
+ *  its component group that share its match key, and how many share it on this side
+ *  (1 = unique). */
 export const diffEntrySchema = z.object({
   listName: z.string().nullable(),
   kind: z.string(),
   id: z.string().nullable(),
   name: z.string().nullable(),
   metaid: z.string().nullable(),
-  /** The structural path (spec section 4.4) — the match key of an id-less object (D57). */
+  /** The structural path — the match key of an id-less object. */
   path: z.string(),
   ordinal: z.number().int().nonnegative(),
   groupSize: z.number().int().positive(),
@@ -1197,7 +1165,7 @@ export type DiffEntry = z.infer<typeof diffEntrySchema>;
 
 /** One side of an attribute-level difference: the stored text and its typed read (the
  *  ok/malformed/untyped states of `attributeValueSchema` — a malformed value shows its raw text
- *  and the parse error, honestly), or `null` when the attribute is absent on that side. */
+ *  and the parse error), or `null` when the attribute is absent on that side. */
 export const diffAttributeValueSchema = z.object({
   raw: z.string(),
   typed: attributeValueSchema,
@@ -1224,8 +1192,8 @@ export const diffObjectChangeSchema = z.object({
 });
 export type DiffObjectChange = z.infer<typeof diffObjectChangeSchema>;
 
-/** One side's document facts, as the diff view's header shows them (the honest framing: level
- *  and version differences are facts to see, never an error). */
+/** One side's document facts, as the diff view's header shows them (level and version
+ *  differences are facts to see, never an error). */
 export const diffDocFactsSchema = z.object({
   modelId: z.string().nullable(),
   modelName: z.string().nullable(),
@@ -1236,7 +1204,7 @@ export const diffDocFactsSchema = z.object({
 });
 export type DiffDocFacts = z.infer<typeof diffDocFactsSchema>;
 
-/** One duplicate-id report (decision D57): an `id` that occurs more than once within one
+/** One duplicate-id report: an `id` that occurs more than once within one
  *  component group on at least one side. The diff paired the occurrences POSITIONALLY (in
  *  document order); the view says so instead of pretending the pairing is meaningful. */
 export const diffDuplicateIdSchema = z.object({
@@ -1248,7 +1216,7 @@ export const diffDuplicateIdSchema = z.object({
 });
 export type DiffDuplicateId = z.infer<typeof diffDuplicateIdSchema>;
 
-/** The result of `diff.compare` (spec section 8 F-DIFF): the added/removed/changed tables of
+/** The result of `diff.compare`: the added/removed/changed tables of
  *  matched objects with attribute-level differences, plus the duplicate-id reports. */
 export const diffResultSchema = z.object({
   left: diffDocFactsSchema,
@@ -1264,7 +1232,7 @@ export type DiffResult = z.infer<typeof diffResultSchema>;
 export const closeResultSchema = z.object({});
 
 /* -------------------------------------------------------------------------------------------- */
-/* Requests (spec section 4.3, the full set)                                                     */
+/* Requests                                                                                       */
 /* -------------------------------------------------------------------------------------------- */
 
 const requestId = z.string().min(1);
@@ -1292,11 +1260,10 @@ export const sessionCloseSchema = z.object({
 /** Read family. */
 export const readSummarySchema = z.object({ requestId, type: z.literal('read.summary') });
 /**
- * `read.list`: one page of one component group (spec section 4.3). The table (spec section 8
- * F-TABLES) fetches each page in exactly ONE such request — the filter and the sort run
- * worker-side (the advisor's condition: the UI never pulls a whole list into memory to sort or
- * filter), and the requested `columns` travel with the rows as typed values (spec section 4.4:
- * no N+1 follow-ups). `sort.by` is `index` (document order), `id`, `name`, `metaid`, or the XML
+ * `read.list`: one page of one component group. The table fetches each page in exactly ONE such
+ * request — the filter and the sort run worker-side (the UI never pulls a whole list into memory
+ * to sort or filter), and the requested `columns` travel with the rows as typed values (no N+1
+ * follow-ups). `sort.by` is `index` (document order), `id`, `name`, `metaid`, or the XML
  * name of an attribute of the group's class (the worker reads it typed, worker-side).
  */
 export const readListSchema = z.object({
@@ -1319,14 +1286,14 @@ export const readListSchema = z.object({
     .optional(),
 });
 /**
- * `read.object`: everything the inspector's typed form needs for one element (spec section 8
- * F-INSPECT), in one request. The element is addressed by handle, by structural path (the
- * selection routes of decision D8 carry a path for objects with no `id` — the rules,
- * API-FINDINGS C1-4), or by `id`/`metaid` (a cold load of an object URL). The worker requires at
+ * `read.object`: everything the inspector's typed form needs for one element, in one request.
+ * The element is addressed by handle, by structural path (the selection routes carry a path for
+ * objects with no `id`, such as rules), or by `id`/`metaid` (a cold load of an object URL). The
+ * worker requires at
  * least one address (the schema stays a plain object so the discriminated union keeps working).
  */
 /** The options of a `read.list` request: the page window, the worker-side sort and filter, and
- *  the attribute columns whose typed values the rows carry (spec sections 4.3 and 4.4). */
+ *  the attribute columns whose typed values the rows carry. */
 export type ReadListOptions = NonNullable<z.infer<typeof readListSchema>['options']>;
 
 export const readObjectSchema = z.object({
@@ -1352,21 +1319,19 @@ export const readRawXmlSchema = z.object({
 export const readMathSchema = z.object({
   requestId,
   type: z.literal('read.math'),
-  // Addressed like `read.rawXml` (task C3): a handle or a structural path of the OBJECT that
+  // Addressed like `read.rawXml`: a handle or a structural path of the OBJECT that
   // carries the formula; `field` names the `<math>` below it (`math`, `kineticLaw.math`, ...).
   handle: handleSchema.optional(),
   path: z.string().optional(),
   field: z.string(),
 });
-/** `read.references` (spec section 4.3 `references(sid)`; task C6): every site of the open
- *  document that refers to the identifier `sid` — the A4 bridge's `referencesTo` answer, each
- *  site validated against {@link referenceSiteSchema} at the worker's boundary and carrying the
- *  workbench's `owner` (the nearest indexed object at or above the site). Sid-only by design:
- *  spec section 4.3 defines the read as `references(sid)`, and the inspector's "Used by", the
- *  rename preview and the safe delete all address an object by its `id`. (The bridge's metaid
- *  pair stays unbound until a task needs it — recorded in the GC6 TASK-LOG block.) A cost note
- *  from task A4: the scan walks the model once per call — under a millisecond on the 320 KB
- *  fixture, but a USER-ACTION read, never per keystroke. */
+/** `read.references`: every site of the open document that refers to the identifier `sid` —
+ *  the binding layer's `referencesTo` answer, each site validated against
+ *  {@link referenceSiteSchema} at the worker's boundary and carrying the workbench's `owner`
+ *  (the nearest indexed object at or above the site). Sid-only by design: the inspector's
+ *  "Used by", the rename preview and the safe delete all address an object by its `id`. The
+ *  scan walks the model once per call — under a millisecond on the 320 KB fixture, but a
+ *  USER-ACTION read, never per keystroke. */
 export const readReferencesSchema = z.object({
   requestId,
   type: z.literal('read.references'),
@@ -1378,8 +1343,8 @@ export const readReferencesSchema = z.object({
 });
 export const readManifestSchema = z.object({ requestId, type: z.literal('read.manifest') });
 export const readRulesSchema = z.object({ requestId, type: z.literal('read.rules') });
-/** The compiled-in library identity (task C9 part 2, spec section 8 F-SHOWCASE: the About page
- *  states "the version compiled into the app … from the build, not hardcoded"). The worker reads
+/** The compiled-in library identity (the About page states the version compiled into the app,
+ *  never a hardcoded one). The worker reads
  *  it from the wasm module, whose `build.rs` baked the version out of `Cargo.lock` — cargo's own
  *  resolved metadata for this build. */
 export const readLibraryInfoSchema = z.object({
@@ -1393,7 +1358,7 @@ export const libraryInfoResultSchema = z.object({
   libraryVersion: z.string(),
 });
 export type LibraryInfoResult = z.infer<typeof libraryInfoResultSchema>;
-/** The autocomplete scope of the infix editor (task C5): the identifiers in scope for a formula
+/** The autocomplete scope of the infix editor: the identifiers in scope for a formula
  *  at `handle`/`path` — the model's species, parameters, compartments, reactions and function
  *  definitions (from the object index, never hardcoded), plus the kinetic law's own local
  *  parameters when the target is a reaction (or a kinetic law) with them. */
@@ -1404,31 +1369,31 @@ export const readMathScopeSchema = z.object({
   path: z.string().optional(),
 });
 
-/** `read.layout` (task C7; spec section 8 F-PKG layout + F-NET "Use model layout"): the stored
+/** `read.layout`: the stored
  *  layout of the document — every `<layout>` of its `<listOfLayouts>`, glyphs with their bounding
  *  boxes, reference glyphs and curves, as plain JSON. The network view reads it to place nodes at
  *  the stored glyph positions; the layout-drawing view renders it faithfully. */
 export const readLayoutSchema = z.object({ requestId, type: z.literal('read.layout') });
 
-/** The package reads of task C8 (spec section 8 F-PKG's dedicated views). Each is a structural
- *  walk answered as plain JSON (decision D39); `read.groups`' member resolution runs worker-side
+/** The package reads of the dedicated views. Each is a structural walk answered as plain JSON;
+ *  `read.groups`' member resolution runs worker-side
  *  against the object index, so the UI never re-derives it. */
 export const readQualSchema = z.object({ requestId, type: z.literal('read.qual') });
 export const readFbcSchema = z.object({ requestId, type: z.literal('read.fbc') });
 export const readGroupsSchema = z.object({ requestId, type: z.literal('read.groups') });
-/** `read.comp` (task C8 part 2; spec section 8 F-PKG comp item): the comp content of the document
- *  as a structural walk (decision D39) — model definitions with their ports, external model
+/** `read.comp`: the comp content of the document as a structural walk — model definitions with
+ *  their ports, external model
  *  definitions, submodels with their deletions, and every replacement site with its references
  *  resolved structurally (`lib/compWalk.ts`). */
 export const readCompSchema = z.object({ requestId, type: z.literal('read.comp') });
-/** `read.multi` (task C10.2.2; spec section 8 F-PKG multi item): the multi content of the document
- *  as a structural walk (decision D39 extended by D63) — species types with their instances,
+/** `read.multi`: the multi content of the document as a structural walk — species types with
+ *  their instances,
  *  component indexes, in-type bonds and feature types (with possible values), the species feature
  *  trees and outward binding sites, the compartment type annotations and the ci annotations of the
- *  package's MathML extension (`lib/multiWalk.ts`). Message 41. */
+ *  package's MathML extension (`lib/multiWalk.ts`). */
 export const readMultiSchema = z.object({ requestId, type: z.literal('read.multi') });
-/** `read.unmodelledPackage` (task C8 part 2; spec section 8 F-PKG render/spatial items and
- *  section 1.2): the raw-XML content of one of the two untyped packages — its declaration, the
+/** `read.unmodelledPackage`: the raw-XML content of one of the two untyped packages (render,
+ *  spatial) — its declaration, the
  *  root's package attributes and every element in its namespace (`lib/unmodelledWalk.ts`). */
 export const readUnmodelledPackageSchema = z.object({
   requestId,
@@ -1436,7 +1401,7 @@ export const readUnmodelledPackageSchema = z.object({
   pkg: z.enum(['render', 'spatial']),
 });
 
-/** The navigator reads (task C1): the document outline, and the identifier search. */
+/** The navigator reads: the document outline, and the identifier search. */
 export const readOutlineSchema = z.object({ requestId, type: z.literal('read.outline') });
 export const readSearchSchema = z.object({
   requestId,
@@ -1445,9 +1410,9 @@ export const readSearchSchema = z.object({
   limit: z.number().int().positive().optional(),
 });
 
-/** `diff.compare` (task C10.1.1; spec section 8 F-DIFF, P2): the STATELESS document comparison.
+/** `diff.compare`: the STATELESS document comparison.
  *  The worker parses `text` into a TEMPORARY document, extracts a structured object index, diffs
- *  it against a read-only index of the live document and frees the temporary one (decision D56).
+ *  it against a read-only index of the live document and frees the temporary one.
  *  It is not a transaction: the live document's revision, selection, history and autosave never
  *  move, and the comparison document never reaches the IndexedDB stores or the console handle.
  *  A comparison text that is not well-formed XML or not readable SBML answers the binding
@@ -1461,15 +1426,15 @@ export const diffCompareSchema = z.object({
 /** Validate family. */
 export const validateSchema = z.object({ requestId, type: z.literal('validate') });
 
-/** Edit family (task C4 part 1 implements these; C0 answered `notImplemented`).
+/** Edit family.
  *
  *  The address of an edit target is a handle OR a structural path (the inspector holds the
  *  object's `path` from `read.object`; the tables hold handles). The worker requires at least one
  *  (the dispatch checks it, like `read.object` — the schema stays a plain object so the
  *  discriminated union keeps working).
  *
- *  **One request is one transaction** (spec section 4.6): the worker applies it to the document
- *  through a single `editApply` call, pushes the new serialisation onto the snapshot history and
+ *  **One request is one transaction**: the worker applies it to the document
+ *  through a single `editApply` call, pushes the new serialization onto the snapshot history and
  *  answers with the new revision plus the history state. A `create` that carries a reaction with
  *  its reactants (`items`) is ONE transaction and ONE history entry. */
 export const editCreateItemSchema: z.ZodType<EditCreateItem> = z.lazy(() =>
@@ -1506,10 +1471,10 @@ export const editSetAttributeSchema = z.object({
   path: z.string().optional(),
   name: z.string(),
   value: z.string(),
-  /** The attribute's namespace URI (task C8 part 2): the `namespaceUri` the raw attribute read
+  /** The attribute's namespace URI: the `namespaceUri` the raw attribute read
    *  reported. Absent or empty = an unqualified attribute (the core spelling). A namespaced
    *  attribute (`fbc:charge`, `qual:compartment`, ...) is written in the binding the document
-   *  gives that URI; a URI the document does not bind in scope is an honest refusal. */
+   *  gives that URI; a URI the document does not bind in scope is refused. */
   ns: z.string().optional(),
 });
 export const editClearAttributeSchema = z.object({
@@ -1518,7 +1483,7 @@ export const editClearAttributeSchema = z.object({
   handle: handleSchema.optional(),
   path: z.string().optional(),
   name: z.string(),
-  /** The attribute's namespace URI (task C8 part 2), as on `edit.setAttribute`. */
+  /** The attribute's namespace URI, as on `edit.setAttribute`. */
   ns: z.string().optional(),
 });
 export const editCreateSchema = z.object({
@@ -1535,7 +1500,7 @@ export const editCreateSchema = z.object({
   namespaceUri: z.string().nullable().optional(),
   initial: z.record(z.string(), z.string()).optional(),
   /** The structured children of the new element (a reaction's reactants, its kinetic law): they
-   *  are created in the SAME transaction (spec section 4.6: one history entry). */
+   *  are created in the SAME transaction (one history entry). */
   items: z.array(editCreateItemSchema).optional(),
 });
 export const editRemoveSchema = z.object({
@@ -1557,8 +1522,8 @@ export const editMoveSchema = z.object({
   path: z.string().optional(),
   newIndex: z.number().int().nonnegative(),
 });
-/** Replaces (or creates) a formula site's `<math>` with the tree the infix text denotes (task
- *  C5, spec section 8 F-MATH: the editor's "Apply" commits EXACTLY ONE transaction). Addressed
+/** Replaces (or creates) a formula site's `<math>` with the tree the infix text denotes (the
+ *  editor's "Apply" commits EXACTLY ONE transaction). Addressed
  *  like the other edits — handle OR structural path of the OBJECT — plus the field name the
  *  object's `mathFields` carry: `math` (a rule, an initial assignment, a constraint, a trigger or
  *  a kinetic law addressed directly), `kineticLaw.math` (a reaction; the `<kineticLaw>` is
@@ -1572,7 +1537,7 @@ export const editSetMathSchema = z.object({
   field: z.string(),
   infixText: z.string(),
 });
-/** Parses formula text for the infix editor's diagnostics (task C5). NOT a transaction: the
+/** Parses formula text for the infix editor's diagnostics. NOT a transaction: the
  *  worker answers the parser's findings (spans in UTF-16 offsets) and the parsed tree for the
  *  live preview; the document does not move and no history entry is made. The editor calls it
  *  debounced on each keystroke; "Apply" is the separate {@link editSetMathSchema} transaction. */
@@ -1581,13 +1546,13 @@ export const editCheckMathSchema = z.object({
   type: z.literal('edit.checkMath'),
   infixText: z.string(),
 });
-/** Replaces (or creates) an element's `<notes>` content with the XHTML source (task C9, spec
- *  section 8 F-EDIT "Edit notes (P1)"): ONE transaction, one history entry. Addressed like the
+/** Replaces (or creates) an element's `<notes>` content with the XHTML source: ONE
+ *  transaction, one history entry. Addressed like the
  *  other edits — handle OR structural path of the OBJECT. The source is the XHTML the textarea
  *  holds (the `<notes>` CONTENT, the wrapper excluded — the worker's helper parses it as a
  *  fragment and puts unqualified elements in the XHTML namespace the content model requires);
- *  an empty source clears the notes. The UI renders the result with DOMPurify (section 10.3) —
- *  sanitising happens at RENDER time, never on the stored bytes. */
+ *  an empty source clears the notes. The UI renders the result with DOMPurify —
+ *  sanitizing happens at RENDER time, never on the stored bytes. */
 export const editSetNotesSchema = z.object({
   requestId,
   type: z.literal('edit.setNotes'),
@@ -1595,17 +1560,16 @@ export const editSetNotesSchema = z.object({
   path: z.string().optional(),
   xhtml: z.string(),
 });
-/** Swaps the object's whole `<annotation>` element for the source element the request carries
- *  (task C10.3.1, spec section 8 F-EDIT "Edit annotations (P2): edit raw annotation XML as an
- *  advanced option"): ONE transaction, one history entry. Addressed like the other edits —
+/** Swaps the object's whole `<annotation>` element for the source element the request carries:
+ *  ONE transaction, one history entry. Addressed like the other edits —
  *  handle OR structural path of the OBJECT (the helper finds or creates its `<annotation>`). The
  *  source is the FULL `<annotation>` element as the raw view shows it (the textarea starts from
  *  it); the worker parses it BEFORE anything is touched, so a source that is not well-formed XML
  *  is a clean `valueError` with the parser's message and NOTHING moves (no history entry, no
- *  revision move, no half-applied swap — the advisor's condition, pinned by
- *  `tests/annotationEdits.test.ts`). An empty source REMOVES the annotation (the notes'
+ *  revision move, no half-applied swap — pinned by `tests/annotationEdits.test.ts`). An empty
+ *  source REMOVES the annotation (the notes'
  *  semantics); with no annotation and an empty source nothing moves (no-transaction). The swap
- *  preserves position and the namespace declarations the subtree uses (the C9 lesson: the writer
+ *  preserves position and the namespace declarations the subtree uses (the writer
  *  stores declarations per node, so the helper re-binds every URI the source uses that is not in
  *  scope at the insertion point). */
 export const editSetAnnotationSchema = z.object({
@@ -1617,15 +1581,14 @@ export const editSetAnnotationSchema = z.object({
   xml: z.string(),
 });
 /** Adds or removes ONE qualifier statement (`bqbiol:*`/`bqmodel:*` by URI) on the object's
- *  annotation (task C10.3.1, spec section 8 F-EDIT "Edit annotations (P2): add or remove
- *  qualifier URIs"): ONE transaction, one history entry. `add` writes the `qualifier → resource`
+ *  annotation: ONE transaction, one history entry. `add` writes the `qualifier → resource`
  *  statement, reusing the existing RDF structure (the qualifier property, its `rdf:Bag`) and
  *  creating what is missing (`rdf:RDF`, `rdf:Description`, the property, the `rdf:li`); adding a
  *  statement that is already present is a clean no-transaction. `remove` detaches the `rdf:li`
  *  carrying `resource` (or the whole qualifier property when `resource` is absent) and prunes the
  *  RDF containers the removal emptied; removing what is not there is a clean no-transaction.
- *  Namespaced writes use the prefix the document already binds for the URI when it has one (the
- *  C8B lesson). The UI offers the two qualifier namespaces (`lib/annotations.ts` labels). */
+ *  Namespaced writes use the prefix the document already binds for the URI when it has one. The
+ *  UI offers the two qualifier namespaces (`lib/annotations.ts` labels). */
 export const editAnnotationQualifierSchema = z.object({
   requestId,
   type: z.literal('edit.annotationQualifier'),
@@ -1642,14 +1605,14 @@ export const editAnnotationQualifierSchema = z.object({
    *  the qualifier should go (absent = the whole property). */
   resource: z.string().optional(),
 });
-/** Renames one identifier everywhere (task C6, spec section 8 F-EDIT "Rename identifier with
- *  refactoring"): ONE transaction — the A4 bridge's `renameSid` changes the declaration and
+/** Renames one identifier everywhere: ONE transaction — the binding layer's `renameSid` changes
+ *  the declaration and
  *  every reference (including the MathML `<ci>` texts) in a single walk, and the result carries
  *  the sites it acted on (`renameSites`; `rewritten: false` marks the comp chain references the
  *  v1 scope lists but does not write). A refusal is a typed `valueError` whose `detail` carries
- *  the A4 bridge's marker `{ rename: { kind, value, message } }` — `kind` one of
+ *  the binding layer's marker `{ rename: { kind, value, message } }` — `kind` one of
  *  `invalidNewId` / `alreadyTaken` / `unknown`; the dialog branches on the marker ALONE, never on
- *  the message. A refusal wrote nothing (the bridge checks before it writes): the document stays
+ *  the message. A refusal wrote nothing (the binding checks before it writes): the document stays
  *  byte-identical and no history entry is made. */
 export const editRenameSidSchema = z.object({
   requestId,
@@ -1660,43 +1623,42 @@ export const editRenameSidSchema = z.object({
    *  namespace of the `comp` model definition that contains it, or the main model. */
   scope: z.string().optional(),
 });
-/** Declares one of the ten typed packages on the document (task C8 part 2; spec section 8
- *  F-EDIT "Enable package"): ONE transaction — the helper calls the library's `activate_package`
+/** Declares one of the ten typed packages on the document: ONE transaction — the helper calls
+ *  the library's `activate_package`
  *  (which declares the conventional prefix and sets `<prefix>:required`, keeping an existing
- *  `"true"`), then corrects `required` per the package's rule (task B3's finding B3-1): the five
+ *  `"true"`), then corrects `required` per the package's rule: the five
  *  packages whose rule REQUIRES `"true"` — arrays-10203, comp-20212, distrib-20103, dyn-10203,
  *  multi-20103 — always get `"true"` whatever is requested; fbc, qual, groups, layout and req
- *  honour the request and default to `"false"`. Enabling a package an already-declared one with
+ *  honor the request and default to `"false"`. Enabling a package an already-declared one with
  *  the same values is a clean no-op (no history entry). The untyped packages (render, spatial)
  *  carry no typed content to enable; the refusal names that. */
 export const editEnablePackageSchema = z.object({
   requestId,
   type: z.literal('edit.enablePackage'),
   pkg: z.string(),
-  /** The `required` value to write for the packages that allow either (task C8 part 2). Ignored
+  /** The `required` value to write for the packages that allow either. Ignored
    *  for the five whose rule requires `"true"` — the helper writes `"true"` for them. */
   required: z.boolean().optional(),
 });
-/** Saves the network view's ON-SCREEN node positions into the layout package (task C10.2.1;
- *  workbench spec section 8 F-NET P2 "Saving positions back into the layout package"): ONE
+/** Saves the network view's ON-SCREEN node positions into the layout package: ONE
  *  transaction, one history entry — the helper (`wasm/src/edit.rs`'s `saveLayoutPositions` op)
  *  enables the layout package when the document does not declare it, finds or creates
  *  `<listOfLayouts>` → `<layout>` → `<dimensions>` + the glyph lists, then updates the glyph of
  *  every node that has one and creates the glyphs of the nodes that do not.
  *
- *  The positions are the graph's node centres EXACTLY AS SHOWN (decision D61: the save never
- *  re-runs a layout — fcose's seed-42 determinism is not pixel stability). The helper stores each
- *  centre as `centre − extent/2` of the glyph's stored (or default) bounding box — the exact
- *  inverse of the read side's `boxCenter` mapping (`lib/modelLayout.ts`, decision D37's
- *  convention, y down in both spaces) — so re-reading the document places every saved node where
- *  it is on screen. Dragging a compartment compound moves its children in the graph, and their
- *  new positions ride the same payload: the compartment glyph AND the child glyphs are updated
- *  together (D61 records the choice — no silent divergence). */
+ *  The positions are the graph's node centers EXACTLY AS SHOWN (the save never re-runs a
+ *  layout — fcose's seed-42 determinism is not pixel stability). The helper stores each center
+ *  as `center − extent/2` of the glyph's stored (or default) bounding box — the exact inverse of
+ *  the read side's `boxCenter` mapping (`lib/modelLayout.ts`, y down in both spaces) — so
+ *  re-reading the document places every saved node where it is on screen. Dragging a
+ *  compartment compound moves its children in the graph, and their new positions ride the same
+ *  payload: the compartment glyph AND the child glyphs are updated together, so the stored
+ *  layout never diverges from the screen. */
 export const editSaveLayoutSchema = z.object({
   requestId,
   type: z.literal('edit.saveLayoutPositions'),
   /** One entry per graph node whose position is stored: the node's kind (the three graph kinds),
-   *  the model identifier it references (an SId), and the centre position in the graph's
+   *  the model identifier it references (an SId), and the center position in the graph's
    *  coordinate space. */
   nodes: z
     .array(
@@ -1710,18 +1672,17 @@ export const editSaveLayoutSchema = z.object({
     .min(1),
 });
 
-/** One entry of the `edit.saveLayoutPositions` payload (task C10.2.1). */
+/** One entry of the `edit.saveLayoutPositions` payload. */
 export type SaveLayoutNodePosition = z.infer<typeof editSaveLayoutSchema>['nodes'][number];
 
 /* -------------------------------------------------------------------------------------------- */
-/* The references bridge (task A4; the workbench's window on the library's `references` module,   */
-/* task C6: the inspector's "Used by", the rename refactoring and the safe delete's              */
-/* dangling-reference listing — workbench spec sections 6.2 and 8 F-EDIT / F-INSPECT).            */
+/* The references read: the workbench's window on the library's `references` module (the        */
+/* inspector's "Used by", the rename refactoring and the safe delete's dangling-reference        */
+/* listing).                                                                                     */
 /*                                                                                               */
-/* The bridge answers PLAIN JS objects (a class instance cannot ride inside one — the binding    */
-/* layer's exported classes implement no `JsCast`; workbench spec section 4.4). The worker       */
-/* validates every site against these schemas at its own boundary too (spec section 10.3: no     */
-/* unchecked casts anywhere).                                                                    */
+/* The binding layer answers PLAIN JS objects (a class instance cannot ride inside one — its     */
+/* exported classes implement no `JsCast`). The worker validates every site against these       */
+/* schemas at its own boundary too: no unchecked casts anywhere.                                 */
 /* -------------------------------------------------------------------------------------------- */
 
 /** One REFERENCE site (`referencesTo`): an element whose reference attribute spells the
@@ -1739,8 +1700,8 @@ export const referenceSiteSchema = z.object({
   attribute: z.string().nullable(),
   attributeNamespace: z.string().nullable(),
   refKind: z.enum(['SId', 'UnitSId', 'MetaId']).nullable(),
-  /** The structural path of the CARRYING element (spec section 4.4; package elements are
-   *  qualified — `qual:transition[3]` — and the TS path parser accepts them since task C6). */
+  /** The structural path of the CARRYING element (package elements are qualified —
+   *  `qual:transition[3]` — and the TS path parser accepts them). */
   path: z.string(),
   nodeId: z.string(),
   /** The value as the document writes it (the referenced identifier). */
@@ -1757,7 +1718,7 @@ export const referenceSiteSchema = z.object({
 });
 export type ReferenceSite = z.infer<typeof referenceSiteSchema>;
 
-/** The result of `read.references` (spec section 4.3 `references(sid)`). */
+/** The result of `read.references`. */
 export const referencesResultSchema = z.object({
   revision: z.number().int().nonnegative(),
   sites: z.array(referenceSiteSchema),
@@ -1765,7 +1726,7 @@ export const referencesResultSchema = z.object({
 
 /** One RENAME site (`renameSid`): what the rename acted on. `rewritten: false` marks the comp
  *  chain reference the v1 rename LISTS but does not write (its value resolves in a submodel's
- *  namespace) — its `new` equals its `old` (the library's contract, fixed in A4): the UI shows
+ *  namespace) — its `new` equals its `old` (the library's contract): the UI shows
  *  it as "not rewritten (v1 scope)", never as a change. */
 export const renameSiteSchema = z.object({
   kind: z.enum(['declaration', 'attribute', 'mathIdentifier']),
@@ -1780,7 +1741,7 @@ export const renameSiteSchema = z.object({
 });
 export type RenameSite = z.infer<typeof renameSiteSchema>;
 
-/** The A4 bridge's refusal marker on a thrown `SbmlValueError` (task A4): the rename dialog
+/** The binding layer's refusal marker on a thrown `SbmlValueError`: the rename dialog
  *  branches on `kind` ALONE — it never parses the message (the `message` is the identifier type's
  *  syntax explanation, present for `invalidNewId` only). */
 export const RENAME_REFUSAL_KINDS = ['invalidNewId', 'alreadyTaken', 'unknown'] as const;
@@ -1791,10 +1752,10 @@ export const renameRefusalSchema = z.object({
 });
 export type RenameRefusal = z.infer<typeof renameRefusalSchema>;
 
-/** The result of every implemented edit request and of undo/redo (spec section 4.6): the new
+/** The result of every implemented edit request and of undo/redo: the new
  *  revision, the history state after the transaction, and — for `create`/`duplicate` — the
  *  structural path of the new element plus the identifiers `duplicate` freshly assigned.
- *  `renameSites` rides along for `edit.renameSid` (task C6): the sites the rename acted on, in
+ *  `renameSites` rides along for `edit.renameSid`: the sites the rename acted on, in
  *  document order, declarations first — the rename dialog's outcome view and the preview-vs-
  *  outcome equality test read it. */
 export const editResultSchema = z.object({
@@ -1804,17 +1765,17 @@ export const editResultSchema = z.object({
   /** The number of snapshots the bounded history keeps, the current state included. */
   historyDepth: z.number().int().nonnegative(),
   /** The structural path of the created/duplicated/moved element; `null` for the other
-   *  operations. `move` answers the NEW path of the moved element (task C10.3.1 — reordering
-   *  changes the index the path carries, and the UI re-routes the selection through it). */
+   *  operations. `move` answers the NEW path of the moved element (reordering changes the index
+   *  the path carries, and the UI re-routes the selection through it). */
   path: z.string().nullable(),
   /** The identifier sites `duplicate` renamed (`{old, new}`), when the operation was one. */
   renamed: z.array(z.object({ old: z.string(), new: z.string() })).optional(),
-  /** The sites the rename refactoring acted on (task C6; `edit.renameSid` only). */
+  /** The sites the rename refactoring acted on (`edit.renameSid` only). */
   renameSites: z.array(renameSiteSchema).optional(),
 });
 export type EditResult = z.infer<typeof editResultSchema>;
 
-/** History family (spec section 4.6; task C4 implements these). */
+/** History family. */
 export const historyUndoSchema = z.object({ requestId, type: z.literal('history.undo') });
 export const historyRedoSchema = z.object({ requestId, type: z.literal('history.redo') });
 export const historyStateSchema = z.object({ requestId, type: z.literal('history.state') });
@@ -1872,14 +1833,13 @@ export type WorkerRequest = z.infer<typeof workerRequestSchema>;
 /* -------------------------------------------------------------------------------------------- */
 
 /** The error kinds of the protocol. `timeout` is raised by the worker supervisor, never by the
- *  worker itself (spec section 4.5). */
+ *  worker itself. */
 export const workerErrorKindSchema = z.enum([
   'invalidRequest',
   'notFound',
   'parseError',
   'valueError',
   'freed',
-  'notImplemented',
   'timeout',
   'internal',
 ]);
@@ -1901,9 +1861,9 @@ export const workerResponseSchema = z.union([
 ]);
 
 /** The worker's lifecycle notifications (not responses; they carry no `requestId`).
- *  `ready` announces the worker; `snapshot` carries the new serialisation after every successful
- *  edit transaction, so the supervisor's last good state includes the edits (spec section 4.5:
- *  "restarts the worker and reloads the last good snapshot"; task C4 part 1). */
+ *  `ready` announces the worker; `snapshot` carries the new serialization after every successful
+ *  edit transaction, so the supervisor's last good state includes the edits (a restart reloads
+ *  the last good snapshot). */
 export const workerNotificationSchema = z.discriminatedUnion('notify', [
   z.object({ notify: z.literal('ready') }),
   z.object({
@@ -1914,9 +1874,8 @@ export const workerNotificationSchema = z.discriminatedUnion('notify', [
 ]);
 export type WorkerNotification = z.infer<typeof workerNotificationSchema>;
 
-/** The result schema of every request type. Every protocol message has an implementation since
- *  task C9 (the last stub, `edit.setNotes`, landed there); the map stays total over the request
- *  union so a future message cannot be added without its result schema. */
+/** The result schema of every request type. The map stays total over the request union so a
+ *  future message cannot be added without its result schema. */
 export const resultSchemaByType: Partial<Record<WorkerRequest['type'], z.ZodTypeAny>> = {
   'session.open': openResultSchema,
   'session.newDocument': openResultSchema,
@@ -2011,7 +1970,7 @@ export interface ResultTypeMap {
 }
 
 /** What {@link parseWorkerResponse} answers: the validated result for the request type, or the
- *  typed error. (The union is total: every request type has an implemented result since task C9.) */
+ *  typed error. (The union is total: every request type has an implemented result.) */
 export type ParseResult<T extends WorkerRequest['type']> = [T] extends [keyof ResultTypeMap]
   ? { ok: true; result: ResultTypeMap[T] } | { ok: false; error: WorkerError }
   : { ok: false; error: WorkerError };

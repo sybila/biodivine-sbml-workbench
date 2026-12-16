@@ -1,12 +1,11 @@
 /**
- * The worker's formula editing (task C5 acceptance criteria; workbench spec sections 4.3, 4.6
- * and 8 F-MATH/F-EDIT) — the worker half.
+ * The worker's formula editing — the worker half.
  *
  * These run the REAL worker code — `DocumentSession` — against the built wasm module in Node
  * (the `workerEdits.test.ts` pattern), so what is pinned here is the code path the UI's worker
  * runs:
  *
- *  1. **the field-aware setMath** (the C5 advisor's condition): the op replaces/creates the
+ *  1. **the field-aware setMath**: the op replaces/creates the
  *     `<math>` child with the right MathML namespace for EACH formula-site type — a kinetic law
  *     (container created when the reaction lacks one), a rule, an initial assignment, a
  *     constraint, an event trigger, an event assignment — and refuses a `setMath` addressed at
@@ -15,11 +14,11 @@
  *     restores the prior formula text (structurally), and the re-applied redo matches;
  *  3. **the diagnostics** (`edit.checkMath`): clean text answers no errors and the preview tree;
  *     broken text answers the parser's findings with spans that SLICE the offending characters
- *     out of the text — including a non-ASCII case, proving the A3 bridge's UTF-16 offset
- *     decision survives into the editor's units;
+ *     out of the text — including a non-ASCII case, proving the binding layer's UTF-16
+ *     offsets survive into the editor's units;
  *  4. **the autocomplete scope** (`read.mathScope`): data-driven from the object index, with the
  *     kinetic law's OWN local parameters added for that law only — a local parameter of one law
- *     is NOT offered for another reaction (the advisor's negative case).
+ *     is NOT offered for another reaction (the negative case).
  *
  * The exhaustive infix → apply → re-read sweep over the pinned 235/226/9 census is
  * `formulaSweep.test.ts`; this file pins the mechanics.
@@ -133,7 +132,7 @@ const SITES = `<sbml xmlns="http://www.sbml.org/sbml/level3/version2/core" level
   </model>
 </sbml>`;
 
-// The structural path convention (C0): every non-root segment is `tagName[index]`, the index
+// The structural path convention: every non-root segment is `tagName[index]`, the index
 // among the parent's element children — NOT among same-name siblings. The model's children in
 // order: listOfCompartments[0], listOfSpecies[1], listOfParameters[2],
 // listOfFunctionDefinitions[3], listOfRules[4], listOfInitialAssignments[5],
@@ -174,7 +173,7 @@ async function mathXmlOf(session: DocumentSession, path: string, field = 'math')
   return (found as { xml: string }).xml;
 }
 
-describe('the C5 formula editing (task GC5)', () => {
+describe('the formula editing', () => {
   beforeAll(ensureModule);
 
   describe('the field-aware setMath (each formula-site type)', () => {
@@ -308,7 +307,7 @@ describe('the C5 formula editing (task GC5)', () => {
       const broken = session.checkMath('k1 + (2 *');
       expect(broken.errors.length).toBeGreaterThan(0);
       expect(broken.tree).toBeNull();
-      // Non-ASCII: the A3 bridge exposes UTF-16 code-unit offsets; `😀` is four UTF-8 bytes and
+      // Non-ASCII: the binding layer exposes UTF-16 code-unit offsets; `😀` is four UTF-8 bytes and
       // a surrogate pair (two units). The parser's byte span would be 5..9; the exposed one is
       // 5..7, and slicing the JavaScript string with it yields exactly the character.
       const text = 'k1 + \u{1F600}';

@@ -1,13 +1,13 @@
 /**
- * The restore prompt (workbench spec, section 4.6 and section 8 F-PERSIST; task C9): "On start
- * the app offers to restore unsaved work." The offer names the document, when its snapshot was
- * taken and how large it is, and offers Restore (the work continues from the snapshot) or
- * Discard (the unsaved work is deleted). Closing the prompt (Escape, the backdrop) dismisses it
- * WITHOUT discarding — the record stays and the next start offers it again, because the work is
- * still unsaved and the prompt is honest about that (decision D45).
+ * The restore prompt: on start, the app offers to restore unsaved work. The offer names the
+ * document, when its snapshot was taken and how large it is, and offers Restore (the work continues
+ * from the snapshot) or Discard (the unsaved work is deleted). Closing the prompt (Escape, the
+ * backdrop) dismisses it WITHOUT discarding — the record stays and the next start offers it
+ * again, because the work is still unsaved; clearing the record would silently drop the only copy
+ * of that work.
  *
- * The dialog is a labelled `alertdialog` with the focus on the SAFE choice... which here is
- * neither button: focus lands on the dialog itself (a labelled container), so the user chooses
+ * The dialog is a labeled `alertdialog` with the focus on the SAFE choice... which here is
+ * neither button: focus lands on the dialog itself (a labeled container), so the user chooses
  * deliberately; Tab cycles within the dialog and Escape dismisses.
  */
 
@@ -39,7 +39,7 @@ export function RestorePromptDialog({
   const dialogRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    // The focus lands on the dialog itself (a labelled container), so the user chooses
+    // The focus lands on the dialog itself (a labeled container), so the user chooses
     // deliberately; Tab cycles within the dialog and Escape dismisses (the record stays — the
     // work is still unsaved). On close the focus returns to where it was (the ARIA dialog
     // practice the keyboard-only test holds it to).

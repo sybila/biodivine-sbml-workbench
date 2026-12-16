@@ -1,5 +1,5 @@
-/* The dedicated package views (task C8; spec section 8 F-PKG qual/fbc/groups). Shared by
- * QualView, FbcView, GroupsView and the PackageView gate. */
+/* The dedicated package views. Shared by QualView, FbcView, GroupsView and the PackageView
+ * gate. */
 
 .view {
   display: flex;
@@ -60,7 +60,7 @@
   font-size: 0.85em;
 }
 
-/* The malformed-value marker (the C1B pattern): colour is never the only carrier — the icon and
+/* The malformed-value marker: color is never the only carrier — the icon and
  * the raw text carry it too. */
 .malformed {
   color: var(--error, #b00020);
@@ -103,7 +103,7 @@
   font-style: italic;
 }
 
-/* The regulatory graph (plain SVG, decision D39). */
+/* The regulatory graph (plain SVG). */
 .graph {
   width: 100%;
   max-width: 680px;
@@ -164,7 +164,7 @@
   text-align: left;
 }
 
-/* The document comparison view (task C10.1.1; spec section 8 F-DIFF). */
+/* The document comparison view. */
 .diffControls {
   display: flex;
   align-items: center;
@@ -186,7 +186,7 @@
 }
 
 /* The view's own hidden file input (the App's copy serves the document open path; this one
- * serves the comparison document only — decision D56: it never goes through the open path). */
+ * serves the comparison document only, which never goes through the open path). */
 .hiddenFileInput {
   display: none;
 }

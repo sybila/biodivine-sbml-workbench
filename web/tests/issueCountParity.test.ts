@@ -1,20 +1,19 @@
 /**
- * The issue-count parity test (task C2 acceptance; workbench spec section 8 F-VALIDATE: "the
- * cholesterol fixture shows exactly the issue count the library reports natively — compared in a
- * test against a recorded count"; the advisor's condition: recorded AND live-checked, with the
- * severity breakdown pinned).
+ * The issue-count parity test: the cholesterol fixture shows exactly the issue count the library
+ * reports natively, compared against a recorded count AND live-checked, with the severity
+ * breakdown pinned.
  *
  * Three readings of the SAME fixture, compared in ONE run:
  *
  *  1. the library DIRECTLY — `SbmlDocument.read(...).validate()`, the raw binding call;
  *  2. the WORKER's conversion — `DocumentSession.validate()`, the exact code path the UI's
- *     worker runs (spec section 4.1: the worker owns the document; the UI never touches wasm);
+ *     worker runs (the worker owns the document; the UI never touches wasm);
  *  3. the RECORDED constant — `tests/recordedIssueCounts.ts`, with its provenance.
  *
  * All three must agree on the total, the severity breakdown (150 error / 150 info — pinned so a
  * distribution shift cannot pass parity), the kind breakdown, the notValidated count and the
  * per-rule counts. Every converted issue must also pass the protocol's `issueSchema` — the
- * zod boundary the UI trusts (spec section 10.3: no unchecked casts of worker responses).
+ * zod boundary the UI trusts (no unchecked casts of worker responses).
  *
  * The UI-side count the user SEES is `issues.length` / `severityCounts(issues)` in the store —
  * asserted here over the worker's conversion, and pinned end-to-end by the e2e suite
@@ -119,7 +118,7 @@ describe('the cholesterol fixture: library-direct == worker conversion == record
     await session.open(readFileSync(CHOLESTEROL, 'utf8'));
     const issues = session.validate();
 
-    // The UI-side counting (spec section 8 F-VALIDATE's status bar and panel).
+    // The UI-side counting (the status bar and the issues panel).
     const counts = severityCounts(issues);
     expect(counts.total).toBe(RECORDED.total);
     expect(counts.error).toBe(RECORDED.bySeverity.error);
@@ -156,7 +155,7 @@ describe('the cholesterol fixture: library-direct == worker conversion == record
   });
 });
 
-describe('the unmodelled-level fixture: the lint the panel must explain (task C2)', () => {
+describe('the unmodelled-level fixture: the lint the panel must explain', () => {
   beforeAll(async () => {
     await ensureModule();
   });

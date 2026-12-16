@@ -1,22 +1,21 @@
 /**
- * The references bridge at the worker level (task C6 acceptance criteria; workbench spec sections
- * 6.2 and 8 F-EDIT/F-INSPECT). These run the REAL worker code — `DocumentSession` — against the
- * built wasm module in Node (the same pattern as `workerEdits.test.ts`), so what is pinned here
- * is the code path the UI's worker runs:
+ * The references bridge at the worker level. These run the REAL worker code — `DocumentSession` —
+ * against the built wasm module in Node (the same pattern as `workerEdits.test.ts`), so what is
+ * pinned here is the code path the UI's worker runs:
  *
- *  1. **preview equals outcome** (the advisor's condition): the rename dialog's preview is
- *     composed from `read.references`; this test asserts the preview's site set EQUALS the set
- *     `renameSid` reports as changed — declaration included (cholesterol `species_7`: 40
- *     reference sites + the declaration = 41). A preview that silently under-lists is the failure
- *     mode this pins;
- *  2. **post-rename validation is a scoped comparison** (the advisor's condition): cholesterol
- *     carries 300 pre-existing issues, so "validates clean" means the issue multiset
- *     (rule id + structural path — the A4 test's documented comparison method) does NOT grow;
- *     this asserts EQUALITY, which is stronger (no issue appeared, none disappeared, none moved);
+ *  1. **preview equals outcome**: the rename dialog's preview is composed from
+ *     `read.references`; this test asserts the preview's site set EQUALS the set `renameSid`
+ *     reports as changed — declaration included (cholesterol `species_7`: 40 reference sites +
+ *     the declaration = 41). A preview that silently under-lists is the failure mode this pins;
+ *  2. **post-rename validation is a scoped comparison**: cholesterol carries 300 pre-existing
+ *     issues, so "validates clean" means the issue multiset (rule id + structural path) does NOT
+ *     grow; this asserts EQUALITY, which is stronger (no issue appeared, none disappeared, none
+ *     moved);
  *  3. the MathML `<ci>` sites rename too, and every site carries an `owner` (the "Used by" link
- *     target) — including the sites inside a comp model definition (the B2-4 index gap, task C6);
+ *     target) — including the sites inside a comp model definition (the object index covers
+ *     the comp model definitions);
  *  4. the three refusal states come from the bridge's MARKER (never the message), and a refusal
- *     leaves the document byte-identical (the A4 atomicity contract);
+ *     leaves the document byte-identical (the binding layer's rename is atomic);
  *  5. the comp chain reference (`rewritten: false`) is listed with `new === old` and the
  *     serialisation keeps its value — exercised on the self-authored comp fixture;
  *  6. undo/redo: the rename is ONE history entry.
@@ -52,8 +51,8 @@ function readFixture(relative: string): string {
 const CHOLESTEROL = 'public/examples/cholesterol_metabolism_and_atherosclerosis.xml';
 const COMP_CHAIN = 'e2e/fixtures/comp_chain_selfauthored.xml';
 
-/** The issue multiset comparison the A4 wasm test documents (rule id + structural path — element
- *  ids change during a rename, structural paths do not). */
+/** The issue multiset comparison (rule id + structural path — element ids change during a
+ *  rename, structural paths do not). */
 function issueMultiset(session: DocumentSession): string[] {
   return session
     .validate()
@@ -68,7 +67,7 @@ function siteKey(site: { path: string; kind: string; attribute?: string | null }
   return `${site.kind}|${site.path}|${site.attribute ?? ''}`;
 }
 
-/** The bridge's refusal shape (task A4): an Error whose `name` is `SbmlValueError` and whose
+/** The bridge's refusal shape: an Error whose `name` is `SbmlValueError` and whose
  *  `rename` field is `{ kind, value, message }`. */
 interface BridgeRefusal {
   name: string;
@@ -104,7 +103,7 @@ async function openCholesterol(): Promise<DocumentSession> {
   return session;
 }
 
-describe('the references bridge at the worker level (task GC6)', () => {
+describe('the references bridge at the worker level', () => {
   beforeAll(ensureModule);
 
   it('referencesTo on cholesterol species_7: 24 sites in the library\u2019s own families, every one with an owner', async () => {
@@ -193,9 +192,9 @@ describe('the references bridge at the worker level (task GC6)', () => {
       expect(/(species|id)="species_7"/.test(xml)).toBe(false);
       expect(result.canUndo).toBe(true);
 
-      // SCOPED COMPARISON (the advisor's condition): the issue multiset (rule + structural path,
-      // the A4 method) is EQUAL before and after — no issue appeared, none disappeared, none
-      // moved. Cholesterol carries 300 pre-existing issues; "validates clean" would be a lie.
+      // SCOPED COMPARISON: the issue multiset (rule + structural path) is EQUAL before and
+      // after — no issue appeared, none disappeared, none moved. Cholesterol carries 300
+      // pre-existing issues; "validates clean" would be a lie.
       const after = issueMultiset(session);
       expect(before.length).toBe(300);
       expect(after).toEqual(before);
@@ -215,7 +214,7 @@ describe('the references bridge at the worker level (task GC6)', () => {
     try {
       const baseline = session.serialize();
 
-      // alreadyTaken: `species_8` exists in the fixture (the GA4 block names it as the target).
+      // alreadyTaken: `species_8` exists in the fixture.
       const taken = await refusalFrom(session, 'species_7', 'species_8');
       expect(taken.rename.kind).toBe('alreadyTaken');
       expect(taken.rename.value).toBe('species_8');
@@ -231,7 +230,7 @@ describe('the references bridge at the worker level (task GC6)', () => {
       expect(unknown.rename.kind).toBe('unknown');
       expect(unknown.rename.value).toBe('no_such_identifier');
 
-      // ATOMICITY (the A4 contract): every refusal left the document byte-identical, and the
+      // ATOMICITY: every refusal left the document byte-identical, and the
       // history did not move (no transaction was made).
       expect(session.serialize()).toBe(baseline);
       expect(session.historyState().canUndo).toBe(false);
@@ -278,8 +277,8 @@ describe('the references bridge at the worker level (task GC6)', () => {
       const ciSite = sites.find((site) => site.kind === 'mathIdentifier');
       expect(ciSite?.owner?.kind).toBe('rateRule');
 
-      // The B2-4 gap, from the other side: the definition's parameter is searchable and the
-      // component tables stay model-scoped (the navigator's counts are the model's).
+      // The comp-definition indexing, from the other side: the definition's parameter is
+      // searchable and the component tables stay model-scoped (the navigator's counts are the model's).
       const search = await session.search('p80');
       expect(search.matches.some((match) => match.id === 'p80')).toBe(true);
       const parameters = await session.list('parameters');
@@ -287,7 +286,7 @@ describe('the references bridge at the worker level (task GC6)', () => {
       expect(parameters.items.some((row) => row.id === 'p8')).toBe(true);
 
       // The rename: four sites, the chain one listed but NOT rewritten (v1 scope), its `new`
-      // equal to its `old` (the library's contract, fixed in A4), and the serialisation keeps
+      // equal to its `old` (the library's contract), and the serialisation keeps
       // the chain value.
       const result = await session.renameSid('p80', 'p80_renamed', scope);
       const sites2 = result.renameSites ?? [];

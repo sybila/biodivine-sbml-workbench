@@ -1,16 +1,16 @@
 /**
- * Element data extraction (workbench spec, sections 4.4 and 8 F-INSPECT/F-TABLES; task C1B).
+ * Element data extraction for the inspector and the component tables.
  *
  * This module is **pure**: it reads the document through the minimal element-tree interface of
  * `lib/outline.ts` plus the typed wrapper instances the worker obtains from
  * `XmlElement.typed()`. The worker runs it on the live wasm tree (`worker/document.ts`); the unit
  * test `tests/elementData.test.ts` runs the same code against the built wasm module in Node, so
- * the typed reads the inspector and the tables rely on — including the malformed-value behaviour
- * that is the "read a broken document" showcase — are pinned without a browser.
+ * the typed reads the inspector and the tables rely on — including the malformed-value behavior
+ * that lets a broken document still read — are pinned without a browser.
  *
- * The typed-read rule (spec section 5.1 rule 3: no panic crosses the boundary): every getter call
- * is guarded. The binding layer's `SbmlValueError` (matched on `name`, never `instanceof` —
- * `docs/API-FINDINGS.md`, seeded finding 1) becomes the `malformed` state carrying the raw text
+ * The typed-read rule (no panic crosses the boundary): every getter call is guarded. The binding
+ * layer's `SbmlValueError` (matched on `name`, never `instanceof`; see `lib/sbmlError.ts`)
+ * becomes the `malformed` state carrying the raw text
  * and the parse error, so one broken attribute breaks exactly one cell or field. An unexpected
  * throw (a freed object, a bindings bug) is NOT swallowed: it propagates to the protocol's error
  * channel, where it belongs.
@@ -32,8 +32,8 @@ export { identifierOf };
 /* -------------------------------------------------------------------------------------------- */
 
 /** The typed wrapper instances an element dispatches to, most specific first (the `fbc` species
- *  and its `core` upcast). `null` when the element is untyped (no class matches, spec section
- *  5.2: `typed()` answers `undefined`). */
+ *  and its `core` upcast). `null` when the element is untyped (no class matches: `typed()`
+ *  answers `undefined`). */
 export interface TypedContext {
   instances: ReadonlyArray<unknown>;
 }
@@ -90,7 +90,7 @@ export function typedAttributeRead(
 }
 
 /* -------------------------------------------------------------------------------------------- */
-/* Reaction equation data (spec section 8 F-TABLES; rendered by lib/reactionEquation.ts)        */
+/* Reaction equation data (rendered by lib/reactionEquation.ts)                                  */
 /* -------------------------------------------------------------------------------------------- */
 
 type ReactionSide = 'reactants' | 'products' | 'modifiers';
@@ -105,9 +105,8 @@ function speciesRefsOf(container: OutlineElement): SpeciesRefData[] {
   const refs: SpeciesRefData[] = [];
   for (const child of container.childElements()) {
     // The reactant/product sides hold `<speciesReference>`; the modifier side holds
-    // `<modifierSpeciesReference>` (task C7: the network view's modifier edges read the same
-    // equation data, and the F-TABLES `[E]` suffix needs it too — before C7 this filter dropped
-    // every modifier, silently).
+    // `<modifierSpeciesReference>` (the network view's modifier edges and the equation's `[E]`
+    // suffix both need the modifiers).
     if (
       child.localName() !== 'speciesReference' &&
       child.localName() !== 'modifierSpeciesReference'
@@ -153,15 +152,15 @@ export function reactionEquationOf(reaction: OutlineElement): ReactionEquationDa
   return equation;
 }
 
-/** `true` when a group's items are reactions (the equation and rate-law columns of F-TABLES). */
+/** `true` when a group's items are reactions (the tables' equation and rate-law columns). */
 export function isReactionItem(listName: string, itemKind: string): boolean {
   return listName === 'listOfReactions' || itemKind === 'reaction';
 }
 
 /** The `<kineticLaw>`'s `<math>` element of a reaction, or `null` (no kinetic law, or a kinetic
  *  law with no math — a broken document shows nothing rather than a guess). The rate-law column's
- *  two renderings start here: the infix text goes through the A3 bridge on this element
- *  (`worker/document.ts`, task GHGAPS gap GAP-1), the stored source is its `toXmlString()`. */
+ *  two renderings start here: the infix text goes through the binding layer's `MathNode` on this
+ *  element (`worker/document.ts`), the stored source is its `toXmlString()`. */
 export function kineticLawMathElement(reaction: OutlineElement): OutlineElement | null {
   for (const child of reaction.childElements()) {
     if (child.localName() !== 'kineticLaw') {
@@ -184,7 +183,7 @@ export function kineticLawMathXml(reaction: OutlineElement): string | null {
 }
 
 /* -------------------------------------------------------------------------------------------- */
-/* Reaction reference sides (spec section 8 F-EDIT "Reaction editor"; task GHGAPS gap GAP-3)     */
+/* Reaction reference sides (the reaction editor)                                                */
 /* -------------------------------------------------------------------------------------------- */
 
 /** One reactant/product/modifier reference of a reaction, with the STORED attribute text and the
@@ -246,12 +245,12 @@ export function reactionSidesOf(reaction: OutlineElement): ReactionSidesData {
 /* Math fields, notes, child lists                                                              */
 /* -------------------------------------------------------------------------------------------- */
 
-/** The MathML fields of an element (spec section 8 F-INSPECT): a `<math>` direct child is the
+/** The MathML fields of an element: a `<math>` direct child is the
  *  field `math` (the rules, the initial assignments, the constraints); a `<math>` below a named
  *  child is `<child>.math` (`kineticLaw.math` of a reaction, ...); a `<math>` below an item of a
  *  `listOf*` container is `<item>.math` (an event's `trigger.math` — the trigger sits inside
- *  `listOfTriggers`, task C5). The inspector renders a field with `read.math`, addressed by the
- *  OBJECT's path plus the field name (task C3); the worker's field walk resolves the same names
+ *  `listOfTriggers`). The inspector renders a field with `read.math`, addressed by the OBJECT's
+ *  path plus the field name; the worker's field walk resolves the same names
  *  (through the list containers). */
 export function mathFieldsOf(element: OutlineElement): Array<{ field: string; xml: string }> {
   const fields: Array<{ field: string; xml: string }> = [];
@@ -265,7 +264,7 @@ export function mathFieldsOf(element: OutlineElement): Array<{ field: string; xm
         fields.push({ field: `${child.localName()}.math`, xml: grand.toXmlString() });
       }
     }
-    // The `listOf*` containers (task C5): an event's triggers and event assignments sit in
+    // The `listOf*` containers: an event's triggers and event assignments sit in
     // `listOfTriggers`/`listOfEventAssignments`, and their items carry the `<math>`. The field
     // takes the ITEM's name (`trigger.math`), which is what `read.math` and `edit.setMath`
     // resolve through the container.
@@ -282,7 +281,7 @@ export function mathFieldsOf(element: OutlineElement): Array<{ field: string; xm
   return fields;
 }
 
-/** The first `<math>` element at or below the element (the tree node the worker's bridge walks),
+/** The first `<math>` element at or below the element (the tree node the worker's math read walks),
  *  or `null`. */
 export function firstMathElement(element: OutlineElement): OutlineElement | null {
   if (element.localName() === 'math') {
@@ -306,8 +305,8 @@ export function firstMathXml(element: OutlineElement): string | null {
   return math === null ? null : math.toXmlString();
 }
 
-/** The element's `<notes>` child as XML text, or `null` (the inspector sanitises it with
- *  DOMPurify before rendering, spec section 10.3). */
+/** The element's `<notes>` child as XML text, or `null` (the inspector sanitizes it with
+ *  DOMPurify before rendering). */
 export function notesXmlOf(element: OutlineElement): string | null {
   for (const child of element.childElements()) {
     if (child.localName() === 'notes') {

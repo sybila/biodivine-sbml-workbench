@@ -1,7 +1,6 @@
 /**
- * The validation-panel helpers (task C1 acceptance… task C2 acceptance; workbench spec section 8
- * F-VALIDATE). Everything under test is a PURE function over the protocol's `Issue` shape, so no
- * worker, no wasm and no DOM is involved.
+ * The validation-panel helpers. Everything under test is a PURE function over the protocol's
+ * `Issue` shape, so no worker, no wasm and no DOM is involved.
  *
  * The load-bearing assertions:
  *
@@ -9,13 +8,13 @@
  *  - the display order is deterministic (severity groups in error/warning/info order, then the
  *    key alphabetically) — the F8 navigation and the export both walk this order;
  *  - the CSV export is RFC 4180-correct under ADVERSARIAL content: messages with commas, double
- *    quotes, embedded newlines and non-ASCII text survive a round trip (the advisor's condition
- *    for C2);
+ *    quotes, embedded newlines and non-ASCII text survive a round trip;
  *  - the JSON export carries the envelope and exactly the visible issues;
- *  - a filter change provably changes the exported content (the advisor's condition);
+ *  - a filter change provably changes the exported content;
  *  - the element routing of an issue (routeOfIssue / componentGroupForRoute / rowPathOfPath)
  *    resolves the reactions table for a nested `speciesReference` and the species table for a
- *    species — the paths are the REAL ones the library reports (API-FINDINGS C0-1 shape).
+ *    species — the paths are the REAL ones the library reports (rooted at `sbml`, every
+ *    segment but the root indexed).
  */
 
 import { describe, it, expect } from 'vitest';
@@ -71,7 +70,7 @@ const GROUPS = [
 /* Filtering and grouping                                                                       */
 /* -------------------------------------------------------------------------------------------- */
 
-describe('filterIssues (spec section 8 F-VALIDATE: "filter by any of them")', () => {
+describe('filterIssues', () => {
   const issues = [
     issue(),
     issue({ severity: 'warning', rule: '21110', rulePackage: 'core' }),
@@ -132,7 +131,7 @@ describe('filterIssues (spec section 8 F-VALIDATE: "filter by any of them")', ()
   });
 });
 
-describe('groupIssues (spec section 8 F-VALIDATE: "group by severity, by rule or by package")', () => {
+describe('groupIssues', () => {
   const issues = [
     issue({ severity: 'info', rule: 'not-validated', rulePackage: 'lint' }),
     issue({ severity: 'error', rule: '21116', rulePackage: 'core' }),
@@ -188,7 +187,7 @@ describe('visibleIssuesInDisplayOrder (the exported content)', () => {
     expect(ordered.map((entry) => entry.rule)).toEqual(['21116', '20623', 'not-validated']);
   });
 
-  it('a filter change provably changes the exported content (advisor condition)', () => {
+  it('a filter change provably changes the exported content', () => {
     const all = visibleIssuesInDisplayOrder(issues, NO_FILTERS, 'severity');
     const errorsOnly = visibleIssuesInDisplayOrder(
       issues,
@@ -205,10 +204,10 @@ describe('visibleIssuesInDisplayOrder (the exported content)', () => {
 });
 
 /* -------------------------------------------------------------------------------------------- */
-/* The element routing of an issue (spec section 8 F-VALIDATE: "the element as a link")          */
+/* The element routing of an issue                                                              */
 /* -------------------------------------------------------------------------------------------- */
 
-describe('path helpers over the REAL path shapes the library reports (API-FINDINGS C0-1)', () => {
+describe('path helpers over the REAL path shapes the library reports', () => {
   const speciesPath = 'sbml/model[0]/listOfSpecies[5]/species[0]';
   const referencePath =
     'sbml/model[0]/listOfReactions[8]/reaction[51]/listOfReactants[0]/speciesReference[3]';
@@ -271,7 +270,7 @@ describe('path helpers over the REAL path shapes the library reports (API-FINDIN
       focus: { rowPath: 'sbml/model[0]/listOfReactions[8]/reaction[51]' },
     });
     // An element outside every group (the document root) resolves to nothing — the overview
-    // shows instead, honestly.
+    // shows instead.
     expect(
       componentGroupForRoute({ view: 'objectByPath', kind: 'sbml', path: 'sbml' }, GROUPS),
     ).toBeNull();
@@ -282,7 +281,7 @@ describe('path helpers over the REAL path shapes the library reports (API-FINDIN
 /* The unmodelled explanations and the kind marking                                             */
 /* -------------------------------------------------------------------------------------------- */
 
-describe('unmodelledExplanation (spec section 8 F-VALIDATE: "explain unmodelled packages and levels")', () => {
+describe('unmodelledExplanation', () => {
   it('explains the two unmodelled lints and nothing else', () => {
     expect(unmodelledExplanation('unmodelled-level')).toContain('does not model');
     expect(unmodelledExplanation('unmodelled-package')).toContain('was not checked');
@@ -297,10 +296,10 @@ describe('unmodelledExplanation (spec section 8 F-VALIDATE: "explain unmodelled 
 });
 
 /* -------------------------------------------------------------------------------------------- */
-/* The exports (spec section 8 F-VALIDATE: "Export the issue list as CSV and as JSON")           */
+/* The exports                                                                                  */
 /* -------------------------------------------------------------------------------------------- */
 
-describe('issuesToCsv under adversarial content (advisor condition)', () => {
+describe('issuesToCsv under adversarial content', () => {
   /** A minimal RFC 4180 parser for the round trip (fields, quoted fields, doubled quotes). */
   function parseCsv(text: string): string[][] {
     const rows: string[][] = [];
@@ -399,7 +398,7 @@ describe('issuesToCsv under adversarial content (advisor condition)', () => {
   });
 });
 
-describe('issuesToJson (spec section 8 F-VALIDATE)', () => {
+describe('issuesToJson', () => {
   it('carries the envelope and exactly the visible issues', () => {
     const issues = [issue(), issue({ rule: '21116' })];
     const parsed: unknown = JSON.parse(

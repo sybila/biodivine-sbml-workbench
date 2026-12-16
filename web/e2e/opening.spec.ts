@@ -1,11 +1,11 @@
 /**
- * The opening e2e suite (task C1A acceptance, workbench spec section 8 F-OPEN): every bundled
+ * The opening e2e suite: every bundled
  * example opens with no error state; a malformed XML file shows the parser-error dialog with the
  * parser's own location wording; a pasted XML string opens; the file picker, drag-and-drop and
  * the gallery all work; the 20 MB cap is enforced; and a Level 1 document opens with the
  * library's `unmodelled-level` notice prominent.
  *
- * All four open paths of F-OPEN get coverage: the file picker (`setInputFiles` on the hidden
+ * All four open paths get coverage: the file picker (`setInputFiles` on the hidden
  * input), drag-and-drop (a synthetic `DataTransfer` drop event — headless Chromium supports the
  * constructor), paste (a synthetic `ClipboardEvent`), and the gallery click.
  */
@@ -17,7 +17,7 @@ import { EXAMPLES } from '../src/lib/examples';
 
 const FIXTURES = fileURLToPath(new URL('fixtures', import.meta.url));
 
-/** Opens the File menu (the gallery lives behind it since C1, spec section 7.1). */
+/** Opens the File menu (the gallery lives behind it). */
 async function openFileMenu(page: Page): Promise<void> {
   await page.getByTestId('file-menu').click();
 }
@@ -30,9 +30,9 @@ const PASTED_XML = `<?xml version="1.0" encoding="UTF-8"?>
   </model>
 </sbml>`;
 
-test.describe('F-OPEN: the open paths (spec section 8)', () => {
+test.describe('opening: the open paths', () => {
   test('every bundled example opens with no error state', async ({ page }) => {
-    // The UI-side half of the M1 open-everything sweep (docs/m1-sweep-results.md): the gallery
+    // The UI-side half of the open-everything sweep: the gallery
     // sweep runs in the real app, so it carries the strict console-error assertion — any console
     // error (including a React warning) or page error fails the sweep. The Node-side half (every
     // `test-inputs/` fixture through `DocumentSession`) is `tests/openEverythingSweep.test.ts`.
@@ -131,7 +131,7 @@ test.describe('F-OPEN: the open paths (spec section 8)', () => {
     await expect(page.getByTestId('error-dialog')).toHaveCount(0);
   });
 
-  test('a file over the 20 MB cap is refused with a clear message (F-OPEN)', async ({ page }) => {
+  test('a file over the 20 MB cap is refused with a clear message', async ({ page }) => {
     await page.goto('/');
     await page.evaluate(() => {
       // 20 MB + 1 byte of inert content; the cap check runs before the text is read.
@@ -164,8 +164,8 @@ test.describe('F-OPEN: the open paths (spec section 8)', () => {
     // The library's own message, verbatim, names the level and the fact that nothing was checked.
     await expect(page.getByTestId('unmodelled-level-message')).toContainText('Level 1 Version 2');
     await expect(page.getByTestId('unmodelled-level-message')).toContainText('does not model');
-    // The read-only statement is part of the notice (spec section 8 F-OPEN). Since task C4
-    // part 1 the inspector and the tables DO carry edit controls — for an unmodelled level they
+    // The read-only statement is part of the notice. The inspector and the tables DO carry
+    // edit controls — for an unmodelled level they
     // are gated off (the library's object model describes Level 3), so "read-only" holds by
     // construction, not by absence.
     await expect(notice).toContainText('read-only');

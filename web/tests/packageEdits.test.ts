@@ -1,21 +1,19 @@
 // @vitest-environment node
 /**
- * The namespaced-attribute edits and the package-object creation (task C8 part 2; workbench spec
- * section 8 F-EDIT, decisions D42/D44 — the `wasm/src/edit.rs` C8 promises: "editing the
- * namespaced attribute … arrives with task C8" and "Creating objects of a package arrives with
- * task C8 (enable package)").
+ * The namespaced-attribute edits and the package-object creation.
  *
  *  1. **Namespaced attribute set/clear**: `edit.setAttribute`/`edit.clearAttribute` carry the
  *     attribute's namespace URI (`ns`); the helper resolves it in scope. Pinned on the fbc
  *     fixture: setting `fbc:charge` writes the QUALIFIED attribute (no unqualified `charge`
- *     leaks in), clearing removes exactly it, and a URI the document does not bind is an honest
+ *     leaks in), clearing removes exactly it, and a URI the document does not bind is a
  *     refusal that writes nothing.
  *  2. **Package-object creation**: blank document → enable `qual` → create a qualitative species
  *     (the declaration's URL becomes the element's and its `listOf*` container's namespace; the
  *     non-core manifest members' keys carry the declaration's prefix — `qual:id`,
  *     `qual:compartment`, ...). The created document validates with NO issues found by the checks
- *     this library implements (the library's own write path is the ground truth — API-FINDINGS
- *     C8B-3), and a create into a package the document does not declare is refused honestly.
+ *     this library implements (the library's own write path is the ground truth: the manifest
+ *     does not state per-attribute namespacing), and a create into a package the document does
+ *     not declare is refused.
  */
 
 import { readFileSync } from 'node:fs';
@@ -56,7 +54,7 @@ async function blankSession(): Promise<{
 /* Namespaced attribute set/clear                                                                */
 /* -------------------------------------------------------------------------------------------- */
 
-describe('namespaced attribute edits (task C8 part 2)', () => {
+describe('namespaced attribute edits', () => {
   beforeAll(ensureModule);
 
   it('sets and clears fbc:charge through the namespace URI', async () => {
@@ -118,7 +116,7 @@ describe('namespaced attribute edits (task C8 part 2)', () => {
 /* Package-object creation                                                                      */
 /* -------------------------------------------------------------------------------------------- */
 
-describe('package-object creation (task C8 part 2, D44)', () => {
+describe('package-object creation', () => {
   beforeAll(ensureModule);
 
   it('creates a qual species on a blank+enabled document, validating clean', async () => {

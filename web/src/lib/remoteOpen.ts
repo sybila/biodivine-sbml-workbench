@@ -1,23 +1,20 @@
 import { MAX_OPEN_BYTES, readCappedText, SizeLimitExceeded } from './cappedRead';
 /**
- * The remote open paths (task C9 part 2, workbench spec section 8 F-OPEN): "Open from URL is P1:
- * fetch with CORS, and show a clear message when CORS blocks it" and "Open from BioModels by
- * identifier is P1 … Do not add a proxy".
+ * The remote open paths: Open from URL (a CORS fetch, with a clear message when CORS blocks it)
+ * and Open from BioModels by identifier.
  *
- * These are the ONLY network requests the app makes beyond its own static assets (section 10.3 —
- * the privacy audit `e2e/privacy.spec.ts` holds that line: a normal session's request log is
- * same-origin only, and these two explicit actions are the sanctioned exceptions). The CSP's
- * `connect-src` was widened deliberately for them (decision D49 in `docs/DECISIONS.md`); the
- * BioModels CORS support was verified against the live API before the feature was built
- * (decision D50 — the curl evidence is recorded there).
+ * These are the ONLY network requests the app makes beyond its own static assets (the privacy
+ * audit `e2e/privacy.spec.ts` holds that line: a normal session's request log is same-origin
+ * only, and these two explicit actions are the exceptions). The CSP's `connect-src` allows them
+ * (`'self' http: https:`, nothing more); BioModels serves its download API with CORS enabled.
  *
  * No proxy, ever: the browser's own CORS rules decide what may be read. A blocked response is
  * reported as such, in plain words, with the reason the workbench cannot work around it.
  */
 
-/** The BioModels host the download and search APIs are served from (verified 2026-12-16 against
- *  the live API: the download endpoint answers `Access-Control-Allow-Origin: *` — decision D50
- *  records the evidence). The `www.ebi.ac.uk/biomodels/...` spellings 301-redirect here. */
+/** The BioModels host the download and search APIs are served from (its download endpoint
+ *  answers `Access-Control-Allow-Origin: *`). The `www.ebi.ac.uk/biomodels/...` spellings
+ *  301-redirect here. */
 export const BIOMODELS_BASE = 'https://www.biomodels.org';
 
 /** A fetch that hangs is reported, not waited on forever. */
@@ -44,7 +41,7 @@ export function validateHttpUrl(raw: string): URL {
   }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
     throw new Error(
-      `only http and https URLs can be opened (got "${url.protocol.replace(':', '')}") — the app makes no other network requests (spec section 10.3).`,
+      `only http and https URLs can be opened (got "${url.protocol.replace(':', '')}") — the app makes no other network requests.`,
     );
   }
   return url;
@@ -94,8 +91,8 @@ export function nameFromUrl(url: URL): string {
 
 /** The clear message for a fetch that the browser refused or that never arrived: a CORS block
  *  surfaces as a `TypeError` with no details (the browser keeps the reason from the page for
- *  security), so the message says both possibilities honestly — and why the workbench cannot fix
- *  either one (no proxy, spec section 8 F-OPEN). */
+ *  security), so the message names both possibilities — and why the workbench cannot fix either
+ *  one (it uses no proxy). */
 export function blockedMessage(url: string, error: unknown): string {
   if (error instanceof Error && error.name === 'TimeoutError') {
     return `The request to ${url} timed out after ${FETCH_TIMEOUT_MS / 1000} s.`;
@@ -105,7 +102,7 @@ export function blockedMessage(url: string, error: unknown): string {
     `If the address is correct, the server most likely does not allow cross-origin reads ` +
     `(CORS): a browser accepts a response only when the server sends an ` +
     `Access-Control-Allow-Origin header covering this app. The workbench has no proxy and will ` +
-    `not add one (spec section 8, F-OPEN) — save the file and open it from disk instead.`
+    `not add one — save the file and open it from disk instead.`
   );
 }
 

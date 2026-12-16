@@ -1,6 +1,5 @@
 /**
- * The document comparison at the worker level (task C10.1.1 acceptance criteria; workbench spec
- * section 8 F-DIFF, P2). These run the REAL worker code — `DocumentSession.compare` — against the
+ * The document comparison at the worker level. These run the REAL worker code — `DocumentSession.compare` — against the
  * built wasm module in Node (the `workerEdits.test.ts` pattern), so what is pinned here is the
  * code path the UI's worker runs:
  *
@@ -8,10 +7,11 @@
  *     added/removed/changed tables, with the attribute-level change (`p1`'s value) and the
  *     malformed-value case (`s1.initialAmount="oops"` crossing as the `malformed` state with its
  *     raw text — the manifest value states handled honestly);
- *  2. **the single-document invariant** (the advisor's condition) — after a diff the live
- *     document's serialisation is BYTE-IDENTICAL, its revision is unchanged, and the snapshot
+ *  2. **the single-document invariant** — after a diff the live
+ *     document's serialization is BYTE-IDENTICAL, its revision is unchanged, and the snapshot
  *     history did not move (depth and cursor): the comparison never leaks into the live
- *     document's history, and (structurally, decision D56) never reaches the autosave, the
+ *     document's history, and (structurally: the comparison is a stateless request over a
+ *     temporary parse) never reaches the autosave, the
  *     recent-files list or the console handle either;
  *  3. **the malformed comparison text** — not well-formed XML answers the binding layer's parse
  *     error, mapped to the protocol's `parseError` kind with the message as reported; the live
@@ -45,7 +45,7 @@ async function ensureModule(): Promise<void> {
 const SBML_NS = 'http://www.sbml.org/sbml/level3/version2/core';
 
 /** The baseline: two species (one goes away in the comparison), one parameter whose value moves,
- *  one id-less rate rule (the D15 matching case) and a metaid-carrying species. */
+ *  one id-less rate rule (the structural-path matching case) and a metaid-carrying species. */
 const BASELINE = `<sbml xmlns="${SBML_NS}" level="3" version="2">
   <model id="m1" name="Baseline">
     <listOfCompartments>
@@ -91,7 +91,7 @@ const COMPARISON = `<sbml xmlns="${SBML_NS}" level="3" version="2">
   </model>
 </sbml>`;
 
-/** The not-well-formed comparison text (the advisor's malformed-document condition). */
+/** The not-well-formed comparison text (the malformed-document case). */
 const NOT_XML = `<sbml xmlns="${SBML_NS}" level="3" version="2"><model id="m"><species`;
 
 describe('DocumentSession.compare — the crafted pair through the real worker path', () => {
@@ -101,7 +101,7 @@ describe('DocumentSession.compare — the crafted pair through the real worker p
     const session = new DocumentSession();
     await session.open(BASELINE);
     const raw = await session.compare(COMPARISON);
-    // The wire shape validates (the zod schema is the boundary contract, spec section 10.3).
+    // The wire shape validates (the zod schema is the boundary contract).
     const result = diffResultSchema.parse(raw);
 
     expect(result.added.map((e) => e.id)).toContain('s_new');
@@ -143,7 +143,7 @@ describe('DocumentSession.compare — the crafted pair through the real worker p
     expect(ruleChanges).toHaveLength(0);
   });
 
-  it("the single-document invariant: serialisation, revision and history are untouched (the advisor's condition)", async () => {
+  it('the single-document invariant: serialization, revision and history are untouched', async () => {
     const session = new DocumentSession();
     await session.open(BASELINE);
     const revisionBefore = session.currentRevision;

@@ -1,5 +1,5 @@
 /**
- * The reaction-network view (task C7; workbench spec section 8 F-NET, P1): the bipartite graph —
+ * The reaction-network view: the bipartite graph —
  * species nodes, reaction nodes, edges reactant→reaction / reaction→product / modifier→reaction
  * (dashed), compartments as compound nodes — with the issue overlay, the "Use model layout"
  * toggle (the stored glyph positions when the layout package is present, else fcose), the
@@ -7,20 +7,18 @@
  * SVG/PNG exports.
  *
  * The graph itself renders in `components/NetworkGraphCanvas.tsx` (Cytoscape.js + fcose), loaded
- * through a `React.lazy` boundary so the graph libraries stay out of the initial bundle (decision
- * D30's pattern; the section 10.3 budget is decision D34's subject).
+ * through a `React.lazy` boundary so the graph libraries stay out of the initial bundle.
  *
- * **Selection sync** (decision D38): a graph-node click navigates to the object route — the
- * inspector follows, and the central pane shows the object's group table (the App's existing
- * object-route behaviour, D16); the store's `graphSelection` remembers the node, so returning to
+ * **Selection sync**: a graph-node click navigates to the object route — the inspector follows,
+ * and the central pane shows the object's group table (the App's object-route behavior); the
+ * store's `graphSelection` remembers the node, so returning to
  * `#/network` re-highlights it. A component-list row click highlights the node WITHOUT navigating
- * (the list is the graph view's keyboard-accessible surface — decision D35); its "open" link
+ * (the list is the graph view's keyboard-accessible surface); its "open" link
  * navigates like a graph click.
  *
- * The data (the whole species/reaction/compartment lists, one request per group — spec section
- * 4.4 allows bulk reads for exactly this; the tables stay paged, the graph is built from the full
- * lists) comes from `read.list`; the graph builder is `lib/networkGraph.ts` and its counting
- * convention is documented in `docs/ARCHITECTURE.md` §4h.
+ * The data (the whole species/reaction/compartment lists, one request per group; the tables stay
+ * paged, the graph is built from the full lists) comes from `read.list`; the graph builder and its
+ * counting convention are in `lib/networkGraph.ts`.
  */
 
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
@@ -43,8 +41,8 @@ import { getGraphExporter } from '../lib/graphExport';
 import type { LayoutResult, ListRow, SaveLayoutNodePosition } from '../protocol/messages';
 import type { HashRoute } from '../lib/hashRoute';
 
-/** The graph is built from the FULL lists (spec section 4.4's bulk-read allowance): one request
- *  per group at this cap, and a document whose list exceeds it gets the honest truncation note
+/** The graph is built from the FULL lists: one request per group at this cap, and a document
+ *  whose list exceeds it gets the truncation note
  *  below (the graph of a 100 000-species model is not a view anyone can read anyway — the tables
  *  are the surface there). */
 const GRAPH_LIST_LIMIT = 100_000;
@@ -102,22 +100,21 @@ export function NetworkView(): React.ReactElement {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [layoutResult, setLayoutResult] = useState<LayoutResult | null>(null);
 
-  // The filter and view state (decision D38: local to the view — the currency LIST persists in
-  // the store, the toggles do not).
+  // The filter and view state is local to the view: the currency LIST persists in the store, the
+  // toggles do not.
   const [hideSpecies, setHideSpecies] = useState(false);
   const [hideCurrency, setHideCurrency] = useState(false);
   const [search, setSearch] = useState('');
   const [layoutMode, setLayoutMode] = useState<'fcose' | 'model'>('fcose');
   const [currencyDraft, setCurrencyDraft] = useState<string | null>(null);
-  // The "Save positions…" flow (task C10.2.1, spec section 8 F-NET P2): the dialog, its in-flight
-  // flag and the honest outcome line.
+  // The "Save positions…" flow: the dialog, its in-flight flag and the outcome line.
   const [savePositionsOpen, setSavePositionsOpen] = useState(false);
   const [savePositionsBusy, setSavePositionsBusy] = useState(false);
   const [savePositionsError, setSavePositionsError] = useState<string | null>(null);
   const [savePositionsStatus, setSavePositionsStatus] = useState<string | null>(null);
 
-  // The filter and view state reset when a DIFFERENT document opens (decision D38: the toggles
-  // are view-local; an edit within the same document keeps them — the graph data reloads without
+  // The filter and view state reset when a DIFFERENT document opens (the toggles are view-local;
+  // an edit within the same document keeps them — the graph data reloads without
   // losing the user's filters).
   const documentKey = document === null ? null : document.fileName;
   useEffect(() => {
@@ -229,7 +226,7 @@ export function NetworkView(): React.ReactElement {
   }, [revision, fetchLayout]);
 
   // The issue overlay: a node carries an issue when its element (or anything inside it) does —
-  // the table badge's counting (decision D18), keyed by the row's path.
+  // the table badge's counting, keyed by the row's path.
   const issueNodeIds = useMemo(() => {
     const hits = new Set<string>();
     if (data === null || issues === null) {
@@ -281,7 +278,7 @@ export function NetworkView(): React.ReactElement {
   }, [data, layoutResult, filtered]);
 
   // The model-layout toggle is only offered when the document actually stores usable glyph
-  // positions (spec section 8 F-NET: "If the model has a layout ... offer").
+  // positions.
   const modelLayoutAvailable = modelPositions !== null && modelPositions.positions.size > 0;
   const effectiveLayoutMode = layoutMode === 'model' && modelLayoutAvailable ? 'model' : 'fcose';
 
@@ -297,7 +294,7 @@ export function NetworkView(): React.ReactElement {
     [data],
   );
 
-  /** The object route a node activates (the inspector follows; D16's group table shows too). */
+  /** The object route a node activates (the inspector follows, and the group table shows too). */
   const routeOfNode = (node: NetworkNode): HashRoute | null => {
     if (data === null) {
       return null;
@@ -318,16 +315,16 @@ export function NetworkView(): React.ReactElement {
     }
   };
 
-  // --- The "Save positions…" flow (task C10.2.1; spec section 8 F-NET P2). The positions are
-  // read from the MOUNTED graph — exactly what is on screen (decision D61: no layout is re-run at
-  // save time; fcose's seed-42 determinism is not pixel stability). ONE transaction: the helper
+  // --- The "Save positions…" flow. The positions are read from the MOUNTED graph — exactly what
+  // is on screen (no layout is re-run at save time; fcose's seed-42 determinism is not pixel
+  // stability). ONE transaction: the helper
   // enables the layout package when the document does not declare it and writes/updates the glyphs
   // in the same call, so one undo restores the document exactly.
   const layoutPackageDeclared =
     outline !== null && declaredPackagesOf(outline.declarations).has('layout');
   // A document can also declare a layout-package namespace the published table does not list
-  // (the bundled Mukandavire2020 example binds an unpublished URL — decision D61): the scan of
-  // the root's declarations catches it, and the dialog's honest text names the canonical URL the
+  // (the bundled Mukandavire2020 example binds an unpublished URL): the scan of the root's
+  // declarations catches it, and the dialog's text names the canonical URL the
   // content will live under.
   const layoutNamespaceDeclared =
     layoutPackageDeclared ||
@@ -350,7 +347,7 @@ export function NetworkView(): React.ReactElement {
     const positions = exporter.nodePositions();
     const nodes: SaveLayoutNodePosition[] = [];
     for (const position of positions) {
-      // The graph node ids are `<kind>:<refId>` (the §4h convention; an SId can never contain a
+      // The graph node ids are `<kind>:<refId>` (an SId can never contain a
       // colon, so the FIRST colon splits).
       const colon = position.id.indexOf(':');
       if (colon <= 0) {
@@ -482,7 +479,7 @@ export function NetworkView(): React.ReactElement {
               resetCurrencyMetabolites();
               setCurrencyDraft(null);
             }}
-            title={`The spec's default list: ${CURRENCY_METABOLITES_DEFAULT.join(', ')}`}
+            title={`The default list: ${CURRENCY_METABOLITES_DEFAULT.join(', ')}`}
           >
             Reset to default
           </button>
@@ -547,8 +544,8 @@ export function NetworkView(): React.ReactElement {
         </div>
       </div>
 
-      {/* The honest summary (the aria-live affordance of decision D35: the canvas is not the
-          accessible surface — this line is). */}
+      {/* The summary is the aria-live affordance: the canvas is not the accessible surface, this
+          line is. */}
       <p
         className={styles.networkSummary}
         role="status"
@@ -634,8 +631,8 @@ export function NetworkView(): React.ReactElement {
   );
 }
 
-/** The "Save positions…" confirmation (task C10.2.1; spec section 8 F-NET P2). It states
- *  EXACTLY what the save does — the on-screen positions, no layout re-run (D61) — which document
+/** The "Save positions…" confirmation. It states EXACTLY what the save does — the on-screen
+ *  positions, no layout re-run — which document
  *  state it meets (the layout package absent / declared without content / carrying content), what
  *  it will NOT touch (text glyphs, curves) and that it is ONE undoable step. Accessibility: the
  *  ConfirmDialog pattern — a labelled dialog, focus on the safe choice, Escape cancels. */
@@ -732,7 +729,7 @@ function SavePositionsDialog({
 }
 
 /** One section of the graph view's component list: the keyboard-accessible selection surface
- *  (decision D35). A row click highlights the node WITHOUT navigating (the graph is on screen);
+ *  A row click highlights the node WITHOUT navigating (the graph is on screen);
  *  the row's "open" link navigates to the object route like a graph click. */
 function ComponentList({
   title,

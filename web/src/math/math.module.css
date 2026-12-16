@@ -1,4 +1,4 @@
-/* The formula field (task C3, spec section 8 F-MATH). Small, self-contained: the inspector's
+/* The formula field. Small, self-contained: the inspector's
    maths section owns the surrounding layout (views.module.css); this module styles the field's
    own toolbar, the typeset surface and the fallback notice. */
 
@@ -41,11 +41,11 @@
   cursor: not-allowed;
 }
 
-/* ── The infix editor (task C5) ───────────────────────────────────────────────────────────── */
+/* ── The infix editor ─────────────────────────────────────────────────────────────────────── */
 
 /* The CodeMirror host: a bordered, focusable field sized for one-line formulas that wrap.
    CodeMirror's own theme tokens come from its style modules (CSP: style-src carries
-   'unsafe-inline' for them — decision D29); the frame here is the app's. */
+   'unsafe-inline' for them); the frame here is the app's. */
 .editorHost {
   border: 1px solid var(--border);
   border-radius: 4px;
@@ -74,7 +74,7 @@
 }
 
 /* The parser's findings, listed under the editor (the underline carries the position; this list
-   carries the messages, so colour is never the only carrier — spec section 10.3). */
+   carries the messages, so color is never the only carrier). */
 .editorErrors {
   margin: 0.25rem 0;
   padding-left: 1.2rem;
@@ -90,7 +90,7 @@
   margin-top: 0.35rem;
 }
 
-/* A refused Apply: the worker's message, inline (the C3 failure-isolation pattern). */
+/* A refused Apply: the worker's message, inline (the failure stays in this field). */
 .editorError {
   margin: 0.3rem 0;
   font-size: 0.85rem;
@@ -111,8 +111,8 @@
   min-height: 1.6rem;
 }
 
-/* csymbols render distinctly (spec section 8 F-MATH: "csymbols styled distinctly (t, N_A)"):
-   the renderer tags every csymbol element with this class. */
+/* csymbols render distinctly (t, N_A): the renderer tags every csymbol element with this
+   class. */
 .rendered :global(.sbml-csymbol) {
   color: var(--accent);
   font-weight: 600;

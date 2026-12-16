@@ -1,18 +1,15 @@
 /**
- * The formula-editing e2e (task C5 acceptance criteria; workbench spec sections 8 F-MATH and
- * F-EDIT).
+ * The formula-editing e2e.
  *
- *  1. **the deferred C4A create clause, completed**: creating a species, a reaction using it AND
+ *  1. **a model built from scratch validates cleanly**: creating a species, a reaction using it AND
  *     a kinetic law from infix text ends with ZERO validation issues — the whole-document
  *     status bar reads "no issues found by the checks this library implements", which is
  *     stronger than "zero on the new elements". The kinetic law is typed into the CodeMirror
  *     editor the inspector offers for a reaction without one, and Apply commits it as exactly
  *     ONE transaction (the history depth grows by one; one undo removes the law again);
  *  2. **a non-lossless formula opens in raw-XML mode with the explanation**: the self-authored
- *     `math_fallbacks_selfauthored.xml` fixture's `<semantics>` rule — the A3 verdict flags it,
- *     so the Infix control routes to the raw view with the honest refusal (spec section 8
- *     F-MATH: "Formulas the printer cannot render losslessly as text open in raw XML mode with
- *     an explanation");
+ *     `math_fallbacks_selfauthored.xml` fixture's `<semantics>` rule — the lossless round-trip
+ *     check flags it, so the Infix control routes to the raw view with the explanation;
  *  3. **the parser's errors underline at their spans and the autocomplete offers the in-scope
  *     identifiers** — on cholesterol's `reaction_1` kinetic law (`k1 * species_1`, whose kinetic
  *     law carries the local parameter `k1`): breaking the text shows the error list and disables
@@ -107,7 +104,7 @@ async function typeFormula(editor: ReturnType<Page['getByTestId']>, text: string
   await editor.page().keyboard.type(text);
 }
 
-test.describe('the C5 formula editing (spec section 8 F-MATH/F-EDIT)', () => {
+test.describe('the formula editing', () => {
   // The suite drives the 320 KB cholesterol fixture and waits for debounced worker parses at
   // several points; the default 30 s per test is too tight for the whole editing cycle.
   test.describe.configure({ timeout: 120_000 });
@@ -118,7 +115,7 @@ test.describe('the C5 formula editing (spec section 8 F-MATH/F-EDIT)', () => {
     const errors = collectErrors(page);
     await newBlankModel(page);
 
-    // --- the species (the C4A dialog; the suggestion is s1, the compartment is the new model's) ---
+    // --- the species (the create dialog; the suggestion is s1, the compartment is the new model's) ---
     await createFromOverview(page, 'species');
     await expect(page.getByTestId('create-id')).toHaveValue('s1');
     await page.getByTestId('create-attr-compartment').fill('compartment_1');
@@ -127,8 +124,8 @@ test.describe('the C5 formula editing (spec section 8 F-MATH/F-EDIT)', () => {
     await page.getByTestId('create-submit').click();
     await expect(page.getByTestId('create-dialog')).toBeHidden();
     await expect(page.getByTestId('inspector-kind')).toHaveText('species', { timeout: 20_000 });
-    // The create introduced no issues: the baseline state (zero) holds (the editing.spec
-    // pattern — the status bar carries the honest wording on every route).
+    // The create introduced no issues: the baseline state (zero) holds (the status bar carries
+    // the wording on every route).
     await expect(page.getByText(NO_ISSUES).first()).toBeVisible({ timeout: 20_000 });
 
     // --- the reaction using it (one reactant, one transaction) ---
@@ -168,7 +165,7 @@ test.describe('the C5 formula editing (spec section 8 F-MATH/F-EDIT)', () => {
     expect(xml).toContain('<ci>s1</ci>');
     expect(xml).toContain('<cn type="integer">2</cn>');
 
-    // The deferred C4A clause, completed: the whole document reports no issues found by the
+    // The whole document reports no issues found by the
     // checks this library implements — zero on the new elements included.
     await expect(page.getByText(NO_ISSUES).first()).toBeVisible({ timeout: 20_000 });
 
@@ -192,8 +189,8 @@ test.describe('the C5 formula editing (spec section 8 F-MATH/F-EDIT)', () => {
     await gotoHash(page, '#/object/assignmentRule/rule_with_semantics');
     const details = await openMathField(page, 'math');
 
-    // The A3 verdict flags the <semantics> wrapper: the Infix control routes to the raw view
-    // with the honest explanation instead of opening the editor.
+    // The lossless round-trip check flags the <semantics> wrapper: the Infix control routes to
+    // the raw view with the explanation instead of opening the editor.
     await details.getByTestId('math-infix-button').click();
     const refusal = details.getByTestId('math-infix-refusal');
     await expect(refusal).toBeVisible({ timeout: 15_000 });
@@ -221,7 +218,7 @@ test.describe('the C5 formula editing (spec section 8 F-MATH/F-EDIT)', () => {
     await details.getByTestId('math-infix-button').click();
     const editor = details.getByTestId('formula-editor');
     await expect(editor).toBeVisible({ timeout: 15_000 });
-    // The opening text is the A3 verdict's: the stored `k1 * species_1`.
+    // The opening text is the stored formula printed as infix: `k1 * species_1`.
     await expect(editor.locator('.cm-content')).toContainText('k1 * species_1', {
       timeout: 15_000,
     });
@@ -244,7 +241,7 @@ test.describe('the C5 formula editing (spec section 8 F-MATH/F-EDIT)', () => {
     // --- restore it: select all, retype the original text (caret surgery on a click-placed
     //     caret is fragile; the select-all is not) ---
     await editor.locator('.cm-content').click();
-    await page.keyboard.press('Control+a');
+    await page.keyboard.press('ControlOrMeta+a');
     await page.keyboard.press('Backspace');
     await page.keyboard.type('k1 * species_1');
     await expect(editor.getByTestId('formula-status')).toContainText(/parses/, {
@@ -254,7 +251,7 @@ test.describe('the C5 formula editing (spec section 8 F-MATH/F-EDIT)', () => {
 
     // --- the autocomplete: the model's identifiers AND the kinetic law's local parameter ---
     await editor.locator('.cm-content').click();
-    await page.keyboard.press('Control+a');
+    await page.keyboard.press('ControlOrMeta+a');
     await page.keyboard.press('Backspace');
     await typeFormula(editor, 'k1');
     const popup = page.locator('.cm-tooltip-autocomplete');

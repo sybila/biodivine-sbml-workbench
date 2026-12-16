@@ -1,13 +1,11 @@
 /**
- * The navigator (workbench spec, section 7.1, pane 1): the document outline — Model, component
- * groups with counts, package sections that appear only when the document declares the package —
- * and the fuzzy search by id, name or metaid (section 7.1; decision D10: a subsequence/substring
- * match, no dependency).
+ * The navigator (the first pane): the document outline — Model, component groups with counts,
+ * package sections that appear only when the document declares the package — and the fuzzy
+ * search by id, name or metaid (a subsequence/substring match, no dependency).
  *
  * The outline comes from the worker's `read.outline` (the structural walk of `lib/outline.ts`,
  * pinned to the library's typed list lengths by `tests/outlineCounts.test.ts`). Selecting a group
- * or an object writes the URL hash (section 7.2, decision D8); the typed inspector that renders
- * the selection lands with C1B — until then the inspector pane names what is selected.
+ * or an object writes the URL hash; the inspector pane renders the selection.
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -23,8 +21,8 @@ import {
 } from '../lib/hashRoute';
 import type { Issue, OutlineGroup, SearchMatch } from '../protocol/messages';
 
-/** The navigator labels of the dedicated package views (task C8; spec section 8 F-PKG). The set
- *  is `PACKAGE_VIEW_NAMES` (the route's); C8B extended both together, and so did C10.2.2 (multi). */
+/** The navigator labels of the dedicated package views. The set is `PACKAGE_VIEW_NAMES` (the
+ *  route's); the two extend together. */
 const PACKAGE_VIEW_LABELS: Record<PackageViewName, string> = {
   qual: 'Regulatory graph & transitions',
   fbc: 'Constraint-based analysis',
@@ -33,8 +31,8 @@ const PACKAGE_VIEW_LABELS: Record<PackageViewName, string> = {
   multi: 'Species types & binding sites',
 };
 
-/** The navigator labels of the raw-XML sections of the two untyped packages (task C8 part 2;
- *  spec section 8 F-PKG render/spatial, section 1.2). The set is `RAW_PACKAGE_NAMES` (the route's). */
+/** The navigator labels of the raw-XML sections of the two untyped packages (render, spatial).
+ *  The set is `RAW_PACKAGE_NAMES` (the route's). */
 const RAW_PACKAGE_LABELS: Record<RawPackageName, string> = {
   render: 'Raw XML (render)',
   spatial: 'Raw XML (spatial)',
@@ -57,11 +55,11 @@ export function Navigator({ onNavigate }: NavigatorProps) {
   const route = useWorkbench((state) => state.route);
   const issues = useWorkbench((state) => state.issues);
 
-  /** Issue counts per component group (spec section 8 F-VALIDATE: "issue badges in the
-   *  navigator groups"). An issue belongs to the group of its element — the FIRST `listOf*`
-   *  after the model, so issues on elements nested inside a reaction badge the REACTIONS group,
-   *  the table that can show them. The tooltip breaks the count down by rule (cheap, and it
-   *  answers "which rules are firing here" without opening the panel). */
+  /** Issue counts per component group (the navigator's issue badges). An issue belongs to the
+   *  group of its element — the FIRST `listOf*` after the model, so issues on elements nested
+   *  inside a reaction badge the REACTIONS group, the table that can show them. The tooltip
+   *  breaks the count down by rule (cheap, and it answers "which rules are firing here" without
+   *  opening the panel). */
   const issueBadges = useMemo(() => issueBadgesByGroup(issues ?? []), [issues]);
 
   const [query, setQuery] = useState('');
@@ -195,7 +193,7 @@ function Outline({
   }
 
   const coreGroups = outline.groups.filter((group) => group.packageName === 'core');
-  // Package sections appear only for packages the document declares (spec section 7.1).
+  // Package sections appear only for packages the document declares.
   const declaredPackages = outline.declarations.filter(
     (decl) => decl.classification.kind === 'typed' && decl.classification.packageName !== null,
   );
@@ -204,9 +202,8 @@ function Outline({
   );
 
   // List semantics, not ARIA tree: the outline is a flat, always-expanded list of links, and a
-  // botched `role="tree"` is worse for keyboard and screen-reader users than an honest list
-  // (the axe gate caught exactly that). `aria-current` carries the selection. A true collapsible
-  // tree can join with the issue badges of C2, if the design wants one.
+  // botched `role="tree"` is worse for keyboard and screen-reader users than a plain list
+  // (the axe gate caught exactly that). `aria-current` carries the selection.
   const groupButton = (group: OutlineGroup) => {
     const badge = issueBadges.get(group.listName);
     return (
@@ -276,8 +273,8 @@ function Outline({
         </>
       ) : null}
 
-      {/* The two view routes of task C7 (F-NET and the F-PKG layout drawing). Always offered:
-          a document without reactions or without a layout gets the view's honest empty state —
+      {/* The two view routes (the reaction network and the layout drawing). Always offered:
+          a document without reactions or without a layout gets the view's empty state —
           the navigator does not gate on facts the views answer better than the outline can. */}
       <h3 className={styles.outlineSection}>Views</h3>
       <ul className={styles.outlineList}>
@@ -308,9 +305,9 @@ function Outline({
       {declaredPackages.map((decl) => {
         const name = decl.classification.packageName ?? decl.url;
         const groups = outline.groups.filter((group) => group.packageName === name);
-        // The dedicated package view of task C8 (spec section 8 F-PKG): offered ONLY for a
-        // package the document declares (the declaration scan — API-FINDINGS C1-2) and only for
-        // the three this task builds (C8B extends the set). Decision D40.
+        // The dedicated package view: offered ONLY for a package the document declares (the
+        // outline's declaration scan, not `packages()`, which omits untyped and unknown-URL
+        // packages) and only for the packages in `PACKAGE_VIEW_NAMES`.
         const viewName: PackageViewName | null = (PACKAGE_VIEW_NAMES as readonly string[]).includes(
           name,
         )
@@ -361,9 +358,9 @@ function Outline({
           <h3 className={styles.outlineSection}>Other declarations</h3>
           <ul className={styles.outlineList}>
             {otherDeclarations.map((decl) => {
-              // The raw-XML sections of task C8 part 2 (spec section 8 F-PKG render/spatial,
-              // section 1.2): an untyped declaration the workbench knows how to show raw gets a
-              // link; every other declaration stays the honest static badge below.
+              // The raw-XML sections: an untyped declaration the workbench knows how to show raw
+              // (render, spatial) gets a link; every other declaration stays the static badge
+              // below.
               const rawName: RawPackageName | null =
                 decl.classification.kind === 'untyped' &&
                 decl.classification.packageName !== null &&

@@ -1,17 +1,17 @@
 #!/usr/bin/env node
 /**
- * The deterministic share-model generator (task C10.1.2; workbench spec section 8 F-SHARE, P2).
+ * The deterministic share-model generator.
  *
- * F-SHARE's e2e needs a document whose SERIALIZATION compresses to just under the 200 KB
- * (204 800 gzip bytes — decision D58) threshold, and one just over it. Real SBML compresses
+ * The share-link e2e needs a document whose SERIALIZATION compresses to just under the 200 KB
+ * share threshold (204 800 gzip bytes), and one just over it. Real SBML compresses
  * well (repetitive tags), so reaching "just under 200 KB compressed" with a realistic document
  * would take a multi-megabyte file; instead this generator fills the document with HIGH-ENTROPY
  * content — species names drawn from a seeded PRNG over the 62-character alphanumeric alphabet
  * (~5.95 bits/character, effectively incompressible) — which reaches the target band with a
- * document that stays small and comfortably parseable (the advisor's condition).
+ * document that stays small and comfortably parseable.
  *
  * Parameters (calibrated 2026-12-15 against the BUILT app — the numbers below are the
- * browser-CompressionStream gzip of the library's serialisation, measured with the pinned
+ * browser-CompressionStream gzip of the library's serialization, measured with the pinned
  * Chromium; Node's zlib agrees byte for byte):
  *  - `seed`     — the mulberry32 PRNG seed; fixed, so the "names" are byte-identical everywhere;
  *  - `nameLen`  — characters per species name; fixed at 180;

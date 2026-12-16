@@ -1,8 +1,8 @@
 /**
- * The rename dialog's refusal presentation and outcome summary (task C6; the advisor's condition:
- * "a test per state proves the dialog branches on the marker, never on message text").
+ * The rename dialog's refusal presentation and outcome summary: a test per state proves the dialog
+ * branches on the marker, never on message text.
  *
- * `refusalStateOf` is the dialog's single decision point: it reads the A4 bridge's marker
+ * `refusalStateOf` is the dialog's single decision point: it reads the binding layer's marker
  * (`detail.rename`) through the protocol schema and maps its `kind` to the dialog's three states.
  * The tests below prove the branching is marker-driven by holding the message CONSTANT and
  * varying the marker (different states), and by varying the message under a constant marker (the

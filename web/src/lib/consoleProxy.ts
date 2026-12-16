@@ -1,10 +1,7 @@
 /**
- * The developer-console handle `window.sbmlWorkbench` (workbench spec, section 8 F-SHOWCASE P2:
- * "a documented, read-only async proxy for experimenting from devtools"; task C10.3.2, decision
- * D68). It landed with task C4 part 1 as the two-method D26 subset (`serialize`,
- * `historyState` — the editing e2e's serialisation oracle); C10.3.2 expands it into the full
- * read-only surface and — the advisor's condition for this task — makes the read-only guarantee
- * ENFORCED, not merely omitted:
+ * The developer-console handle `window.sbmlWorkbench`: a documented, read-only async proxy for
+ * experimenting from devtools. The read-only guarantee is ENFORCED, not merely a matter of
+ * omitted methods:
  *
  *  - every request the handle can make goes through ONE gate, {@link consoleRequestAllowed}: an
  *    **allowlist of read-family protocol types**. A type that is not on the list is REFUSED with
@@ -15,20 +12,18 @@
  *    (`session.serialize`, `validate`, `history.state`). Everything else is edit or session
  *    state: `session.open`/`newDocument`/`close` would REPLACE the document, `edit.*` and
  *    `history.undo`/`redo` would change it, and `diff.compare` — although stateless — stays off
- *    the surface to keep it minimal (decision D56 keeps the comparison document away from the
- *    console handle anyway).
+ *    the surface to keep it minimal.
  *
  * The convenience methods mirror the read protocol one-to-one and simply delegate to the same
  * gate; `request(type, args)` is the low-level passthrough the tests (and curious devtools users)
  * drive. The handle never holds wasm objects: every answer is the worker's validated JSON.
  *
- * `window.sbmlNetworkGraph` (decision D35) is a SEPARATE handle on the network view's canvas;
- * this module does not touch it. Note for anyone exposing graph positions: the fcose layout is
- * seeded (42) but not pixel-stable across runs (the GM3 finding) — do not treat its coordinates
- * as part of any contract.
+ * `window.sbmlNetworkGraph` is a SEPARATE handle on the network view's canvas; this module does
+ * not touch it. Note for anyone exposing graph positions: the fcose layout is seeded (42) but
+ * not pixel-stable across runs — do not treat its coordinates as part of any contract.
  *
  * The documentation a devtools user needs (the method list, examples, the read-only guarantee)
- * lives in `README.md` (§ "The developer console handle") and `docs/ARCHITECTURE.md` (§4r).
+ * lives in `README.md` ("The developer console handle").
  */
 
 import type {
@@ -60,7 +55,7 @@ export type ConsoleRequestOutcome =
 /** The sender the store wires to its supervisor (the only place that knows the worker). */
 export type ConsoleSend = (request: WorkerRequest) => Promise<ConsoleRequestOutcome>;
 
-/** The read-only allowlist (decision D68): the `read.*` family plus the three read-only
+/** The read-only allowlist: the `read.*` family plus the three read-only
  *  non-read types. NOTHING else may cross the boundary through the console handle. */
 export const CONSOLE_READ_ONLY_ALLOWLIST: readonly WorkerRequest['type'][] = [
   'read.summary',
@@ -91,12 +86,12 @@ export const CONSOLE_READ_ONLY_ALLOWLIST: readonly WorkerRequest['type'][] = [
 /** The refusal message's stable prefix (the e2e asserts on it). */
 export const CONSOLE_REFUSAL_PREFIX = 'window.sbmlWorkbench is read-only';
 
-/** `true` when `type` may cross the console boundary (decision D68's enforcement). */
+/** `true` when `type` may cross the console boundary. */
 export function consoleRequestAllowed(type: string): boolean {
   return (CONSOLE_READ_ONLY_ALLOWLIST as readonly string[]).includes(type);
 }
 
-/** The history-state answer (the D26 shape, kept). */
+/** The history-state answer. */
 export interface ConsoleHistoryState {
   revision: number;
   canUndo: boolean;
@@ -105,7 +100,7 @@ export interface ConsoleHistoryState {
 }
 
 /** An object address: at least one of handle / structural path / sid (the `read.object` and
- *  `read.rawXml` conventions; spec section 4.4). */
+ *  `read.rawXml` conventions). */
 export interface ConsoleObjectAddress {
   handle?: Handle;
   path?: string;
@@ -113,17 +108,17 @@ export interface ConsoleObjectAddress {
 }
 
 /**
- * The read-only async proxy (spec section 8 F-SHOWCASE P2). Every method answers a Promise of
+ * The read-only async proxy. Every method answers a Promise of
  * the worker's validated JSON for the CURRENT document, and rejects with an `Error` — a
  * read-only refusal for a non-allowlisted type, the protocol's error message otherwise.
  */
 export interface WorkbenchConsoleHandle {
-  /* ---- The D26 pair (kept byte-compatible: the editing e2e drives these) ------------ */
+  /* ---- Serialization and history (byte-compatible: the editing e2e drives these) ---- */
 
-  /** The live document's serialisation (the same string the snapshot history stores), or a
+  /** The live document's serialization (the same string the snapshot history stores), or a
    *  rejection when no document is open. */
   serialize(): Promise<string>;
-  /** The snapshot history's state (spec section 4.6). */
+  /** The snapshot history's state. */
   historyState(): Promise<ConsoleHistoryState>;
 
   /* ---- The read family (one method per read-only protocol request) ------------------ */
@@ -154,7 +149,7 @@ export interface WorkbenchConsoleHandle {
   rules(): Promise<{ rules: RuleInfo[] }>;
   /** The manifest: every typed class with its attributes, children and lists. */
   manifest(): Promise<{ manifest: Record<string, unknown>[] }>;
-  /** The stored layout of the document (spec section 8 F-PKG layout). */
+  /** The stored layout of the document (layout package). */
   layout(): Promise<LayoutResult>;
   /** The compiled-in library identity (the About page's version source). */
   libraryInfo(): Promise<LibraryInfoResult>;
@@ -174,7 +169,7 @@ export interface WorkbenchConsoleHandle {
 /** Builds the console handle over a sender. The store wires `send` to its supervisor; the tests
  *  wire it to a fake (that is how the refusal is pinned without a worker). */
 export function createWorkbenchConsoleHandle(send: ConsoleSend): WorkbenchConsoleHandle {
-  /** The one gate (decision D68): refuse, then send, then unwrap. */
+  /** The one gate: refuse, then send, then unwrap. */
   async function gated(type: string, args: Record<string, unknown> = {}): Promise<unknown> {
     if (!consoleRequestAllowed(type)) {
       throw new Error(

@@ -1,10 +1,9 @@
 /**
- * The rule/assignment formula formatter (task GHGAPS, gap GAP-2; workbench spec section 8
- * F-TABLES: "Rules and assignments show `x = f(...)` or `d(x)/dt = f(...)`").
+ * The rule/assignment formula formatter: rules and assignments show `x = f(...)` or
+ * `d(x)/dt = f(...)`.
  *
- * The acceptance criterion the advisor set: the formatter is unit-tested for EVERY rule kind the
- * manifest exposes, and the kinds without a left-hand side (the constraints' family) get an
- * explicit, honest treatment — stated here, never a silent gap. The manifest-completeness walk
+ * The formatter is unit-tested for EVERY rule kind the manifest exposes, and the kinds without a
+ * left-hand side (the constraints' family) get an explicit treatment — stated here, never a silent gap. The manifest-completeness walk
  * derives the kind list from the REAL manifest (every class whose element carries a `<math>`
  * child), so a library class that gains math cannot slip through untested.
  */
@@ -44,9 +43,8 @@ function readerOf(attributes: Record<string, string>) {
   return (name: string): string | null => attributes[name] ?? null;
 }
 
-describe('formatRuleFormula (spec section 8 F-TABLES; task GHGAPS gap GAP-2)', () => {
-  it('the two forms the spec names: assignmentRule `x = f(...)` and rateRule `d(x)/dt = f(...)`', () => {
-    // The spec's exact bullet: "Rules and assignments show `x = f(...)` or `d(x)/dt = f(...)`".
+describe('formatRuleFormula', () => {
+  it('the two forms: assignmentRule `x = f(...)` and rateRule `d(x)/dt = f(...)`', () => {
     const assignment = ruleFormulaLhs('assignmentRule', readerOf({ variable: 'Vmax' }));
     expect(formatRuleFormula(assignment, 'k * species_1')).toBe('Vmax = k * species_1');
     const rate = ruleFormulaLhs('rateRule', readerOf({ variable: 'x' }));
@@ -62,8 +60,7 @@ describe('formatRuleFormula (spec section 8 F-TABLES; task GHGAPS gap GAP-2)', (
   });
 
   it('the no-left-hand-side kinds answer null honestly — never an invented `x = ...`', () => {
-    // The advisor's condition: the kinds without a left-hand side get an explicit treatment,
-    // stated in a test. An algebraic rule's `<math>` is an expression that must equal zero; a
+    // An algebraic rule's `<math>` is an expression that must equal zero; a
     // constraint's is a predicate; a delay's is the delay expression; a local parameter's is its
     // value. None has an `x = f(...)` form, and the formatter must not invent one.
     for (const kind of ['algebraicRule', 'constraint', 'delay', 'localParameter']) {
@@ -95,7 +92,7 @@ describe('formatRuleFormula (spec section 8 F-TABLES; task GHGAPS gap GAP-2)', (
 
   it('a malformed left-hand-side attribute is shown as the document spells it (the issues panel reports it)', () => {
     // The formatter does not validate: it shows what the document says, and the validation panel
-    // is what reports the malformed attribute (spec section 8 F-VALIDATE's division of labour).
+    // is what reports the malformed attribute.
     const lhs = ruleFormulaLhs('assignmentRule', readerOf({ variable: 'x y' }));
     expect(formatRuleFormula(lhs, '1')).toBe('x y = 1');
   });
@@ -118,13 +115,13 @@ describe('formatRuleFormula (spec section 8 F-TABLES; task GHGAPS gap GAP-2)', (
     expect(mathClasses.length).toBeGreaterThanOrEqual(5); // the walk is not vacuous
     // Every one is either a table kind the formatter knows, or a documented exception whose
     // math is NOT a rules-table column (each renders where it belongs — never a silent gap):
-    //   - `kineticLaw` — the reaction's rate law: the reactions table's rate-law column (GAP-1);
+    //   - `kineticLaw` — the reaction's rate law: the reactions table's rate-law column;
     //   - `eventAssignment` — an event's assignment: not a model-level group (it sits inside an
     //     event), the inspector's math field renders it;
     //   - `trigger` — the event's trigger: the inspector's math field (`trigger.math`);
     //   - `functionDefinition` — a function's BODY: not a rule; the inspector's math field;
     //   - `functionTerm` — the qual transition's condition/result formula: the qual dedicated
-    //     view's transition table renders it (spec section 8 F-PKG qual);
+    //     view's transition table renders it;
     //   - `index` — the arrays package's index: the arrays table/inspector (generic views);
     //   - `priority` — the event's priority (the library's typed `<priority>` child of event):
     //     the inspector's math field;
@@ -148,7 +145,7 @@ describe('formatRuleFormula (spec section 8 F-TABLES; task GHGAPS gap GAP-2)', (
         true,
       );
     }
-    // And every LHS kind really does produce both spec forms end to end.
+    // And every LHS kind really does produce both forms end to end.
     expect(
       formatRuleFormula(ruleFormulaLhs('assignmentRule', readerOf({ variable: 'a' })), 'b'),
     ).toBe('a = b');

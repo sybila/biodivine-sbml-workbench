@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 /**
- * The TIMING performance budgets (workbench spec, section 10.3; wired by task C9 into
- * `scripts/verify.sh`):
+ * The TIMING performance budgets (gate 5b of `scripts/verify.sh`):
  *
  *   - time to interactive under 2.5 s on a cold load from a local server;
  *   - opening AND validating the 320 KB cholesterol example under 1 s, UI-observed.
@@ -10,8 +9,7 @@
  * script measures the two timings in a real browser (the pinned Playwright Chromium from
  * `web/node_modules`) against `vite preview` serving the built `web/dist`.
  *
- * ── The methodology (recorded here AND in docs/ARCHITECTURE.md, per the advisor's condition —
- *    the numbers below are only meaningful together with it) ─────────────────────────────────
+ * ── The methodology (the numbers below are only meaningful together with it) ───────────────
  *
  * ENVIRONMENT: `vite preview --port 4187 --strictPort` serves `web/dist` (the same production
  * build the e2e gate tests). The port is strict: if it is taken the script FAILS with a message
@@ -33,7 +31,7 @@
  *   - samples: 5, each in a fresh context; the GATE checks the MEDIAN (the mean would let one
  *     outlier decide), and the script prints every sample plus min/max so the variance is
  *     visible. No retries: a slow sample stays slow in the record.
- *   - budget: median < 2500 ms (spec section 10.3).
+ *   - budget: median < 2500 ms.
  *
  * Cholesterol open+validate, UI-observed:
  *   - what is measured: the time the USER perceives between "the file was chosen" and "the
@@ -46,14 +44,11 @@
  *   - warmup: 1 full open+validate cycle discarded; samples: 3, each a fresh context with a
  *     fresh page load (the document state resets; the cache does not carry across contexts).
  *   - the gate checks the MEDIAN; every sample is printed with min/max.
- *   - budget: median < 1000 ms (spec section 10.3).
+ *   - budget: median < 1000 ms.
  *
- * ENVIRONMENT SENSITIVITY: both budgets are hardware-sensitive (the spec's own §2 numbers were
- * taken on different hardware). The script prints the measured values; `docs/PROGRESS.md` records
- * this machine's figures and the headroom. If a budget is exceeded the gate FAILS and reports —
- * the thresholds are never loosened silently (the honesty rule of section 10.3 and of every
- * earlier budget task); a machine that cannot meet them gets its variance recorded in the TASK-LOG
- * instead.
+ * ENVIRONMENT SENSITIVITY: both budgets are hardware-sensitive. The script prints the measured
+ * values. If a budget is exceeded the gate FAILS and reports — the thresholds are never loosened
+ * silently.
  *
  * Usage: `node scripts/check-perf-budgets.mjs` from the repository root, AFTER `npm run build`
  * in `web/` (verify.sh orders it that way). Exit code 0 = both budgets met.
@@ -128,7 +123,7 @@ function median(values) {
     : (sorted[middle - 1] + sorted[middle]) / 2;
 }
 
-/** Waits until the worker status chip reads "worker ready" (the app's own honesty signal). */
+/** Waits until the worker status chip reads "worker ready" (the app's own readiness signal). */
 async function waitForWorkerReady(page) {
   await page.waitForFunction(
     () => {
@@ -221,7 +216,7 @@ async function main() {
     const fmt = (values) =>
       values.map((value) => value.toFixed(0)).join(', ');
     console.log('');
-    console.log('  TIMING BUDGETS (spec section 10.3; methodology in docs/ARCHITECTURE.md)');
+    console.log('  TIMING BUDGETS');
     console.log('');
     console.log(
       `  TTI, cold (median of ${TTI_SAMPLES} fresh-context samples after ${TTI_WARMUPS} warmups):`,

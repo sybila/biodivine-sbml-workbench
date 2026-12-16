@@ -1,12 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  Self-authored for this repository (decision D11 precedent): a minimal, valid Level 3 Version 2
-  document whose REACTION carries BOTH a kinetic law (a formula) and XHTML notes, so the
-  milestone screenshot script can capture the inspector showing "a formula + notes" on one
-  object. No bundled example and no `test-inputs/` fixture has an object with both (the only
-  candidate, the qual `transition` of `apoptosis_stable.sbml`, has no recorded redistribution
-  chain — decision D4 — so it is not used for committed screenshots). Nothing is copied from
-  another source; no third-party licence chain applies.
+  Written for this repository; nothing is copied from another source.
+  A minimal, valid Level 3 Version 2 document whose reaction carries both a kinetic law and XHTML
+  notes, so the inspector shows a formula and notes on one object.
 -->
 <sbml xmlns="http://www.sbml.org/sbml/level3/version2/core" level="3" version="2">
   <model id="inspectorDemo" name="Inspector demo — a reaction with a formula and notes">

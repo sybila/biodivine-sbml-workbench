@@ -1,19 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  Self-authored fixture for task C3 (formula display, workbench spec section 8 F-MATH).
-
-  Provenance: written for this repository (no third-party source); redistribute freely with the
-  repository (MIT, like the rest of it). Not a model anyone would simulate: its purpose is to
-  exercise the formula renderer's fallbacks and its label modes in one small document.
+  Written for this repository; nothing is copied from another source.
+  It exercises the formula renderer's fallbacks and label modes in one small document.
 
   Contents:
     - `rule_plain_math`        — a representable formula (the control case);
     - `rule_with_semantics`    — a `<semantics>` wrapper: no typeset form, raw-XML fallback;
     - `rule_with_gcd`          — a `<gcd/>` operator, outside the library's closed MathML subset;
-    - `rule_with_rational_cn`  — a `rational` number literal: the tree API loses the `<sep/>`
-                                 position (API-FINDINGS C3-2), so the fallback shows the XML;
-    - species `glucose` (name "D-Glucose") — the ci-label resolution of the renderer's
-                                 "labels by name" mode resolves `glucose` to that name.
+    - `rule_with_rational_cn`  — a `rational` number literal: the formula tree does not keep the
+                                 `<sep/>` position, so the fallback shows the XML;
+    - species `glucose` (name "D-Glucose") — the "labels by name" mode resolves `glucose` to
+                                 that name.
 -->
 <sbml xmlns="http://www.sbml.org/sbml/level3/version1/core" level="3" version="2">
   <model id="math_fallbacks_model" name="Formula fallbacks (self-authored)">

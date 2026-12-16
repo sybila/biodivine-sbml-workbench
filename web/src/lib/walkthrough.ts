@@ -1,20 +1,19 @@
 /**
- * The repair walkthrough (task C9 part 2, workbench spec section 8 F-SHOWCASE: "Repair
- * walkthrough: an example in the gallery ('Fix a broken model') opens a model with a few
- * deliberate issues and a side panel that guides the user through repairing it with the editor.
- * This demonstrates the read, repair and validate loop.").
+ * The repair walkthrough: the gallery's "Fix a broken model" example opens a model with a few
+ * deliberate issues and a side panel that guides the user through repairing it with the editor,
+ * demonstrating the read, repair and validate loop.
  *
- * The guidance is DATA-DRIVEN, keyed by rule id (the advisor's condition): each planted rule id
- * maps to what it means and how to repair it with the C4/C5 editors. The panel derives its steps
+ * The guidance is DATA-DRIVEN, keyed by rule id: each planted rule id maps to what it means and
+ * how to repair it with the editors. The panel derives its steps
  * from the issues the validator reports RIGHT NOW — not from a hardcoded list of this fixture's
  * issues — so a step closes when its rule id stops appearing, whatever the user did.
  *
- * **The completion criterion is explicit** (the advisor's condition): the walkthrough is complete
+ * **The completion criterion is explicit**: the walkthrough is complete
  * when the PLANTED rule ids are resolved — not a blanket zero-issues claim. On this fixture the
  * two coincide (the base carries no issues beyond the planted ones and their `not-validated`
  * lints — verified: repairing all three leaves the report empty), and the panel says exactly
  * that; for any other document the panel states which issues are in scope and lists the rest
- * honestly as "other issues".
+ * as "other issues".
  *
  * The rule ids are the library's own (`RuleDescriptor.id` in the rule table; the issues carry
  * them). The three planted rules:
@@ -87,7 +86,7 @@ export interface WalkthroughState {
   total: number;
   /** The completion criterion: every planted rule id resolved. */
   complete: boolean;
-  /** Unresolved issues that are neither planted nor a `not-validated` lint — the honest
+  /** Unresolved issues that are neither planted nor a `not-validated` lint — the
    *  "other issues" list (empty on this fixture while the planted ones are open). */
   otherIssues: Issue[];
   /** The `not-validated` lints currently present (each resolves with the error that causes it). */
@@ -132,7 +131,7 @@ export function buildWalkthroughState(issues: Issue[] | null): WalkthroughState 
 /** The route a step's "Go to element" button navigates to. For `ruleAncestor` guidance the
  *  issue's path is truncated at the nearest rule element (the `<ci>` itself has no editable form
  *  of its own); anything else uses the shared issue route (the id form when the element has one).
- *  A malformed or unexpected path falls back to the shared route honestly. */
+ *  A malformed or unexpected path falls back to the shared route. */
 export function walkthroughRouteFor(issue: Issue, guidance: RepairGuidance): HashRoute {
   if (guidance.target !== 'ruleAncestor') {
     return routeOfIssue(issue);

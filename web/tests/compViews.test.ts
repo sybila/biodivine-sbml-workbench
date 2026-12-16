@@ -1,12 +1,11 @@
 // @vitest-environment node
 /**
- * The comp view's data tests (task C8 part 2 acceptance criterion 2; workbench spec section 8
- * F-PKG, comp item): the counts the comp view shows EQUAL an INDEPENDENT derivation — the raw
- * fixture text's own element spellings (a regex scan, independent of the walk) and, for the one
- * list the object index also sees, the worker's own `read.list` total (the library's typed list
- * length — the packageViews.test.ts derivation).
+ * The comp view's data tests: the counts the comp view shows EQUAL an INDEPENDENT derivation —
+ * the raw fixture text's own element spellings (a regex scan, independent of the walk) and, for
+ * the one list the object index also sees, the worker's own `read.list` total (the library's
+ * typed list length — the packageViews.test.ts derivation).
  *
- * Covered, per the acceptance criteria:
+ * Covered:
  *
  *  - the three comp fixtures (`eg-replacement`, `eg-ports`, `comp-21001` — byte-identical copies
  *    of the library's `test-inputs/comp/` documents, provenance in the fixtures README): the
@@ -15,10 +14,9 @@
  *  - the RESOLUTION the replacement links rely on: a submodel's `comp:modelRef` resolves to a
  *    model definition or an external model definition; a replacement's `comp:idRef` resolves to
  *    the object inside the referenced definition, `comp:portRef` to a port of it, `comp:deletion`
- *    to a deletion of the submodel (the advisor's condition: the comp view's links resolve — the
- *    e2e clicks one);
+ *    to a deletion of the submodel (the comp view's links resolve — the e2e clicks one);
  *  - the ports' "what they expose": every port whose `comp:idRef` names an object of its
- *    definition resolves to that object's structural path (the D15 `@path` route payload).
+ *    definition resolves to that object's structural path (the payload of the `@path` route form).
  */
 
 import { readFileSync } from 'node:fs';
@@ -120,8 +118,7 @@ describe('comp view data (eg-replacement.xml)', () => {
     );
     expect([...exposedIds].sort()).toEqual(['D', 'E', 'ES', 'J0', 'J1', 'S', 'compartment'].sort());
 
-    // The replacements: every site's reference resolves (the advisor's condition — the e2e
-    // clicks one of these links).
+    // The replacements: every site's reference resolves (the e2e clicks one of these links).
     for (const replacement of comp.replacements) {
       expect(replacement.submodelPath, `site ${replacement.path}`).not.toBeNull();
       if (replacement.kind === 'replacedElement' && replacement.idRef !== null) {
@@ -178,7 +175,7 @@ describe('comp view data (eg-ports.xml)', () => {
 });
 
 /* -------------------------------------------------------------------------------------------- */
-/* comp-21001: the L3V1 fixture the task brief names                                             */
+/* comp-21001: the L3V1 fixture                                                                  */
 /* -------------------------------------------------------------------------------------------- */
 
 describe('comp view data (comp-21001-pass-00-01-sev1-l3v1.xml)', () => {
@@ -202,7 +199,7 @@ describe('comp view data (comp-21001-pass-00-01-sev1-l3v1.xml)', () => {
     expect(sub.deletions[0]?.id).toBe('d');
     expect(sub.deletions[0]?.metaIdRef).toBe('p80_raterule');
     // The replacement on the parameter p8: its idRef names p80 INSIDE the definition — the chain
-    // reference the task brief points at (the reference table does not type it; the walk reads
+    // reference (the reference table does not type it; the walk reads
     // it off the raw element).
     const chain = comp.replacements.find((replacement) => replacement.idRef === 'p80');
     expect(chain).toBeDefined();

@@ -1,28 +1,27 @@
 /**
- * The C5 acceptance sweep: infix → apply → re-read preserves the formula structure over the
- * FULL lossless census (task GC5, workbench spec section 8 F-MATH; the advisor's condition: the
- * bundled-examples UI path is covered by the e2e, this is the exhaustive half).
+ * The formula sweep: infix → apply → re-read preserves the formula structure over the FULL
+ * lossless census (the bundled-examples UI path is covered by the e2e, this is the exhaustive
+ * half).
  *
  * For every `<math>` element of every fixture of the library's `test-inputs/` (67 fixtures — the
  * same enumeration `openEverythingSweep.test.ts` uses):
  *
- *  1. the A3 bridge prints it (`MathNode.toInfix`) and the totals are asserted against the
+ *  1. the binding layer prints it (`MathNode.toInfix`) and the totals are asserted against the
  *     PINNED census **(235 formulas, 226 losslessly editable, 9 flagged)** — a library fixture
  *     change fails this test until the numbers are revisited (the same pin the library's own
  *     property test and the wasm-sys crate's census carry);
  *  2. every LOSSLESS formula is applied through the real editor path — `DocumentSession.setMath`
  *     (the worker's `edit.setMath`, one transaction) — and the document is re-read; the re-read
- *     `MathNode` is compared with the original under the A3/B1 structural-equality criterion
+ *     `MathNode` is compared with the original under the library's structural-equality criterion
  *     (kind equality; `ci` symbol + attribute set; `cn` payload + `<sep>` count + `type` for
  *     two-token numbers + `sbml:units` + child count; `csymbol` name + definitionURL; other
  *     kinds by typed children pairwise). The comparison is over parsed trees, so it is
  *     whitespace-insensitive by construction, and the `cn` type attribute is ignored exactly
- *     where the printer's normalisation ignores it (one-token numbers);
+ *     where the printer's normalization ignores it (one-token numbers);
  *  3. every FLAGGED formula is asserted through the verdict only (the text form is allowed to
  *     lose; the offenders carry raw XML for the raw-XML view) — never through equality.
  *
- * The per-fixture covered counts are logged (and pinned in the totals below); the TASK-LOG block
- * of GC5 records the run.
+ * The per-fixture covered counts are logged (and pinned in the totals below).
  */
 
 import { readFileSync, readdirSync, statSync } from 'node:fs';
@@ -37,8 +36,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const webRoot = resolve(here, '..');
 const TEST_INPUTS = libraryTestInput();
 
-/** The pinned census (library `the_every_formula...` test; wasm-sys `tests/infix.rs`; the GA3
- *  block of TASK-LOG.md). */
+/** The pinned census (library `the_every_formula...` test; wasm-sys `tests/infix.rs`). */
 const CENSUS = Object.freeze({ total: 235, lossless: 226, flagged: 9 });
 
 let loaded = false;
@@ -96,7 +94,7 @@ function mathSites(
 }
 
 /** The attribute sets of two elements as sorted `name(namespaceUri)=value` strings (the `ci`
- *  comparison of the A3 criterion; a lossless `ci` carries no attributes, and the comparison
+ *  comparison of the structural-equality criterion; a lossless `ci` carries no attributes, and the comparison
  *  keeps it that way). */
 function attributeSetOf(element: sbml.XmlElement): string {
   return element
@@ -110,12 +108,12 @@ function sepCountOf(element: sbml.XmlElement): number {
   return element.childElements().filter((child) => child.localName() === 'sep').length;
 }
 
-/** The A3/B1 structural-equality criterion over the `MathNode` wrappers (the JS-side reading
+/** The structural-equality criterion over the `MathNode` wrappers (the JS-side reading
  *  documented in the wasm-sys crate's `BINDINGS.md`): kind equality; `ci` symbol + attribute
  *  set; `cn` payload (the wrapper's reading, which both sides share) + `<sep>` count + `type`
  *  for two-token numbers + `sbml:units` + child count; `csymbol` name + definitionURL; other
  *  kinds by typed children pairwise. Whitespace-insensitive by construction (parsed trees);
- *  the `cn` type attribute is ignored exactly where the printer's normalisation ignores it. */
+ *  the `cn` type attribute is ignored exactly where the printer's normalization ignores it. */
 function structurallyEqual(a: sbml.MathNode, b: sbml.MathNode): boolean {
   const kind = a.kind();
   if (kind !== b.kind()) {
@@ -123,8 +121,8 @@ function structurallyEqual(a: sbml.MathNode, b: sbml.MathNode): boolean {
   }
   const elementA = a.element();
   const elementB = b.element();
-  // The A3 normalisation trims the whitespace around the ci/cn/units texts (the documented
-  // round-trip normalisation of the library's printer), so every text payload compares trimmed.
+  // The printer trims the whitespace around the ci/cn/units texts (its documented round-trip
+  // normalization), so every text payload compares trimmed.
   if (kind === 'ci') {
     if ((a.ciName() ?? '').trim() !== (b.ciName() ?? '').trim()) {
       return false;
@@ -198,7 +196,7 @@ interface FixtureTally {
   flagged: number;
 }
 
-describe('the C5 formula sweep (task GC5)', () => {
+describe('the formula sweep', () => {
   beforeAll(ensureModule);
 
   it(
@@ -244,7 +242,7 @@ describe('the C5 formula sweep (task GC5)', () => {
             if (!verdict.losslesslyEditable) {
               tally.flagged += 1;
               totals.flagged += 1;
-              // The flagged verdict is asserted through its data (the A3 contract): the offenders
+              // The flagged verdict is asserted through its data (the binding layer's contract): the offenders
               // carry the raw XML the raw-XML view offers, and the text is the printer's output
               // (with markers where the loss is opaque).
               expect(
@@ -306,7 +304,7 @@ describe('the C5 formula sweep (task GC5)', () => {
         tallies.push(tally);
       }
 
-      // The per-fixture covered counts (the advisor's condition: recorded, not just totals).
+      // The per-fixture covered counts (recorded, not just totals).
       const table = tallies
         .filter((tally) => tally.total > 0)
         .map((tally) => `${tally.path}: ${tally.lossless}/${tally.total} lossless`)

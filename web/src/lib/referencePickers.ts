@@ -1,20 +1,17 @@
 /**
- * The reference pickers of the SIdRef attributes (task C6; workbench spec section 8 F-EDIT:
- * "reference pickers for `SIdRef` attributes, which list the existing objects of the target
- * classes from `refTargets` and allow free text with a warning when the value matches no
- * target").
+ * The reference pickers of the SIdRef attributes: they list the existing objects of the target
+ * classes from `refTargets` and allow free text with a warning when the value matches no target.
  *
  * Everything here is DERIVED FROM THE MANIFEST — nothing about which attribute references which
- * class is hardcoded. The task A4 manifest schema is the single source (workbench spec section
- * 5.5, task A4):
+ * class is hardcoded. The manifest schema is the single source:
  *
  *  - `type === "SIdRef"` marks the reference attributes that take a picker (a `UnitSId` row IS
  *    `SIdRef`-typed; `refKind` keeps the identifier space);
  *  - `refTargets` present marks the CONCRETE targets: manifest class names (with
  *    `refTargetPackage`, `""` = core). The candidates are the existing objects of those classes;
  *  - `refTargets` ABSENT marks the WILDCARD (any object / any metaid): free text with a warning,
- *    never a candidate list — the workbench cannot enumerate "any object" honestly as a target
- *    list, and validation (not the picker) is what reports an unknown identifier;
+ *    never a candidate list — the workbench cannot meaningfully enumerate "any object" as a
+ *    target list, and validation (not the picker) is what reports an unknown identifier;
  *  - `refKind` absent marks a plain value: no picker at all (a `String`-typed row such as
  *    `Cn.units` keeps its type — the type describes the accessor, `refKind` only marks).
  *
@@ -23,7 +20,7 @@
  * the worker's object index answers the container's rows. A target class with no such container
  * (the layout `GeneralGlyph`, the comp `ModelDefinition`/`ExternalModelDefinition`/`model`
  * targets) is recorded as UNMAPPED and the field degrades to free text with a note naming the
- * target — honest about what it cannot enumerate.
+ * target.
  *
  * The `UnitSId` space adds the predefined units of the Level 3 specification to the unit
  * definitions found in the document. That list is spec knowledge (the L3 spec defines them; the
@@ -34,7 +31,7 @@ import type { ManifestClass, UnifiedAttribute } from './manifest';
 
 /** The predefined unit names of the SBML Level 3 specification (the units every document may use
  *  without declaring a `<unitDefinition>`). Spec knowledge, not manifest data: the L3 spec's
- *  "Predefined units" table. `l` and `ml` are the litre spellings; `time`, `volume`, `area`,
+ *  "Predefined units" table. `l` and `ml` are the liter spellings; `time`, `volume`, `area`,
  *  `item` are the abstract ones. */
 export const PREDEFINED_UNITS: readonly string[] = [
   'time',
@@ -89,7 +86,7 @@ export function buildItemClassIndex(manifest: readonly ManifestClass[]): Map<str
   return index;
 }
 
-/** Derives the picker plan of ONE attribute from the manifest schema alone (task C6). The unit
+/** Derives the picker plan of ONE attribute from the manifest schema alone. The unit
  *  test (`tests/referencePickers.test.ts`) walks EVERY class and EVERY SIdRef attribute of the
  *  real manifest through this function and asserts the plan equals what the manifest states —
  *  the picker surface is derived, never a hand-written list. */
@@ -106,7 +103,7 @@ export function pickerPlanFor(
     listKinds: [],
     unmappedTargets: [],
   };
-  // Only an SIdRef-typed attribute takes a picker (the A4 schema: a UnitSId row IS SIdRef-typed;
+  // Only an SIdRef-typed attribute takes a picker (a UnitSId row IS SIdRef-typed;
   // a String-typed reference row keeps its type and gets no picker).
   if (attribute.type !== 'SIdRef') {
     return empty;
@@ -143,8 +140,7 @@ export function pickerPlanFor(
   };
 }
 
-/** The warning text of a value that matches no candidate (the F-EDIT "free text with a warning
- *  when the value matches no target"), or `null` when the value is fine. `null` candidate set =
+/** The warning text of a value that matches no candidate, or `null` when the value is fine. `null` candidate set =
  *  the candidates have not loaded (or the field is a free-text one): no warning — the picker must
  *  never warn about a value it cannot check. Pure; the unit test pins it. */
 export function candidateWarning(

@@ -1,31 +1,29 @@
 /**
- * The raw-XML gutter markers of the validation panel (workbench spec, section 8 F-VALIDATE:
- * "a gutter marker in the raw XML view"; task C2).
+ * The raw-XML gutter markers of the validation panel.
  *
- * **The limitation, stated plainly** (SPEC §6.4 and `docs/API-FINDINGS.md` finding 15): the
- * library's elements carry no source line or column, so a marker cannot point at the line the
- * element sat on in the user's original file. What this module does instead is honest and
- * checkable: it takes the library's **re-serialisation** of an element's subtree
+ * **The limitation**: the library's elements carry no source line or column, so a marker cannot
+ * point at the line the element sat on in the user's original file. What this module does
+ * instead is checkable: it takes the library's **re-serialization** of an element's subtree
  * (`XmlElement.toXmlString()`, what `read.rawXml` answers) and marks the lines of THAT text —
  * the lines on which the start tags of the issue's elements appear. The UI says so next to the
- * markers, and `docs/ARCHITECTURE.md` records the limitation.
+ * markers.
  *
- * The path convention matches the binding's `XmlElement.path()` (recorded in API-FINDINGS C0-1):
+ * The path convention matches the binding's `XmlElement.path()`:
  * the root segment carries no index and every other segment carries its index among ALL of its
  * sibling elements (`sbml/model[0]/listOfSpecies[5]/species[0]`). The scanner below rebuilds
- * those paths from the serialised text, so an issue's absolute structural path can be matched
+ * those paths from the serialized text, so an issue's absolute structural path can be matched
  * against the line of its element's start tag.
  *
  * The scanner is deliberately small: the input is machine-generated, well-formed XML (the
- * library's own serialisation), so it handles comments, CDATA, processing instructions, doctypes
+ * library's own serialization), so it handles comments, CDATA, processing instructions, doctypes
  * and quoted attribute values (which may contain `>`), and it treats anything it cannot parse as
  * ignorable text rather than failing. It is a pure function and is unit-tested both against
- * hand-written text and against real serialisations of the bundled fixtures.
+ * hand-written text and against real serializations of the bundled fixtures.
  */
 
 /** One marker: an issue whose element's start tag opens on `line`. */
 export interface IssueLineMark {
-  /** The 1-based line of the element's start tag in the serialised text. */
+  /** The 1-based line of the element's start tag in the serialized text. */
   line: number;
   severity: string;
   rule: string;
@@ -99,7 +97,7 @@ function skipConstruct(xml: string, start: number): number {
 
 /**
  * Maps the issues whose element sits at `rootPath` or inside its subtree onto the lines of the
- * serialised text of that subtree. `issues` may be the full issue list — issues outside the
+ * serialized text of that subtree. `issues` may be the full issue list — issues outside the
  * subtree are ignored. Multiple issues on one element produce one mark each (the UI stacks the
  * icons); the marks come back sorted by line.
  */

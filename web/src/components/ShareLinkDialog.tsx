@@ -1,22 +1,21 @@
 /**
- * The "Copy share link" dialog (workbench spec, section 8 F-SHARE, P2; task C10.1.2).
+ * The "Copy share link" dialog.
  *
  * The dialog computes the share link of the open document (the store's `computeShareLink()`:
- * serialise → gzip → the 200 KB-compressed threshold of decision D58 → the `#share-` fragment of
- * decision D59) and shows:
+ * serialize → gzip → the 200 KB threshold on the compressed size → the `#share-` fragment) and
+ * shows:
  *
  *  - **accepted**: the compressed size, the warning that anyone with the link can read the
- *    model (the spec's own requirement), and the link itself in a selectable, read-only field —
- *    the "Copy" button writes it to the clipboard and falls back to selecting the field with an
- *    honest note when the browser refuses (the clipboard API needs a permission the page may not
- *    have; the field always works);
+ *    model, and the link itself in a selectable, read-only field — the "Copy" button writes it
+ *    to the clipboard and falls back to selecting the field with a note when the browser refuses
+ *    (the clipboard API needs a permission the page may not have; the field always works);
  *  - **refused** (over the threshold): the refusal WITH THE COMPRESSED SIZE SHOWN, in bytes and
- *    KB, and no link — the spec's "oversized documents are refused with the size shown";
- *  - **error**: the honest failure message.
+ *    KB, and no link;
+ *  - **error**: the failure message.
  *
  * No network request is made or needed: the payload rides the URL fragment, which the browser
- * never sends to a server (spec section 10.3; decision D59). The component is a LAZY chunk (the
- * D34 accounting): it loads with the first click on the File menu's entry, never with the shell.
+ * never sends to a server. The component is a LAZY chunk (kept out of the initial JS bundle): it
+ * loads with the first click on the File menu's entry, never with the shell.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';

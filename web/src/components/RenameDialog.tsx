@@ -1,11 +1,10 @@
 /**
- * The rename refactoring dialog (task C6; workbench spec section 8 F-EDIT: "Rename identifier
- * with refactoring (P1, needs B2): preview the changed sites, then apply as one transaction").
+ * The rename refactoring dialog: preview the changed sites, then apply as one transaction.
  *
  * The flow:
  *
  *  1. **preview** — the dialog opens by fetching `read.references` for the old identifier (the
- *     A4 bridge's `referencesTo` scan): every reference site is a row, plus the declaration row
+ *     binding layer's `referencesTo` scan): every reference site is a row, plus the declaration row
  *     (the scan lists references, NOT the declaration — the rename changes declaration + sites,
  *     so the preview is the sites + 1, and the unit test pins that the preview's set EQUALS the
  *     sites `renameSid` reports as changed);
@@ -17,7 +16,7 @@
  *     scope)" (the library's contract: their `new` equals their `old` — a listed site the v1
  *     rename does not write).
  *
- * A refusal is the A4 bridge's marker and NOTHING ELSE: the dialog branches on
+ * A refusal is the binding layer's marker and NOTHING ELSE: the dialog branches on
  * `detail.rename.kind` (`invalidNewId` / `alreadyTaken` / `unknown`) — see
  * {@link refusalStateOf}, which validates the marker through the protocol schema and never reads
  * the message text to decide the state. A refusal wrote nothing (the bridge checks before it
@@ -42,8 +41,8 @@ export type RefusalState =
   | { kind: 'unknown'; value: string }
   | { kind: 'other'; detail: string };
 
-/** Maps a protocol error to the dialog's refusal state — on the A4 MARKER ALONE (the advisor's
- *  condition: a test proves the dialog branches on the marker, never on the message). The marker
+/** Maps a protocol error to the dialog's refusal state — on the MARKER ALONE (a test proves the
+ *  dialog branches on the marker, never on the message). The marker
  *  is validated through the protocol schema at the point of use; anything else (no marker, a
  *  malformed marker, a non-value error) is the `other` state with the error's message. */
 export function refusalStateOf(error: WorkerError | undefined, fallback: string): RefusalState {
@@ -57,7 +56,7 @@ export function refusalStateOf(error: WorkerError | undefined, fallback: string)
           return {
             kind: 'invalidNewId',
             value: refusal.value,
-            // The marker's message IS the identifier type's syntax explanation (task A4); the
+            // The marker's message IS the identifier type's syntax explanation; the
             // protocol error's message is only the fallback when the marker carries none.
             detail: refusal.message ?? error?.message ?? fallback,
           };
@@ -71,9 +70,9 @@ export function refusalStateOf(error: WorkerError | undefined, fallback: string)
   return { kind: 'other', detail: error?.message ?? fallback };
 }
 
-/** The outcome summary of a rename (task C6): the changed sites and the comp chain references
- *  the v1 scope lists but does not rewrite. Pure, so the rendering path is unit-testable on
- *  crafted site objects (the advisor's condition for the `rewritten: false` state). */
+/** The outcome summary of a rename: the changed sites and the comp chain references the v1 scope
+ *  lists but does not rewrite. Pure, so the rendering path (including the `rewritten: false`
+ *  state) is unit-testable on crafted site objects. */
 export interface RenameOutcomeSummary {
   /** The sites whose value changed (`rewritten: true`), declaration first as the bridge orders. */
   changed: RenameSite[];
@@ -124,7 +123,7 @@ export function RenameDialog({
   const inputRef = useRef<HTMLInputElement>(null);
 
   // The preview: one `read.references` scan when the dialog opens (a user action — the scan
-  // walks the model once; task A4's cost note).
+  // walks the model once).
   useEffect(() => {
     let live = true;
     void (async () => {
@@ -195,7 +194,7 @@ export function RenameDialog({
         setOutcome(summary);
         // The selection names the old identifier, which the document no longer has: point it at
         // the renamed object (the store's stale-selection guard stands down when the route moves
-        // under it — spec section 4.4's selection contract).
+        // under it).
         navigate({ view: 'object', kind, id: draft });
       } finally {
         setBusy(false);

@@ -1,19 +1,18 @@
 /**
- * The worker's edit transactions and snapshot history (task C4 part 1 acceptance criteria;
- * workbench spec sections 4.4, 4.6 and 8 F-EDIT).
+ * The worker's edit transactions and snapshot history.
  *
  * These run the REAL worker code — `DocumentSession` — against the built wasm module in Node (the
  * same pattern as `issueCountParity.test.ts`), so what is pinned here is the code path the UI's
  * worker runs:
  *
- *  1. **the AC's cycle** — edit → validate → undo → redo restores BYTE-IDENTICAL serialisations
- *     for attribute set, create and delete (spec section 9.1 row 9's acceptance criterion);
- *  2. the bounded history (decision D24) — 100+ transactions respect the entry cap; with a
+ *  1. **the edit cycle** — edit → validate → undo → redo restores BYTE-IDENTICAL serializations
+ *     for attribute set, create and delete;
+ *  2. the bounded history — 100+ transactions respect the entry cap; with a
  *     lowered byte cap the size cap evicts first ("whichever comes first"); undoing past the
  *     oldest kept entry is a clean no-op, not a crash;
- *  3. handle resolution falls back to the structural path after a re-parse (spec section 4.4) —
+ *  3. handle resolution falls back to the structural path after a re-parse —
  *     undo re-parses and changes the node ids, and the handles still resolve;
- *  4. the new model (spec section 8 F-EDIT) — a blank L3V2 document with a model and a
+ *  4. the new model — a blank L3V2 document with a model and a
  *     compartment that reports no issues found by the checks this library implements;
  *  5. duplicate (fresh ids, no uniqueness issues), move, the SId syntax gate and the notFound
  *     path.
@@ -43,7 +42,7 @@ async function ensureModule(): Promise<void> {
   loaded = true;
 }
 
-/** The library README's repair example (spec section 8 F-EDIT's AC fixture): a model with one
+/** The library README's repair example: a model with one
  *  compartment that omits the required `constant` — rule 20517. Reproduced from
  *  `biodivine-lib-sbml/README.md` ("Validate and repair a model"); the document is the README's
  *  own, self-authored by the library, so no third-party licence chain applies. */
@@ -64,7 +63,7 @@ async function openReadme(): Promise<DocumentSession> {
   return session;
 }
 
-describe('the C4 edit transactions (task GC4A)', () => {
+describe('the edit transactions', () => {
   beforeAll(ensureModule);
 
   it('attribute set -> validate -> undo -> redo restores byte-identical serialisations', async () => {
@@ -112,7 +111,7 @@ describe('the C4 edit transactions (task GC4A)', () => {
     expect(created.path).not.toBeNull();
     const afterCreate = session.serialize();
     expect(afterCreate).toContain('id="s1"');
-    // The created species introduces no issue attributable to it (the AC's scoping: the fixture
+    // The created species introduces no issue attributable to it (the scoping: the fixture
     // itself carries only 20517 + the note, and the edit must not grow that).
     const speciesIssues = session
       .validate()
@@ -236,7 +235,7 @@ describe('the C4 edit transactions (task GC4A)', () => {
   });
 });
 
-describe('the bounded snapshot history (decision D24)', () => {
+describe('the bounded snapshot history', () => {
   beforeAll(ensureModule);
 
   it('100+ transactions respect the entry cap, and undoing past the oldest is a clean no-op', async () => {
@@ -282,7 +281,7 @@ describe('the bounded snapshot history (decision D24)', () => {
     expect(session.historyState().canRedo).toBe(true);
   });
 
-  it('handles resolve by their structural path after the re-parse undo causes (spec section 4.4)', async () => {
+  it('handles resolve by their structural path after the re-parse undo causes', async () => {
     const session = await openReadme();
     const object = await session.object({ path: COMPARTMENT_PATH });
     const handle = {

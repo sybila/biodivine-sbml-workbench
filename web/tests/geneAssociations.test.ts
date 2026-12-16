@@ -1,13 +1,12 @@
 // @vitest-environment node
 /**
- * The gene-product association parser/printer's tests (task C8 acceptance criterion 3; workbench
- * spec section 8 F-PKG fbc: "gene-product associations rendered as a readable boolean expression
- * (`b3916 or (b1723 and b0001)`)").
+ * The gene-product association parser/printer's tests: the fbc view renders gene-product
+ * associations as a readable boolean expression (`b3916 or (b1723 and b0001)`).
  *
- * Two halves, per the advisor's condition — beyond the happy path:
+ * Two halves, beyond the happy path:
  *
- *  1. the PRINTER on crafted trees: the spec's own example shape, single genes, nested and/or in
- *     every nesting (the one parenthesis rule: a child is parenthesised when its kind differs
+ *  1. the PRINTER on crafted trees: the reference example shape, single genes, nested and/or in
+ *     every nesting (the one parenthesis rule: a child is parenthesized when its kind differs
  *     from its parent's), same-kind flat combinations;
  *  2. the PARSER on crafted elements AND on the library fixture's actual associations (through
  *     the built wasm module and the worker's own `read.fbc` walk): nested and/or, a single ref,
@@ -55,7 +54,7 @@ const ref = (geneProduct: string): GeneAssocElement =>
   element('geneProductRef', [], { geneProduct });
 
 // The fixture's gene labels (test-fbc/example_fbc.xml: g1=b3670, g2=b3671, g3=b0077, g4=b0078)
-// plus the spec example's own ids; the crafted trees use a/b/c with the generic labels.
+// plus the reference example's own ids; the crafted trees use a/b/c with the generic labels.
 const LABELS: Record<string, string> = {
   b3916: 'b3916',
   b1723: 'b1723',
@@ -71,8 +70,8 @@ const LABELS: Record<string, string> = {
 const display = (id: string): string => LABELS[id] ?? id;
 
 describe('formatGeneAssociation (the printer)', () => {
-  it('prints the spec example shape: b3916 or (b1723 and b0001)', () => {
-    // or(g1, and(g2, g3)) — the spec's own example: an `and` under an `or` reads parenthesised.
+  it('prints the reference example shape: b3916 or (b1723 and b0001)', () => {
+    // or(g1, and(g2, g3)) — the reference example: an `and` under an `or` reads parenthesized.
     const node: GeneAssociationNode = {
       kind: 'or',
       children: [

@@ -1,6 +1,6 @@
 /**
- * Sanitising the XHTML notes (workbench spec, section 10.3: "sanitise all notes XHTML with
- * DOMPurify, allowing no scripts, event handlers or external resources by default").
+ * Sanitizing the XHTML notes: all notes XHTML passes through DOMPurify, allowing no scripts,
+ * event handlers or external resources.
  *
  * The notes come from the document (the worker returns the `<notes>` subtree as XML text); they
  * are untrusted content and are rendered with `dangerouslySetInnerHTML` **only after** passing
@@ -48,8 +48,8 @@ function installLinkHook(): void {
   });
 }
 
-/** The workbench's DOMPurify configuration for notes (task C1B). One object so the in-app
- *  rendering and the HTML report (task C10.3.2, decision D67) cannot drift apart. */
+/** The workbench's DOMPurify configuration for notes. One object so the in-app rendering and the
+ *  HTML report cannot drift apart. */
 const NOTES_CONFIG: DOMPurifyConfig = {
   USE_PROFILES: { html: true },
   FORBID_TAGS: FORBIDDEN_TAGS,
@@ -68,12 +68,12 @@ export function sanitizeNotes(input: string): string {
 }
 
 /**
- * The notes sanitiser of the self-contained HTML report (task C10.3.2, decision D67): the SAME
+ * The notes sanitizer of the self-contained HTML report: the SAME
  * DOMPurify configuration as {@link sanitizeNotes}, plus `style` on the forbidden-attribute list.
  *
  * The report's extra strictness exists because of its self-containedness promise: the report must
  * contain NO loadable external resource, and a `style` attribute can carry `url(http://...)`,
- * which DOMPurify's HTML profile lets through (it sanitises markup, not CSS values). In the app
+ * which DOMPurify's HTML profile lets through (it sanitizes markup, not CSS values). In the app
  * the attribute is harmless enough (the CSP governs the page); in a standalone file that a user
  * opens and prints, it would be a network request the report promised never to make. Everything
  * else — script tags, event handlers, `javascript:` URLs, `src`-family attributes, `<style>`,

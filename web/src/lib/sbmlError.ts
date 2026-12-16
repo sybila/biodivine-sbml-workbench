@@ -1,8 +1,8 @@
 /**
- * Error translation for the binding layer (workbench spec, sections 5.1 rule 3 and 10.4).
+ * Error translation for the binding layer.
  *
  * The wasm layer cannot construct a custom JS error subclass without evaluating script, which the
- * app's CSP forbids (see `docs/API-FINDINGS.md`, seeded finding 1). It therefore throws plain
+ * app's CSP forbids. It therefore throws plain
  * `Error` instances whose `name` is `"SbmlValueError"` or `"SbmlFreedError"` and which carry
  * marker fields (`attribute`, `raw`, `class`). This module is the one place the app reads those
  * fields; consumers must match on `name`, never on `instanceof`.

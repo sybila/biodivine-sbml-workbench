@@ -1,19 +1,18 @@
 /**
- * Structural paths (workbench spec, sections 4.4 and 5.4).
+ * Structural paths.
  *
  * A structural path addresses an element from the document root, for example
  * `sbml/model/listOfSpecies/species[12]`. Every segment is an element name; every segment except
  * the root carries the element's index among **all** of its siblings (the binding's `path()`
- * counts the position in the parent's `childElements()`, not the position among same-name siblings
- * — see `docs/API-FINDINGS.md`, C0-1). The path survives undo and redo, which re-parse the
+ * counts the position in the parent's `childElements()`, not the position among same-name
+ * siblings). The path survives undo and redo, which re-parse the
  * document and change node ids, so the worker falls back to it when the live node id no longer
  * resolves.
  *
  * The binding's `path()` builds segments from the QUALIFIED tag name, so a package element's
- * segment carries its prefix: `qual:transition[3]` (task C6, API-FINDINGS C4-4). A segment with a
- * prefix matches only an element with that prefix; a segment WITHOUT a prefix matches on the local
- * name alone, exactly as the parser did before task C6 (the core elements the viewer walked are
- * unqualified, so the existing behaviour is untouched).
+ * segment carries its prefix: `qual:transition[3]`. A segment with a prefix matches only an
+ * element with that prefix; a segment WITHOUT a prefix matches on the local name alone (core
+ * elements are unqualified).
  */
 
 /** One parsed segment: an element name (possibly namespace-qualified, `qual:transition`) and,
@@ -24,8 +23,8 @@ export interface PathSegment {
   index?: number;
 }
 
-/** One segment: an optional namespace prefix, the local name, and the optional index (task C6,
- *  API-FINDINGS C4-4 — the binding's `path()` qualifies package elements: `qual:transition[3]`). */
+/** One segment: an optional namespace prefix, the local name, and the optional index (the
+ *  binding's `path()` qualifies package elements: `qual:transition[3]`). */
 const SEGMENT_PATTERN = /^((?:[A-Za-z_][\w.-]*:)?[A-Za-z_][\w.-]*)(?:\[(\d+)\])?$/;
 
 /** Parses a structural path into its segments. Throws on a malformed path (a bad segment or an
@@ -69,9 +68,9 @@ export function formatPath(segments: PathSegment[]): string {
 export interface PathNode {
   localName(): string;
   childElements(): PathNode[];
-  /** The element's namespace prefix, or `undefined` when it carries none (task C6: a qualified
-   *  path segment — `qual:transition` — matches only an element with that prefix). Optional: the
-   *  core-only test doubles of the earlier tasks do not need it. */
+  /** The element's namespace prefix, or `undefined` when it carries none (a qualified path
+   *  segment — `qual:transition` — matches only an element with that prefix). Optional: core-only
+   *  test doubles do not need it. */
   prefix?(): string | undefined;
 }
 
@@ -84,9 +83,9 @@ function qualifiedNameOf(node: PathNode): string {
     : node.localName();
 }
 
-/** Whether `node` is the element the segment names (task C6, API-FINDINGS C4-4): a segment WITH a
- *  prefix matches the element's qualified name exactly; a segment WITHOUT one matches the local
- *  name, the behaviour the parser had before the extension (the core elements are unqualified). */
+/** Whether `node` is the element the segment names: a segment WITH a prefix matches the
+ *  element's qualified name exactly; a segment WITHOUT one matches the local name (the core
+ *  elements are unqualified). */
 function segmentMatches(node: PathNode, segment: PathSegment): boolean {
   if (segment.name.includes(':')) {
     return qualifiedNameOf(node) === segment.name;
