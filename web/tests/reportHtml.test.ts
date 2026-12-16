@@ -127,6 +127,13 @@ function speciesTable(overrides: Partial<ReportTableSection> = {}): ReportTableS
 }
 
 describe('escapeHtml (decision D67)', () => {
+  it('carries a policy that runs no script and loads nothing', () => {
+    const html = buildModelReportHtml(input({}));
+    expect(html).toContain(
+      `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">`,
+    );
+  });
+
   it('escapes the five HTML-significant characters', () => {
     expect(escapeHtml(HOSTILE)).toBe(
       '&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;&amp;&#39;quoted&#39;',

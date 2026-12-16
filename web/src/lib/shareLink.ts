@@ -32,6 +32,8 @@
  * dialog does with the returned link.
  */
 
+import { MAX_OPEN_BYTES, readCappedText, SizeLimitExceeded } from './cappedRead';
+
 /** The share limit: the gzip byte count of the serialisation, strictly under this number
  *  (decision D58 — the threshold is measured against the COMPRESSED ARTIFACT, the gzip stream,
  *  not against the larger base64url fragment). */
@@ -149,8 +151,10 @@ export async function gzipCompress(text: string): Promise<Uint8Array> {
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
-/** The gzip stream back to its UTF-8 text. Throws when the stream is not valid gzip or its
- *  content is not valid UTF-8 (a corrupt payload is refused, never guessed at). */
+/** The gzip stream back to its UTF-8 text. Throws when the stream is not valid gzip, its content
+ *  is not valid UTF-8 (a corrupt payload is refused, never guessed at), or it expands past the
+ *  workbench's open cap: a link of a few hundred kilobytes can carry a payload that inflates a
+ *  thousandfold, and the decoder stops at the cap rather than allocate it. */
 export async function gzipDecompress(bytes: Uint8Array): Promise<string> {
   if (typeof DecompressionStream === 'undefined') {
     compressionUnavailable();
@@ -158,8 +162,7 @@ export async function gzipDecompress(bytes: Uint8Array): Promise<string> {
   const stream = new Blob([bytes as BlobPart])
     .stream()
     .pipeThrough(new DecompressionStream('gzip'));
-  const buffer = await new Response(stream).arrayBuffer();
-  return new TextDecoder('utf-8', { fatal: true }).decode(buffer);
+  return readCappedText(stream, MAX_OPEN_BYTES);
 }
 
 /* ---- the fragment builders and readers ---- */
@@ -222,10 +225,13 @@ export async function readShareFragment(hash: string): Promise<ShareRead> {
   let text: string;
   try {
     text = await gzipDecompress(compressed);
-  } catch {
+  } catch (error) {
     return {
       ok: false,
-      error: 'the share payload could not be decompressed — it is not a gzip stream',
+      error:
+        error instanceof SizeLimitExceeded
+          ? 'the share payload expands past the 20 MB open cap'
+          : 'the share payload could not be decompressed — it is not a gzip stream',
     };
   }
   return { ok: true, text };

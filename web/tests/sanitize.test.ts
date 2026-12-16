@@ -35,6 +35,15 @@ describe('sanitizeNotes (spec section 10.3)', () => {
     expect(out.toLowerCase()).not.toContain('__xssfired');
   });
 
+  it('opens note links in a new tab without opener or referrer', () => {
+    const out = sanitizeNotes(
+      '<p xmlns="http://www.w3.org/1999/xhtml"><a href="https://example.org" target="_self">x</a></p>',
+    );
+    expect(out).toContain('target="_blank"');
+    expect(out).toContain('rel="noopener noreferrer"');
+    expect(out).not.toContain('_self');
+  });
+
   it('drops the external resource (no img src survives)', () => {
     const out = sanitizeNotes(MALICIOUS_XHTML);
     expect(out.toLowerCase()).not.toContain('example.invalid');

@@ -30,6 +30,24 @@ const FORBIDDEN_ATTRIBUTES = [
 /** Elements that are never part of a note's content. */
 const FORBIDDEN_TAGS = ['script', 'style', 'iframe', 'object', 'embed', 'form', 'link', 'meta'];
 
+let linkHookInstalled = false;
+
+/** Makes a link in a note open in a new tab, without the opener or the referrer, so following it
+ *  never replaces the open document (the same treatment as annotation links). Installed on the
+ *  first sanitize call: DOMPurify only has a DOM, and hooks, once a window exists. */
+function installLinkHook(): void {
+  if (linkHookInstalled) {
+    return;
+  }
+  linkHookInstalled = true;
+  DOMPurify.addHook('afterSanitizeAttributes', (node) => {
+    if (node.tagName === 'A' && node.hasAttribute('href')) {
+      node.setAttribute('target', '_blank');
+      node.setAttribute('rel', 'noopener noreferrer');
+    }
+  });
+}
+
 /** The workbench's DOMPurify configuration for notes (task C1B). One object so the in-app
  *  rendering and the HTML report (task C10.3.2, decision D67) cannot drift apart. */
 const NOTES_CONFIG: DOMPurifyConfig = {
@@ -45,6 +63,7 @@ const NOTES_CONFIG: DOMPurifyConfig = {
 /** Sanitises an XHTML/XML string for safe insertion into the page. Returns HTML (DOMPurify's
  *  output), never the input verbatim. */
 export function sanitizeNotes(input: string): string {
+  installLinkHook();
   return DOMPurify.sanitize(input, NOTES_CONFIG);
 }
 
@@ -61,6 +80,7 @@ export function sanitizeNotes(input: string): string {
  * `<iframe>` — is forbidden by the shared configuration already.
  */
 export function sanitizeNotesForReport(input: string): string {
+  installLinkHook();
   return DOMPurify.sanitize(input, {
     ...NOTES_CONFIG,
     FORBID_ATTR: [...FORBIDDEN_ATTRIBUTES, 'style'],

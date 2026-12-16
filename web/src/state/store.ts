@@ -86,6 +86,7 @@ import type {
   WorkerError,
   WorkerRequest,
 } from '../protocol/messages';
+import { MAX_OPEN_BYTES } from '../lib/cappedRead';
 
 /** The open document as the UI sees it: the summary plus the revision and file name. */
 export interface OpenDocumentState {
@@ -141,9 +142,6 @@ export type EditOutcome =
 /** The theme (spec section 7.2: dark mode required; the full settings view is task C9's F-SETTINGS).
  *  `system` follows the OS preference through CSS; the other two pin the document's theme. */
 export type Theme = 'system' | 'light' | 'dark';
-
-/** The largest file the workbench opens (spec section 8, F-OPEN: "Files up to 20 MB MUST open"). */
-export const MAX_OPEN_BYTES = 20 * 1024 * 1024;
 
 interface WorkbenchState {
   /** The worker lifecycle (spec section 4.5). */

@@ -1,3 +1,4 @@
+import { MAX_OPEN_BYTES, readCappedText, SizeLimitExceeded } from './cappedRead';
 /**
  * The remote open paths (task C9 part 2, workbench spec section 8 F-OPEN): "Open from URL is P1:
  * fetch with CORS, and show a clear message when CORS blocks it" and "Open from BioModels by
@@ -18,11 +19,6 @@
  *  the live API: the download endpoint answers `Access-Control-Allow-Origin: *` — decision D50
  *  records the evidence). The `www.ebi.ac.uk/biomodels/...` spellings 301-redirect here. */
 export const BIOMODELS_BASE = 'https://www.biomodels.org';
-
-/** The largest document the workbench opens (spec section 8 F-OPEN: "Files up to 20 MB MUST
- *  open") — the same cap the store enforces for file opens; a remote fetch is checked against it
- *  before the document is handed to the session. */
-const MAX_REMOTE_BYTES = 20 * 1024 * 1024;
 
 /** A fetch that hangs is reported, not waited on forever. */
 const FETCH_TIMEOUT_MS = 60_000;
@@ -138,10 +134,24 @@ export async function fetchRemoteText(
       `The server answered HTTP ${response.status} for ${parsed.toString()}${missing}.`,
     );
   }
-  const text = await response.text();
-  if (text.length > MAX_REMOTE_BYTES) {
+  // The cap is enforced while the body arrives: a larger response is abandoned at 20 MB rather
+  // than read whole first.
+  const tooLarge = `The document at ${parsed.toString()} is larger than the workbench's 20 MB open cap.`;
+  const declared = Number(response.headers.get('content-length'));
+  if (Number.isFinite(declared) && declared > MAX_OPEN_BYTES) {
+    throw new Error(tooLarge);
+  }
+  let text: string;
+  try {
+    text = response.body === null ? '' : await readCappedText(response.body, MAX_OPEN_BYTES);
+  } catch (error) {
+    if (error instanceof SizeLimitExceeded) {
+      throw new Error(tooLarge);
+    }
     throw new Error(
-      `The document at ${parsed.toString()} is larger than the workbench's 20 MB open cap (spec section 8, F-OPEN).`,
+      `The document at ${parsed.toString()} could not be read as UTF-8 text: ${
+        error instanceof Error ? error.message : String(error)
+      }`,
     );
   }
   return { text, suggestedName: nameFromUrl(parsed) };

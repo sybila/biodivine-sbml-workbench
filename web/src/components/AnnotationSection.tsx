@@ -174,14 +174,20 @@ export function AnnotationSection({
                     <span className={styles.mono}>{statement.qualifierLabel}</span>
                   </dt>
                   <dd className={styles.formValue}>
-                    <a
-                      href={statement.href}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      title={statement.resource}
-                    >
-                      <span className={styles.mono}>{statement.label}</span>
-                    </a>
+                    {statement.href !== null ? (
+                      <a
+                        href={statement.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title={statement.resource}
+                      >
+                        <span className={styles.mono}>{statement.label}</span>
+                      </a>
+                    ) : (
+                      <span className={styles.mono} title={statement.resource}>
+                        {statement.label}
+                      </span>
+                    )}
                     {statement.about !== null ? (
                       <span className={styles.aboutTag} title={`rdf:about ${statement.about}`}>
                         about {statement.about}

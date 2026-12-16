@@ -230,6 +230,11 @@ export function buildModelReportHtml(input: ModelReportInput): string {
   parts.push('<html lang="en">');
   parts.push('<head>');
   parts.push('<meta charset="utf-8">');
+  // The report runs nothing and loads nothing: model content is escaped or sanitized before it
+  // is written, and this policy keeps a sanitizer miss inert when the file is opened.
+  parts.push(
+    `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">`,
+  );
   parts.push('<meta name="viewport" content="width=device-width, initial-scale=1">');
   parts.push(`<title>SBML model report — ${escapeHtml(titleName)}</title>`);
   // Inline CSS ONLY, and no `url()` in it: the file must load nothing external (decision D67).

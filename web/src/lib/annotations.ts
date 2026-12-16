@@ -24,8 +24,10 @@ export interface RenderedStatement {
    *  editor's Remove button addresses the statement through it (task C10.3.1). */
   namespaceUri: string;
   resource: string;
-  /** The link target: the identifiers.org resolution where known, the URI itself otherwise. */
-  href: string;
+  /** The link target: the identifiers.org resolution where known, otherwise the URI itself when
+   *  it is an `http`/`https` URL, and `null` for any other URI (a `urn:`, or a scheme a document
+   *  could use to run something), which is shown as text. */
+  href: string | null;
   /** The short display text of the URI (the last meaningful segment). */
   label: string;
   about: string | null;
@@ -106,6 +108,16 @@ export function identifiersOrgLink(uri: string): string | null {
   return null;
 }
 
+/** `uri` itself when it is an `http` or `https` URL, `null` otherwise. */
+export function webLink(uri: string): string | null {
+  try {
+    const parsed = new URL(uri);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The short display text of a URI: the last meaningful segment (the part after the final `/`,
  *  `#` or `:`), which is what a reader recognises. */
 export function shortUriLabel(uri: string): string {
@@ -125,7 +137,7 @@ export function renderStatement(statement: {
     qualifierLabel: qualifierLabel(statement.namespaceUri, statement.qualifier),
     namespaceUri: statement.namespaceUri,
     resource: statement.resource,
-    href: identifiersOrgLink(statement.resource) ?? statement.resource,
+    href: identifiersOrgLink(statement.resource) ?? webLink(statement.resource),
     label: shortUriLabel(statement.resource),
     about: statement.about,
   };
